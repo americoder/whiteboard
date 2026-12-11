@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Whiteboard</title>
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
@@ -207,7 +207,7 @@ try {
     box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--fg);
   }
   #topLeft, #topRight {
-    position: fixed; top: var(--top); z-index: 40; display: flex; align-items: center; gap: 8px; height: 48px;
+    position: fixed; top: calc(var(--top) + env(safe-area-inset-top, 0px)); z-index: 40; display: flex; align-items: center; gap: 8px; height: 48px;
   }
   #topLeft { left: 72px; padding: 4px 8px 4px 6px; }
   #topRight { right: 16px; padding: 4px; }
@@ -314,6 +314,7 @@ try {
     height: 36px; border-radius: 10px; border: 1px solid rgba(0,0,0,.16); padding: 0; background: #fff;
   }
   .bg-presets button.active { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .bg-presets button.bg-wide { grid-column: span 2; color: #e7ffc4; font-size: 15px; letter-spacing: 0.05em; line-height: 1; }
   .bg-custom { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 12px; font-weight: 650; color: var(--muted); }
   .bg-custom input[type="color"] { width: 36px; height: 28px; border: 0; padding: 0; background: transparent; cursor: pointer; }
   #bgSwatch { width: 16px; height: 16px; border-radius: 50%; display: block; border: 1px solid rgba(0,0,0,.22); background: #f4f5f7; }
@@ -328,22 +329,43 @@ try {
     position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 200px; height: 140px; padding: 6px; overflow: hidden;
   }
   #minimap { width: 100%; height: 100%; border-radius: 8px; background: #eef0f4; display: block; cursor: pointer; }
-  #framesPanel, #templatesPanel {
+  #framesPanel, #templatesPanel, #layersPanel {
     position: fixed; top: 72px; bottom: 16px; z-index: 39; width: 280px; display: none; flex-direction: column;
     padding: 12px; overflow: hidden;
   }
   #framesPanel { right: 16px; }
-  #templatesPanel { left: 72px; }
-  #framesPanel.open, #templatesPanel.open { display: flex; }
+  #templatesPanel, #layersPanel { left: 72px; }
+  #framesPanel.open, #templatesPanel.open, #layersPanel.open { display: flex; }
   .panel-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .panel-h h3 { margin: 0; font-size: 15px; }
-  .panel-scroll { overflow: auto; flex: 1; }
+  .panel-scroll { overflow: auto; flex: 1; min-height: 0; }
+  #layersList { touch-action: pan-y; }
   .frame-item, .tpl {
     display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent;
     border-radius: 10px; padding: 8px; margin-bottom: 4px;
   }
-  .frame-item:hover, .tpl:hover { background: #f4f5f8; }
-  .frame-item.active { background: var(--blue-soft); }
+  .frame-item:hover, .tpl:hover, .layer-item:hover { background: #f4f5f8; }
+  .frame-item.active, .layer-item.active { background: var(--blue-soft); }
+  .layer-item {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; text-align: left;
+    border: 1px solid transparent; border-radius: 10px; padding: 6px; margin-bottom: 4px;
+  }
+  .layer-item.is-hidden { opacity: 0.62; }
+  .layer-item.dragging { opacity: 0.45; }
+  .layer-name { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 16px; cursor: grab; }
+  .layer-ops { display: flex; gap: 4px; width: 100%; }
+  .ly-btn {
+    min-width: 36px; height: 32px; padding: 0 6px; border: 1px solid var(--fg); background: transparent; color: var(--fg);
+    font-size: 16px; line-height: 1;
+  }
+  .ly-btn.grow { flex: 1; }
+  .ly-btn.on { background: var(--fg); color: #000; }
+  .layer-rename {
+    flex: 1; min-width: 0; height: 30px; border: 1px solid var(--fg); background: #000; color: var(--fg);
+    font: inherit; font-size: 18px; padding: 0 4px;
+  }
+  .layer-item.active .ly-btn { color: inherit; border-color: currentColor; background: transparent; }
+  .layer-item.active .ly-btn.on { background: #000; color: var(--fg); }
   .frame-item .nm { flex: 1; font-weight: 650; font-size: 13px; }
   .frame-item .sub { font-size: 11px; color: var(--muted); font-weight: 500; }
   .ord { display: flex; flex-direction: column; }
@@ -359,6 +381,7 @@ try {
   body.is-presenting #presentBar { display: flex; }
   body.is-presenting #toolbar, body.is-presenting #topLeft, body.is-presenting #topRight,
   body.is-presenting #zoomCluster, body.is-presenting #minimapWrap, body.is-presenting #framesPanel,
+  body.is-presenting #layersPanel,
   body.is-presenting #templatesPanel, body.is-presenting #contextBar, body.is-presenting #emptyHint,
   body.is-presenting .flyout { display: none !important; }
   #presentShade { display: none; position: fixed; pointer-events: none; z-index: 30; box-shadow: 0 0 0 9999px rgba(18, 20, 28, 0.55); border-radius: 2px; }
@@ -426,16 +449,24 @@ try {
   .board-row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .board-row strong { flex: 1; font-size: 14px; }
   @media (max-width: 760px) {
-    #toolbar { top: auto; bottom: 8px; left: 8px; right: 8px; transform: none; flex-direction: row; width: auto; max-height: 64px; overflow-x: auto; padding: 4px; }
+    #toolbar { top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; transform: none; flex-direction: row; width: auto; max-height: 64px; overflow-x: auto; padding: 4px; }
     .tool-btn { width: 44px; height: 44px; }
     #toolbar .sep { width: 1px; height: 28px; margin: 8px 4px; }
-    #topLeft { left: 8px; right: 8px; top: 8px; max-width: none; height: 44px; }
-    #topRight { left: 8px; right: 8px; top: 58px; height: 44px; justify-content: flex-end; }
+    #topLeft { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top, 0px)); max-width: none; height: 44px; }
+    #topRight {
+      left: 8px; right: 8px; top: calc(58px + env(safe-area-inset-top, 0px)); height: 44px; justify-content: flex-start;
+      overflow-x: auto; scrollbar-width: none; max-width: none;
+    }
+    #topRight::-webkit-scrollbar { display: none; }
     #presentBtn { display: none; }
-    #topRight .text-btn { padding: 0 8px; font-size: 13px; }
-    #zoomCluster { bottom: 80px; right: 8px; left: 8px; max-width: none; overflow-x: auto; }
+    #topRight .text-btn { padding: 0 8px; font-size: 16px; flex: none; }
+    #zoomCluster { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); right: 8px; left: 8px; max-width: none; overflow-x: auto; }
     #minimapWrap { display: none; }
-    #templatesPanel, #framesPanel { left: 8px; right: 8px; width: auto; bottom: 84px; top: auto; }
+    #templatesPanel, #framesPanel, #layersPanel {
+      left: 8px; right: 8px; width: auto; top: auto;
+      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+      max-height: min(46dvh, calc(100dvh - 180px));
+    }
     #boardName { min-width: 0; flex: 1; max-width: none; }
     .name-field { flex: 1; min-width: 0; max-width: none; }
     .prompt { font-size: 16px; }
@@ -487,13 +518,13 @@ try {
   .icon-btn:hover, .tool-btn:hover, .mini-btn:hover, .text-btn:hover, #zoomLabel:hover,
   .shape-grid button:hover, .seg button:hover, .emoji-grid button:hover,
   #zoomMenu button:hover, .menu button:hover, #shareMenu button:hover,
-  .frame-item:hover, .tpl:hover, .gate-actions .ghost:hover, .board-row .danger:hover, .board-row .ghost:hover,
+  .frame-item:hover, .layer-item:hover, .tpl:hover, .gate-actions .ghost:hover, .board-row .danger:hover, .board-row .ghost:hover,
   .file-actions button:hover, #commentPop .cp-actions button:hover, .ord button:hover {
     background: var(--fg); color: #000;
   }
   .icon-btn.active, .tool-btn.active, .mini-btn.on, .shape-grid button.active, .seg button.active,
   .shape-grid button.active:hover, .seg button.active:hover,
-  #penModeBtn[aria-pressed="true"], #gridBtn.active, .frame-item.active, .emoji-grid button.active {
+  #penModeBtn[aria-pressed="true"], #gridBtn.active, .frame-item.active, .layer-item.active, .emoji-grid button.active {
     background: var(--fg); color: #000;
   }
   .text-btn.primary, .gate-actions .primary, .board-row .open {
@@ -524,7 +555,7 @@ try {
     color: var(--fg); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 400;
   }
   .panel-h { border-bottom: 1px solid var(--fg); padding-bottom: 4px; }
-  .row label, .flyout h4, .gate-card p, .gate-card label, #shareMenu .hint, .frame-item .sub, .tpl span {
+  .row label, .flyout h4, .gate-card p, .gate-card label, #shareMenu .hint, .frame-item .sub, .layer-name .sub, .tpl span {
     color: var(--fg-dim); font-weight: 400;
   }
   .gate-card h1 { font-size: 28px; }
@@ -552,7 +583,10 @@ try {
     content: "MAP"; position: absolute; top: 2px; left: 8px; font-size: 16px; line-height: 1;
     background: var(--panel); color: var(--fg); padding: 0 4px; pointer-events: none;
   }
-  .frame-item, .tpl { border-radius: 0; }
+  .frame-item, .layer-item, .tpl { border-radius: 0; }
+  .ly-btn, .layer-rename { border-radius: 0; }
+  .ly-btn:hover { background: var(--fg); color: #000; }
+  .layer-item.active .ly-btn:hover { background: #000; color: var(--fg); }
   .tpl-preview, .ord button { border-radius: 0; }
   #emptyHint, #emptyHint h2, #emptyHint p { color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.04em; }
   #emptyHint h2 { color: var(--fg); font-size: 28px; font-weight: 400; }
@@ -570,7 +604,7 @@ try {
   #shortcuts { background: rgba(0, 0, 0, 0.72); }
   #shortcuts td, #shortcuts p { color: var(--fg) !important; border-color: var(--line); font-size: 16px; }
   #shortcuts td:first-child { color: var(--fg-dim) !important; }
-  #framesList p { color: var(--fg-dim) !important; }
+  #framesList p, #layersList p { color: var(--fg-dim) !important; }
   .handle, .end-handle { border-radius: 0; background: #000; border-color: var(--fg); }
   .handle.h-rot { border-radius: 0; }
   .rot-stem { background: var(--fg); }
@@ -674,7 +708,9 @@ try {
 <div id="topRight" class="float">
   <button type="button" id="syncPill" data-state="offline" title="Boards and sync">Offline</button>
   <button type="button" class="text-btn" id="framesBtn" title="Frames"><span>[F]rame</span></button>
+  <button type="button" class="text-btn" id="layersBtn" title="Layers (Y)"><span>[Y] Layer</span></button>
   <button type="button" class="text-btn" id="presentBtn" title="Present frames">PRESENT</button>
+  <button type="button" class="text-btn" id="fullBtn" title="Full screen (Shift+F)" aria-pressed="false">[FULL]</button>
   <div id="shareWrap">
     <button type="button" class="text-btn primary" id="shareBtn">[SHARE]</button>
     <div id="shareMenu" class="float">
@@ -716,6 +752,10 @@ try {
 <aside id="framesPanel" class="float">
   <div class="panel-h"><h3>[ Frames ]</h3><button type="button" class="icon-btn" id="framesClose" title="Close">✕</button></div>
   <div class="panel-scroll" id="framesList"></div>
+</aside>
+<aside id="layersPanel" class="float">
+  <div class="panel-h"><h3>[ Layers ]</h3><span><button type="button" class="ly-btn" id="layerAdd" title="Add layer">[+]</button> <button type="button" class="icon-btn" id="layersClose" title="Close">✕</button></span></div>
+  <div class="panel-scroll" id="layersList"></div>
 </aside>
 <aside id="templatesPanel" class="float">
   <div class="panel-h"><h3>[ Templates ]</h3><button type="button" class="icon-btn" id="tplClose" title="Close">✕</button></div>
@@ -806,6 +846,7 @@ const ZMIN = 0.01, ZMAX = 40;
 const BACKGROUNDS = [
   { name: 'Terminal', color: '#000000', dot: 'rgba(51,255,102,0.38)' },
   { name: 'Phosphor', color: '#04140a', dot: 'rgba(51,255,102,0.5)' },
+  { name: 'CRT GREEN', color: '#305d1f', dot: 'rgba(210,255,160,0.72)', wide: true },
   { name: 'Amber CRT', color: '#140c00', dot: 'rgba(255,176,0,0.42)' },
   { name: 'DOS blue', color: '#0000aa', dot: 'rgba(85,85,255,0.55)' },
   { name: 'White', color: '#ffffff', dot: '#c8ccd4' },
@@ -900,7 +941,7 @@ const measureCanvas = document.createElement('canvas');
 const measureCtx = measureCanvas.getContext('2d');
 
 const camera = { x: 0, y: 0, zoom: 1 };
-const board = { background: '#000000', grid: true };
+const board = { background: '#000000', grid: true, layers: defaultLayers(), activeLayer: 'ly1' };
 const state = { name: 'Untitled board', objects: [], nextId: 1, nextZ: 1, selection: [], editingId: null };
 let penAuto = true;
 let lineAuto = true;
@@ -944,7 +985,8 @@ function toast(msg, ms) {
 function snapshot() {
   return JSON.stringify({
     name: state.name, objects: state.objects, nextId: state.nextId, nextZ: state.nextZ,
-    background: board.background, grid: board.grid
+    background: board.background, grid: board.grid,
+    layers: board.layers, activeLayer: board.activeLayer
   });
 }
 function beginGesture() { if (historyBefore == null) historyBefore = snapshot(); }
@@ -969,6 +1011,9 @@ function applySnap(snap) {
   state.nextZ = data.nextZ || 1;
   if (isColor(data.background)) board.background = data.background;
   if (typeof data.grid === 'boolean') board.grid = data.grid;
+  if (Array.isArray(data.layers)) board.layers = normalizeLayers(data.layers);
+  if (typeof data.activeLayer === 'string') board.activeLayer = data.activeLayer;
+  ensureActiveLayer();
   applyBoardChrome();
   if (document.activeElement !== nameInput) nameInput.value = state.name;
   document.title = state.name + ' — Whiteboard';
@@ -1110,6 +1155,7 @@ async function flushCloud() {
   if (!navigator.onLine) {
     if (fresh.length) rememberOutbox(fresh);
     for (const id of ids) cloud.dirty.add(id);
+    if (cloud.settingsDirty) rememberSettingsPending();
     setSync('offline');
     return;
   }
@@ -1146,16 +1192,58 @@ async function flushCloud() {
     if (!failed && (cloud.dirty.size || cloud.files.size)) scheduleFlush();
   }
 }
+function currentSettings() {
+  return {
+    background: board.background,
+    grid: !!board.grid,
+    layers: (board.layers || []).map(l => ({
+      id: l.id, name: l.name, visible: l.visible !== false, locked: !!l.locked, order: l.order
+    })),
+    activeLayer: board.activeLayer
+  };
+}
+function settingsSignature() {
+  return JSON.stringify(currentSettings()) + '|' + state.name;
+}
+function readSettingsPendingMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem('whiteboard.settingsPending.v1') || '{}');
+    return map && typeof map === 'object' ? map : {};
+  } catch (err) { return {}; }
+}
+function rememberSettingsPending() {
+  if (!cloud.boardId) return;
+  try {
+    const map = readSettingsPendingMap();
+    map[cloud.boardId] = { settings: currentSettings(), name: state.name, updated_at: new Date().toISOString() };
+    localStorage.setItem('whiteboard.settingsPending.v1', JSON.stringify(map));
+  } catch (err) { /* local cache is best-effort */ }
+}
+function clearSettingsPending(id) {
+  const key = id || cloud.boardId;
+  if (!key) return;
+  try {
+    const map = readSettingsPendingMap();
+    delete map[key];
+    localStorage.setItem('whiteboard.settingsPending.v1', JSON.stringify(map));
+  } catch (err) { /* ignore */ }
+}
+function readSettingsPending(id) {
+  const row = readSettingsPendingMap()[id];
+  return row && row.settings ? row : null;
+}
 async function pushSettings() {
-  const settings = { background: board.background, grid: !!board.grid };
-  const sig = JSON.stringify(settings) + '|' + state.name;
-  if (sig === cloud.settingsSig) { cloud.settingsDirty = false; return; }
+  const settings = currentSettings();
+  const sig = settingsSignature();
+  if (sig === cloud.settingsSig) { cloud.settingsDirty = false; clearSettingsPending(); return; }
+  rememberSettingsPending();
   const { error } = await cloud.client.from('boards').update({
     name: state.name, settings, updated_at: new Date().toISOString()
   }).eq('id', cloud.boardId);
   if (error) throw error;
   cloud.settingsSig = sig;
   cloud.settingsDirty = false;
+  clearSettingsPending();
 }
 function storagePath(blobId, name) {
   const safe = String(name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'file';
@@ -1235,13 +1323,10 @@ function applyRemoteBoard(row) {
   cloud.applying = true;
   try {
     if (row.name) { state.name = row.name; if (document.activeElement !== nameInput) nameInput.value = row.name; document.title = row.name + ' — Whiteboard'; }
-    if (row.settings && typeof row.settings === 'object') {
-      if (row.settings.background) board.background = row.settings.background;
-      if (typeof row.settings.grid === 'boolean') board.grid = row.settings.grid;
-      applyBoardChrome();
-    }
-    cloud.settingsSig = JSON.stringify({ background: board.background, grid: !!board.grid }) + '|' + state.name;
+    if (row.settings && typeof row.settings === 'object') readBoardChrome(row.settings);
+    cloud.settingsSig = settingsSignature();
     scheduleSave();
+    syncAll();
   } finally { cloud.applying = false; }
 }
 function subscribeBoard() {
@@ -1283,10 +1368,15 @@ async function openCloudBoard(id) {
   if (boardRow) {
     state.name = boardRow.name || 'Untitled board';
     const settings = boardRow.settings || {};
-    if (settings.background) board.background = settings.background;
-    if (typeof settings.grid === 'boolean') board.grid = settings.grid;
-    cloud.settingsSig = JSON.stringify({ background: board.background, grid: !!board.grid }) + '|' + state.name;
+    readBoardChrome(settings);
+    cloud.settingsSig = settingsSignature();
     cloud.settingsDirty = false;
+    const pending = readSettingsPending(id);
+    if (pending && isNewer(pending.updated_at, boardRow.updated_at)) {
+      if (pending.name) state.name = pending.name;
+      readBoardChrome(pending.settings);
+      cloud.settingsDirty = true;
+    } else clearSettingsPending(id);
   }
   for (const row of rows || []) {
     const incoming = sanitizeObject(row.data || {});
@@ -1325,7 +1415,7 @@ async function openCloudBoard(id) {
   hydrateBlobs();
   schedulePdfRender();
   scheduleSave();
-  if (cloud.dirty.size || cloud.files.size) flushCloud();
+  if (cloud.dirty.size || cloud.files.size || cloud.settingsDirty) flushCloud();
   else setSync('synced');
 }
 async function refreshBoards() {
@@ -1381,7 +1471,7 @@ function localHasContent() {
 async function importLocalBoard() {
   const { data, error } = await cloud.client.from('boards').insert({
     name: state.name || 'Imported board',
-    settings: { background: board.background, grid: board.grid }
+    settings: currentSettings()
   }).select().single();
   if (error) { toast(error.message || 'Could not import'); return; }
   localStorage.setItem('whiteboard.imported.' + cloud.user.id, '1');
@@ -1473,6 +1563,7 @@ function saveNow() {
     const data = {
       version: 1, name: state.name,
       background: board.background, grid: board.grid,
+      layers: board.layers, activeLayer: board.activeLayer,
       camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
       objects: state.objects.map(storedObject), nextId: state.nextId, nextZ: state.nextZ
     };
@@ -1483,6 +1574,7 @@ function saveNow() {
   } catch (err) {
     if (!quotaWarned) { quotaWarned = true; toast('Could not autosave — storage is full'); }
   }
+  if (cloud.settingsDirty) rememberSettingsPending();
 }
 function loadNow() {
   try {
@@ -1563,6 +1655,10 @@ function applyBoardChrome() {
 function readBoardChrome(data) {
   if (data && isColor(data.background)) board.background = data.background;
   if (data && typeof data.grid === 'boolean') board.grid = data.grid;
+  if (data && Array.isArray(data.layers)) board.layers = normalizeLayers(data.layers);
+  else if (!board.layers || !board.layers.length) board.layers = defaultLayers();
+  if (data && typeof data.activeLayer === 'string') board.activeLayer = data.activeLayer;
+  ensureActiveLayer();
   applyBoardChrome();
 }
 function setBackground(color) {
@@ -1598,6 +1694,7 @@ function sanitizeObject(o) {
     parentId: typeof o.parentId === 'string' ? o.parentId : null,
     groupId: typeof o.groupId === 'string' ? o.groupId : null,
     opacity: clamp(num(o.opacity, 1), 0, 1),
+    layer: (typeof o.layer === 'string' && /^[\w-]{1,40}$/.test(o.layer)) ? o.layer : undefined,
     text: typeof o.text === 'string' ? o.text.slice(0, 8000) : '',
     fontSize: clamp(num(o.fontSize, 18), 8, 200),
     fontWeight: (o.fontWeight === 'bold' || +o.fontWeight >= 600) ? 'bold' : (String(o.fontWeight) === '500' ? '500' : 'normal'),
@@ -1611,6 +1708,7 @@ function sanitizeObject(o) {
     shape: SHAPE_NAMES.includes(o.shape) ? o.shape : 'rect',
     order: num(o.order, 0), dashed: !!o.dashed
   };
+  if (!base.layer) delete base.layer;
   if (type === 'draw') {
     base.points = Array.isArray(o.points) ? o.points.slice(0, 8000).map(p => {
       const pt = { x: num(p.x), y: num(p.y) };
@@ -1644,7 +1742,6 @@ function sanitizeObject(o) {
   if (typeof o.storagePath === 'string' && /^[\w./-]{1,300}$/.test(o.storagePath) && !o.storagePath.includes('..')) base.storagePath = o.storagePath;
   if (type === 'emoji') base.emoji = String(o.emoji || '⭐').slice(0, 8);
   if (type === 'comment') base.resolved = !!o.resolved;
-  if (typeof o.layer === 'string' || typeof o.layer === 'number') base.layer = o.layer;
   return base;
 }
 function ensureIds() {
@@ -1870,7 +1967,7 @@ function pointInObjRect(o, wx, wy) {
   return p.x >= 0 && p.y >= 0 && p.x <= o.w && p.y <= o.h;
 }
 function hitTest(wx, wy) {
-  const ordered = state.objects.slice().sort((a, b) => b.z - a.z);
+  const ordered = state.objects.filter(layerSelectable).sort((a, b) => comparePaint(b, a));
   for (const o of ordered) if (o.type === 'frame' && hitFramePart(o, wx, wy) === 'label') return o;
   for (const o of ordered) {
     if (o.type === 'frame') continue;
@@ -1905,7 +2002,7 @@ function centerOf(o) { const b = aabbOne(o); return { x: b.x + b.w / 2, y: b.y +
 function topFrameAt(x, y, exclude) {
   let best = null;
   for (const o of state.objects) {
-    if (o.type !== 'frame' || o.id === exclude) continue;
+    if (o.type !== 'frame' || o.id === exclude || !layerSelectable(o)) continue;
     if (x >= o.x && y >= o.y && x <= o.x + o.w && y <= o.y + o.h) { if (!best || o.z >= best.z) best = o; }
   }
   return best;
@@ -1925,7 +2022,7 @@ function objectNear(wx, wy, excludeId) {
   if (h && h.id !== excludeId && canAttach(h)) return h;
   let best = null, bestD = 18 / camera.zoom;
   for (const o of state.objects) {
-    if (o.id === excludeId || !canAttach(o)) continue;
+    if (o.id === excludeId || !canAttach(o) || !layerSelectable(o)) continue;
     for (const a of ['t', 'r', 'b', 'l']) {
       const p = anchorInfo(o, a);
       const d = Math.hypot(p.x - wx, p.y - wy);
@@ -1939,6 +2036,7 @@ function makeBase(type, extra) {
   const o = Object.assign({
     id: 'o' + (state.nextId++), type, x: 0, y: 0, w: 160, h: 120, rotation: 0,
     z: state.nextZ++, locked: false, parentId: null, groupId: null, opacity: 1,
+    layer: board.activeLayer || 'ly1',
     text: '', fontSize: 18, fontWeight: 'normal', fontStyle: 'normal', textDecoration: 'none',
     textAlign: 'left', color: '#1C1E24', fill: 'transparent', stroke: 'transparent', strokeWidth: 2,
     shape: 'rect', dashed: false, order: 0
@@ -2051,7 +2149,7 @@ function patchObjEl(o, el) {
   el.style.top = o.y + 'px';
   el.style.width = o.w + 'px';
   el.style.height = o.h + 'px';
-  el.style.zIndex = String(o.z || 1);
+  el.style.zIndex = String(paintZ(o));
   el.style.transform = 'rotate(' + (o.rotation || 0) + 'deg)';
   el.style.opacity = String(o.opacity == null ? 1 : o.opacity);
   el.classList.toggle('resolved', !!o.resolved);
@@ -2194,7 +2292,8 @@ function patchObjEl(o, el) {
 }
 function syncObjects() {
   const seen = new Set();
-  const sorted = state.objects.slice().sort((a, b) => a.z - b.z);
+  rebuildPaintZ();
+  const sorted = state.objects.filter(layerVisible).slice().sort(comparePaint);
   elMap.clear();
   for (const o of sorted) {
     if (o.type === 'connector') commitConnectorBox(o);
@@ -2207,7 +2306,7 @@ function syncObjects() {
   for (const el of [...world.querySelectorAll('.obj')]) if (!seen.has(el.dataset.id)) el.remove();
 }
 function syncLabels() {
-  const frames = state.objects.filter(o => o.type === 'frame');
+  const frames = state.objects.filter(o => o.type === 'frame' && layerVisible(o));
   const seen = new Set();
   for (const o of frames) {
     let el = labelLayer.querySelector('[data-id="' + CSS.escape(o.id) + '"]');
@@ -2312,6 +2411,7 @@ function renderSelBox(x, y, w, h, rotation, withHandles, withRot) {
   selLayer.appendChild(box);
 }
 function fastPatch(ids, mode) {
+  rebuildPaintZ();
   for (const id of ids) {
     const o = obj(id);
     if (!o) continue;
@@ -2340,6 +2440,7 @@ function syncAll() {
   syncLabels();
   renderSelection();
   renderFramesPanel();
+  renderLayersPanel();
   updateEmpty();
   drawMinimap();
   updateUndoUI();
@@ -2404,9 +2505,11 @@ function buildChrome() {
   $('zoomFit').innerHTML = icon('fit', 16);
   $('gridBtn').innerHTML = icon('grid', 16);
   $('bgMenu').innerHTML = '<h4>BACKGROUND</h4><div class="bg-presets">' + BACKGROUNDS.map(b =>
-    '<button type="button" data-bg="' + b.color + '" title="' + b.name + '" style="background:' + b.color + '"></button>'
+    '<button type="button" data-bg="' + b.color + '" title="' + b.name + '" aria-label="' + b.name + '" class="' + (b.wide ? 'bg-wide' : '') + '" style="background:' + b.color + '">' + (b.wide ? b.name : '') + '</button>'
   ).join('') + '</div><label class="bg-custom">Custom<input id="bgCustom" type="color" value="' + board.background + '"></label>';
   $('framesBtn').innerHTML = icon('frames', 16) + ' [F]rame';
+  $('layersBtn').textContent = '[Y] Layer';
+  syncFullscreenButton();
   $('presentBtn').innerHTML = icon('present', 16) + ' PRESENT';
   $('flySticky').innerHTML = '<h4>STICKY COLOR</h4><div class="swatches" id="stickySwatches"></div>';
   $('flyShape').innerHTML = '<h4>SHAPES</h4><div class="shape-grid" id="shapeGrid"></div>';
@@ -2421,7 +2524,8 @@ function buildChrome() {
   $('zoomMenu').innerHTML = zoomItems.map(([z, l]) => '<button type="button" data-zoom="' + z + '">' + l + '</button>').join('') + '<button type="button" data-zoom="fit">Zoom to fit</button><button type="button" data-zoom="sel">Zoom to selection</button>';
   $('shortcutCard').innerHTML = '<h3>Keyboard shortcuts</h3><table>' + [
     ['V', 'Select'], ['H or Space', 'Pan (hand)'], ['N', 'Sticky note'], ['T', 'Text'], ['S', 'Shapes'],
-    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['C', 'Comment'],
+    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['Y', 'Layers panel'], ['C', 'Comment'],
+    ['Shift+F', 'Full screen'],
     ['Scroll wheel', 'Zoom at cursor'], ['Pinch', 'Zoom'], ['Shift + scroll', 'Pan sideways'],
     ['Space, H, or middle mouse', 'Pan'], ['G or Ctrl/Cmd + \'', 'Toggle grid'],
     ['Ctrl/Cmd + Z', 'Undo'], ['Ctrl/Cmd + Shift + Z / Y', 'Redo'],
@@ -2467,7 +2571,7 @@ function refreshFlyoutSwatches() {
 }
 function setTool(tool) {
   if (tool === 'image') { $('fileImage').click(); return; }
-  if (tool === 'template') { $('templatesPanel').classList.toggle('open'); $('framesPanel').classList.remove('open'); return; }
+  if (tool === 'template') { $('templatesPanel').classList.toggle('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return; }
   if (tool === 'help') { $('shortcuts').classList.toggle('open'); return; }
   ui.tool = tool;
   if (state.editingId) finishEdit();
@@ -2580,7 +2684,7 @@ function positionContextBar() {
 }
 function applyStyle(fn, opts) {
   const force = opts && opts.force;
-  mutate(() => { for (const o of selectedObjs()) if (force || !o.locked) fn(o); });
+  mutate(() => { for (const o of selectedObjs()) if ((force || !o.locked) && !layerLocked(o)) fn(o); });
   contextKey = '';
   updateContextBar();
 }
@@ -2641,7 +2745,7 @@ function alignObjects(mode) {
   const starts = items.map(o => ({ o, b: aabbOne(o) }));
   mutate(() => {
     for (const it of starts) {
-      if (it.o.locked) continue;
+      if (!canMutateObject(it.o)) continue;
       const ab = it.b;
       if (mode === 'left') it.o.x += b.x - ab.x;
       if (mode === 'center') it.o.x += (b.x + b.w / 2) - (ab.x + ab.w / 2);
@@ -2676,7 +2780,7 @@ function deleteIds(ids) {
   scheduleGc();
 }
 function deleteSelection() {
-  const ids = state.selection.filter(id => { const o = obj(id); return o && !o.locked; });
+  const ids = state.selection.filter(id => { const o = obj(id); return canMutateObject(o); });
   if (!ids.length) { toast('Unlock to delete'); return; }
   mutate(() => deleteIds(ids));
 }
@@ -2697,6 +2801,7 @@ function duplicateIds(ids, dx, dy) {
     c.x += dx; c.y += dy;
     c.z = state.nextZ++;
     c.locked = false;
+    if (!c.layer) c.layer = layerOf(o).id;
     if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
     if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
     if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -2730,6 +2835,7 @@ function pasteClipboard(at) {
   let data = clipboard;
   const doPaste = (arr) => {
     if (!arr || !arr.length) return;
+    if (!activeLayerWritable()) return;
     pasteN++;
     const dx = 28 * pasteN, dy = 28 * pasteN;
     const fake = arr.map(sanitizeObject).filter(Boolean);
@@ -2743,6 +2849,7 @@ function pasteClipboard(at) {
       const old = c.id;
       c.id = 'o' + (state.nextId++);
       c.x += dx; c.y += dy; c.z = state.nextZ++; c.locked = false;
+      c.layer = board.activeLayer;
       if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
       if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
       if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -2949,7 +3056,7 @@ function refreshDraft() {
 function clearDraft() { draftObj = null; draftLayer.innerHTML = ''; clearGuides(); }
 
 function startEdit(o) {
-  if (!o || o.locked) return;
+  if (!o || o.locked || !layerSelectable(o)) return;
   if (o.type === 'comment') { state.selection = [o.id]; syncAll(); return; }
   beginGesture();
   state.editingId = o.id;
@@ -2973,6 +3080,8 @@ function finishEdit() {
   const frameInput = labelLayer.querySelector('[data-id="' + CSS.escape(id) + '"] input');
   if (o && frameInput) o.text = frameInput.value;
   state.editingId = null;
+  const active = document.activeElement;
+  if (active && active !== nameInput && active.blur && (active.tagName === 'TEXTAREA' || active.classList.contains('text-edit'))) active.blur();
   endGesture();
   syncAll();
 }
@@ -2980,18 +3089,18 @@ function finishEdit() {
 function captureMove(selectedIds) {
   const selected = new Set(selectedIds);
   const moving = new Set();
-  for (const id of selected) { const o = obj(id); if (o && !o.locked) moving.add(id); }
+  for (const id of selected) { const o = obj(id); if (canMutateObject(o)) moving.add(id); }
   let changed = true;
   while (changed) {
     changed = false;
     for (const o of state.objects) {
-      if (o.parentId && moving.has(o.parentId) && !moving.has(o.id)) { moving.add(o.id); changed = true; }
+      if (o.parentId && moving.has(o.parentId) && !moving.has(o.id) && !layerLocked(o) && layerVisible(o)) { moving.add(o.id); changed = true; }
     }
   }
   for (const o of state.objects) {
     if (o.type !== 'connector' || moving.has(o.id)) continue;
-    if (o.parentId && moving.has(o.parentId)) moving.add(o.id);
-    else if (selected.has(o.id) && !o.locked) moving.add(o.id);
+    if (o.parentId && moving.has(o.parentId) && !layerLocked(o) && layerVisible(o)) moving.add(o.id);
+    else if (selected.has(o.id) && canMutateObject(o)) moving.add(o.id);
   }
   const map = {};
   for (const id of moving) {
@@ -3148,7 +3257,7 @@ function resizeMulti(handle, pointer, start, shift) {
   const nb = { x: nx, y: ny, w: Math.max(20, nx2 - nx), h: Math.max(20, ny2 - ny) };
   for (const it of start.items) {
     const o = obj(it.id);
-    if (!o || o.locked) continue;
+    if (!o || !canMutateObject(o)) continue;
     o.x = nb.x + (it.x - b.x) / b.w * nb.w;
     o.y = nb.y + (it.y - b.y) / b.h * nb.h;
     o.w = Math.max(8, it.w / b.w * nb.w);
@@ -3163,7 +3272,7 @@ function resizeMulti(handle, pointer, start, shift) {
 function applyRotate(items, pivot, delta) {
   for (const it of items) {
     const o = obj(it.id);
-    if (!o || o.locked || o.type === 'frame') continue;
+    if (!o || !canMutateObject(o) || o.type === 'frame') continue;
     if (o.type === 'connector') {
       if (it.from && it.from.type === 'point') o.from = Object.assign({ type: 'point' }, rot(it.from.x, it.from.y, pivot.x, pivot.y, delta));
       if (it.to && it.to.type === 'point') o.to = Object.assign({ type: 'point' }, rot(it.to.x, it.to.y, pivot.x, pivot.y, delta));
@@ -3177,7 +3286,7 @@ function applyRotate(items, pivot, delta) {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm')) return;
+  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm')) return;
   if (!viewport.contains(e.target)) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
   if (e.pointerType === 'pen') { activePens.add(e.pointerId); penActiveUntil = Date.now() + 900; }
@@ -3204,6 +3313,8 @@ function onPointerDown(e) {
   const wpt = eventWorld(e);
   if (handle && ui.tool === 'select') { startHandle(handle.dataset.h, wpt, e); return; }
   if (ui.presenting) return;
+  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
+  if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') startErase(wpt, e);
   else if (ui.tool === 'pen' || ui.tool === 'highlighter') startPen(wpt, e);
@@ -3223,7 +3334,7 @@ function startSelect(wpt, e) {
     renderSelection();
     return;
   }
-  let ids = expandGroups([hit.id]);
+  let ids = expandGroups([hit.id]).filter(id => layerSelectable(obj(id)));
   if (additive) {
     const set = new Set(state.selection);
     const allIn = ids.every(id => set.has(id));
@@ -3232,7 +3343,7 @@ function startSelect(wpt, e) {
   } else if (!state.selection.includes(hit.id)) state.selection = ids;
   else state.selection = expandGroups(state.selection);
   renderSelection();
-  const movable = state.selection.filter(id => { const o = obj(id); return o && !o.locked; });
+  const movable = state.selection.filter(id => canMutateObject(obj(id)));
   if (!movable.length) { interaction = null; return; }
   interaction = { type: 'move', pid: e.pointerId, w0: wpt, moved: false, pack: null, pre: movable };
 }
@@ -3482,8 +3593,8 @@ function onPointerUp(e) {
     const rect = { x: Math.min(it.x0, it.x1), y: Math.min(it.y0, it.y1), w: Math.abs(it.x1 - it.x0), h: Math.abs(it.y1 - it.y0) };
     if (rect.w > 3 || rect.h > 3) {
       const hits = [];
-      for (const o of state.objects) if (rectsOverlap(aabbOne(o), rect)) hits.push(o.id);
-      const ids = expandGroups(hits);
+      for (const o of state.objects) if (layerSelectable(o) && rectsOverlap(aabbOne(o), rect)) hits.push(o.id);
+      const ids = expandGroups(hits).filter(id => layerSelectable(obj(id)));
       state.selection = it.additive ? [...new Set(it.base.concat(ids))] : ids;
     }
     renderSelection();
@@ -3552,7 +3663,7 @@ function eraseAt(wx, wy) {
   let changed = false;
   const next = [];
   for (const o of state.objects) {
-    if (o.type !== 'draw' || o.locked) { next.push(o); continue; }
+    if (o.type !== 'draw' || !canMutateObject(o)) { next.push(o); continue; }
     const wpts = worldPoints(o);
     const tol = radius + (o.strokeWidth || 2) / 2;
     const chunks = [];
@@ -3691,6 +3802,7 @@ function viewRect() {
 }
 function zoomToFit(list, pad) {
   pad = pad == null ? 80 : pad;
+  list = (list || []).filter(layerVisible);
   if (!list || !list.length) { camera.zoom = 1; camera.x = viewport.clientWidth / 2; camera.y = viewport.clientHeight / 2; updateCamera(); return; }
   const b = unionAabb(list);
   const vw = viewport.clientWidth, vh = viewport.clientHeight;
@@ -3711,14 +3823,15 @@ function drawMinimap() {
   mctx.fillStyle = board.background || '#eef0f4';
   mctx.fillRect(0, 0, W, H);
   const view = viewRect();
-  let b = state.objects.length ? unionAabb(state.objects) : view;
+  const visibleForMap = state.objects.filter(layerVisible);
+  let b = visibleForMap.length ? unionAabb(visibleForMap) : view;
   const minX = Math.min(b.x, view.x), minY = Math.min(b.y, view.y);
   const maxX = Math.max(b.x + b.w, view.x + view.w), maxY = Math.max(b.y + b.h, view.y + view.h);
   const bb = { x: minX - 40, y: minY - 40, w: (maxX - minX) + 80, h: (maxY - minY) + 80 };
   const scale = Math.min(W / bb.w, H / bb.h);
   const ox = (W - bb.w * scale) / 2, oy = (H - bb.h * scale) / 2;
   mini = { bb, scale, ox, oy };
-  for (const o of state.objects) {
+  for (const o of state.objects.filter(layerVisible).sort(comparePaint)) {
     const r = aabbOne(o);
     mctx.fillStyle = (o.fill && o.fill !== 'transparent') ? o.fill : (o.stroke && o.stroke !== 'transparent' ? o.stroke : '#9aa1ad');
     mctx.globalAlpha = o.type === 'frame' ? 0.35 : 0.95;
@@ -3742,6 +3855,370 @@ function minimapEvent(e) {
   updateCamera();
 }
 
+function defaultLayers() {
+  return [{ id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }];
+}
+function normalizeLayers(list) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of (Array.isArray(list) ? list : [])) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = typeof raw.id === 'string' ? raw.id : '';
+    if (!/^[\w-]{1,40}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const name = String(raw.name || 'Layer').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Layer';
+    out.push({
+      id, name,
+      visible: raw.visible !== false,
+      locked: !!raw.locked,
+      order: Number.isFinite(+raw.order) ? +raw.order : out.length
+    });
+  }
+  if (!out.length) return defaultLayers();
+  out.sort((a, b) => a.order - b.order || String(a.id).localeCompare(String(b.id)));
+  out.forEach((l, i) => { l.order = i; });
+  return out;
+}
+function layersSorted() {
+  return (board.layers || []).slice().sort((a, b) => a.order - b.order || String(a.id).localeCompare(String(b.id)));
+}
+function displayedLayers() {
+  return layersSorted().reverse();
+}
+function layerById(id) {
+  return (board.layers || []).find(l => l.id === id) || null;
+}
+function defaultLayer() {
+  return layerById('ly1') || layersSorted()[0] || null;
+}
+function ensureActiveLayer() {
+  if (!board.layers || !board.layers.length) board.layers = defaultLayers();
+  if (!layerById(board.activeLayer)) board.activeLayer = (defaultLayer() || board.layers[0]).id;
+}
+function layerOf(o) {
+  if (o && o.layer && layerById(o.layer)) return layerById(o.layer);
+  return defaultLayer();
+}
+function layerVisible(o) {
+  const l = layerOf(o);
+  return !l || l.visible !== false;
+}
+function layerLocked(o) {
+  const l = layerOf(o);
+  return !!(l && l.locked);
+}
+function layerSelectable(o) {
+  return !!(o && layerVisible(o) && !layerLocked(o));
+}
+function canMutateObject(o) {
+  return !!(o && !o.locked && layerSelectable(o));
+}
+function comparePaint(a, b) {
+  const oa = layerOf(a) ? layerOf(a).order : 0;
+  const ob = layerOf(b) ? layerOf(b).order : 0;
+  if (oa !== ob) return oa - ob;
+  return (a.z || 0) - (b.z || 0) || String(a.id).localeCompare(String(b.id));
+}
+let paintZMap = new Map();
+function rebuildPaintZ() {
+  paintZMap = new Map();
+  state.objects.filter(layerVisible).slice().sort(comparePaint).forEach((o, i) => paintZMap.set(o.id, i + 1));
+}
+function paintZ(o) {
+  return paintZMap.get(o && o.id) || 1;
+}
+function nextLayerId() {
+  const used = new Set((board.layers || []).map(l => l.id));
+  let n = 1;
+  while (used.has('ly' + n)) n++;
+  return 'ly' + n;
+}
+function nextLayerName() {
+  const used = new Set((board.layers || []).map(l => l.name));
+  let n = (board.layers || []).length + 1;
+  while (used.has('Layer ' + n)) n++;
+  return 'Layer ' + n;
+}
+function reindexLayers() {
+  layersSorted().forEach((l, i) => { l.order = i; });
+}
+function activeLayerRecord() {
+  ensureActiveLayer();
+  return layerById(board.activeLayer) || defaultLayer();
+}
+function activeLayerWritable() {
+  const l = activeLayerRecord();
+  if (!l || l.visible === false) { toast('Active layer is hidden'); return false; }
+  if (l.locked) { toast('Active layer is locked'); return false; }
+  return true;
+}
+function releaseHiddenSelection() {
+  if (state.editingId) {
+    const ed = obj(state.editingId);
+    if (ed && !layerSelectable(ed)) {
+      const el = elMap.get(ed.id);
+      const ta = el && el.querySelector('textarea');
+      if (ta) ed.text = ta.value;
+      const frameInput = labelLayer.querySelector('[data-id="' + CSS.escape(ed.id) + '"] input');
+      if (frameInput) ed.text = frameInput.value;
+      state.editingId = null;
+    }
+  }
+  state.selection = state.selection.filter(id => layerSelectable(obj(id)));
+}
+function addLayer() {
+  mutate(() => {
+    const id = nextLayerId();
+    board.layers.push({ id, name: nextLayerName(), visible: true, locked: false, order: board.layers.length });
+    board.activeLayer = id;
+    reindexLayers();
+  });
+}
+function shiftLayer(id, dir) {
+  const sorted = layersSorted();
+  const i = sorted.findIndex(l => l.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= sorted.length) return;
+  mutate(() => {
+    const tmp = sorted[i].order;
+    sorted[i].order = sorted[j].order;
+    sorted[j].order = tmp;
+    reindexLayers();
+  });
+}
+function applyDisplayedOrder(idsTopToBottom) {
+  if (displayedLayers().map(l => l.id).join() === idsTopToBottom.join()) return;
+  mutate(() => {
+    const n = idsTopToBottom.length;
+    idsTopToBottom.forEach((id, i) => {
+      const l = layerById(id);
+      if (l) l.order = n - 1 - i;
+    });
+    reindexLayers();
+  });
+}
+function toggleLayerVisible(id) {
+  const layer = layerById(id);
+  if (!layer) return;
+  mutate(() => {
+    layer.visible = layer.visible === false;
+    releaseHiddenSelection();
+  });
+}
+function toggleLayerLocked(id) {
+  const layer = layerById(id);
+  if (!layer) return;
+  mutate(() => {
+    layer.locked = !layer.locked;
+    releaseHiddenSelection();
+  });
+}
+function deleteLayer(id) {
+  if (!board.layers || board.layers.length <= 1) { toast('Keep at least one layer'); return; }
+  const sorted = layersSorted();
+  const i = sorted.findIndex(l => l.id === id);
+  if (i < 0) return;
+  const layer = sorted[i];
+  const dest = sorted[i - 1] || sorted[i + 1];
+  if (!dest) return;
+  const n = state.objects.filter(o => layerOf(o).id === id).length;
+  const msg = n
+    ? 'Delete “' + layer.name + '”? ' + n + (n === 1 ? ' object moves' : ' objects move') + ' to “' + dest.name + '”.'
+    : 'Delete “' + layer.name + '”?';
+  if (!confirm(msg)) return;
+  mutate(() => {
+    for (const o of state.objects) if (layerOf(o).id === id) o.layer = dest.id;
+    board.layers = board.layers.filter(l => l.id !== id);
+    reindexLayers();
+    if (board.activeLayer === id) board.activeLayer = dest.id;
+    ensureActiveLayer();
+    releaseHiddenSelection();
+  });
+}
+function moveSelectionToLayer(layerId) {
+  const dest = layerById(layerId);
+  if (!dest) return;
+  const ids = state.selection.filter(id => canMutateObject(obj(id)));
+  if (!state.selection.length) { toast('Select something first'); return; }
+  if (!ids.length) { toast('Unlock to move'); return; }
+  if (ids.every(id => layerOf(obj(id)).id === dest.id)) return;
+  mutate(() => {
+    for (const id of ids) obj(id).layer = dest.id;
+    releaseHiddenSelection();
+  });
+}
+function setActiveLayer(id) {
+  if (!layerById(id) || board.activeLayer === id) return;
+  board.activeLayer = id;
+  const host = $('layersList');
+  if (host && host.querySelector('.layer-item')) {
+    host.querySelectorAll('.layer-item').forEach(el => el.classList.toggle('active', el.dataset.layer === id));
+  } else renderLayersPanel();
+  scheduleSave();
+}
+let layerRenameId = null;
+let layerRenameCancel = false;
+let layerDrag = null;
+let layerSuppressClick = false;
+function renderLayersPanel() {
+  const host = $('layersList');
+  if (!host || layerDrag) return;
+  if (host.querySelector('input.layer-rename') && document.activeElement && host.contains(document.activeElement)) return;
+  ensureActiveLayer();
+  host.innerHTML = displayedLayers().map(l => {
+    const active = l.id === board.activeLayer ? ' active' : '';
+    const hidden = l.visible === false ? ' is-hidden' : '';
+    const count = state.objects.filter(o => layerOf(o).id === l.id).length;
+    const name = layerRenameId === l.id
+      ? '<input class="layer-rename" data-id="' + l.id + '" value="' + escapeHtml(l.name) + '" aria-label="Layer name">'
+      : '<div class="layer-name" data-id="' + l.id + '" title="Double-click to rename. Drag to reorder.">' + escapeHtml(l.name) + ' <span class="sub">(' + count + ')</span></div>';
+    return '<div class="layer-item' + active + hidden + '" data-layer="' + l.id + '">' +
+      '<button type="button" class="ly-btn' + (l.visible === false ? ' on' : '') + '" data-layer-act="vis" data-id="' + l.id + '" title="' + (l.visible === false ? 'Show layer' : 'Hide layer') + '">' + (l.visible === false ? 'HID' : 'SEE') + '</button>' +
+      '<button type="button" class="ly-btn' + (l.locked ? ' on' : '') + '" data-layer-act="lock" data-id="' + l.id + '" title="' + (l.locked ? 'Unlock layer' : 'Lock layer') + '">LK</button>' +
+      name +
+      '<button type="button" class="ly-btn" data-layer-act="del" data-id="' + l.id + '" title="Delete layer">✕</button>' +
+      '<div class="layer-ops">' +
+      '<button type="button" class="ly-btn" data-layer-act="up" data-id="' + l.id + '" title="Move up">▲</button>' +
+      '<button type="button" class="ly-btn" data-layer-act="down" data-id="' + l.id + '" title="Move down">▼</button>' +
+      '<button type="button" class="ly-btn grow" data-layer-act="into" data-id="' + l.id + '" title="Move selection to this layer">TO LAYER</button>' +
+      '</div></div>';
+  }).join('');
+  if (layerRenameId && $('layersPanel').classList.contains('open')) {
+    const input = host.querySelector('input.layer-rename');
+    if (input && document.activeElement !== input) { input.focus(); input.select(); }
+  }
+}
+function commitLayerRename(input) {
+  if (layerRenameCancel) { layerRenameCancel = false; return; }
+  if (!input) return;
+  const id = input.dataset.id;
+  const name = String(input.value || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Layer';
+  layerRenameId = null;
+  const layer = layerById(id);
+  if (!layer || layer.name === name) { renderLayersPanel(); return; }
+  mutate(() => { layer.name = name; });
+}
+function startLayerRename(id) {
+  if (!layerById(id)) return;
+  layerRenameId = id;
+  renderLayersPanel();
+}
+function wireLayersPanel() {
+  const host = $('layersList');
+  if (!host) return;
+  host.addEventListener('click', (e) => {
+    if (layerSuppressClick) { layerSuppressClick = false; return; }
+    const btn = e.target.closest('[data-layer-act]');
+    if (btn) {
+      const id = btn.dataset.id;
+      const act = btn.dataset.layerAct;
+      if (act === 'vis') toggleLayerVisible(id);
+      else if (act === 'lock') toggleLayerLocked(id);
+      else if (act === 'up') shiftLayer(id, 1);
+      else if (act === 'down') shiftLayer(id, -1);
+      else if (act === 'into') moveSelectionToLayer(id);
+      else if (act === 'del') deleteLayer(id);
+      return;
+    }
+    if (e.target.closest('input, button')) return;
+    const row = e.target.closest('[data-layer]');
+    if (row) setActiveLayer(row.dataset.layer);
+  });
+  host.addEventListener('dblclick', (e) => {
+    if (e.target.closest('button, input')) return;
+    const row = e.target.closest('.layer-item');
+    if (!row) return;
+    e.preventDefault();
+    startLayerRename(row.dataset.layer);
+  });
+  host.addEventListener('keydown', (e) => {
+    if (!e.target.classList || !e.target.classList.contains('layer-rename')) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.blur(); }
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      layerRenameCancel = true;
+      layerRenameId = null;
+      e.target.blur();
+      renderLayersPanel();
+    }
+  });
+  host.addEventListener('focusout', (e) => {
+    if (e.target.classList && e.target.classList.contains('layer-rename')) commitLayerRename(e.target);
+  });
+  host.addEventListener('pointerdown', (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (e.button !== 0) return;
+    if (e.target.closest('button, input')) return;
+    const row = e.target.closest('.layer-item');
+    if (!row) return;
+    layerDrag = { id: row.dataset.layer, pointerId: e.pointerId, y: e.clientY, moved: false };
+    try { row.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  host.addEventListener('pointermove', (e) => {
+    if (!layerDrag || e.pointerId !== layerDrag.pointerId) return;
+    if (!layerDrag.moved && Math.abs(e.clientY - layerDrag.y) < 4) return;
+    layerDrag.moved = true;
+    const row = host.querySelector('.layer-item[data-layer="' + CSS.escape(layerDrag.id) + '"]');
+    if (!row) return;
+    row.classList.add('dragging');
+    const others = [...host.querySelectorAll('.layer-item')].filter(el => el !== row);
+    let inserted = false;
+    for (const other of others) {
+      const box = other.getBoundingClientRect();
+      if (e.clientY < box.top + box.height / 2) { host.insertBefore(row, other); inserted = true; break; }
+    }
+    if (!inserted) host.appendChild(row);
+  });
+  function endLayerDrag(e) {
+    if (!layerDrag || (e && e.pointerId !== layerDrag.pointerId)) return;
+    const moved = layerDrag.moved;
+    const row = host.querySelector('.layer-item.dragging');
+    if (row) row.classList.remove('dragging');
+    layerDrag = null;
+    if (!moved) return;
+    layerSuppressClick = true;
+    applyDisplayedOrder([...host.querySelectorAll('.layer-item')].map(el => el.dataset.layer));
+  }
+  host.addEventListener('pointerup', endLayerDrag);
+  host.addEventListener('pointercancel', () => { layerDrag = null; renderLayersPanel(); });
+}
+function toggleLayersPanel() {
+  const panel = $('layersPanel');
+  const open = panel.classList.toggle('open');
+  if (open) {
+    $('templatesPanel').classList.remove('open');
+    if (window.innerWidth < 760) $('framesPanel').classList.remove('open');
+    renderLayersPanel();
+  }
+}
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || null;
+}
+function toggleFullscreen() {
+  const el = document.documentElement;
+  if (fullscreenElement()) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+    if (exit) {
+      const ret = exit.call(document);
+      if (ret && ret.catch) ret.catch(() => {});
+    }
+    return;
+  }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+  if (!req) { toast('Full screen is not available'); return; }
+  const ret = req.call(el);
+  if (ret && ret.catch) ret.catch(() => toast('Full screen was blocked'));
+}
+function syncFullscreenButton() {
+  const on = !!fullscreenElement();
+  document.documentElement.classList.toggle('is-fs', on);
+  const b = $('fullBtn');
+  if (!b) return;
+  b.textContent = on ? '[EXIT]' : '[FULL]';
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.title = on ? 'Exit full screen (Shift+F)' : 'Full screen (Shift+F)';
+}
 function framesInOrder() {
   return state.objects.filter(o => o.type === 'frame').sort((a, b) => (a.order || 0) - (b.order || 0) || a.x - b.x || a.y - b.y);
 }
@@ -3847,15 +4324,15 @@ function onKeyDown(e) {
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (ui.presenting) { stopPresent(); return; }
     if ($('shortcuts').classList.contains('open')) { $('shortcuts').classList.remove('open'); return; }
-    if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open')) {
-      $('templatesPanel').classList.remove('open'); $('framesPanel').classList.remove('open'); return;
+    if (state.editingId || (typingTarget(e.target) && e.target.classList.contains('text-edit'))) { finishEdit(); return; }
+    if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open') || $('layersPanel').classList.contains('open')) {
+      $('templatesPanel').classList.remove('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return;
     }
     if (interaction) {
       if (historyBefore) { applySnap(historyBefore); historyBefore = null; }
       interaction = null; clearDraft(); marqueeEl.style.display = 'none'; hideMeasure(); viewport.classList.remove('panning');
       return;
     }
-    if (state.editingId) { finishEdit(); return; }
     if (ui.tool !== 'select') { setTool('select'); return; }
     state.selection = []; renderSelection(); return;
   }
@@ -3877,7 +4354,7 @@ function onKeyDown(e) {
   if (meta && key === 'c') { e.preventDefault(); copySelection(); return; }
   if (meta && key === 'v') { e.preventDefault(); pasteClipboard(); return; }
   if (meta && key === 'd') { e.preventDefault(); duplicateSelection(); return; }
-  if (meta && key === 'a') { e.preventDefault(); state.selection = state.objects.map(o => o.id); renderSelection(); return; }
+  if (meta && key === 'a') { e.preventDefault(); state.selection = state.objects.filter(layerSelectable).map(o => o.id); renderSelection(); return; }
   if (meta && key === 'g') { e.preventDefault(); if (e.shiftKey) ungroupSelection(); else groupSelection(); return; }
   if (meta && (e.key === "'" || e.key === '"' || e.code === 'Quote')) { e.preventDefault(); toggleGrid(); return; }
   if (meta && (e.key === ']' || e.key === '[')) { e.preventDefault(); if (e.key === ']') zFront(state.selection); else zBack(state.selection); return; }
@@ -3895,7 +4372,7 @@ function onKeyDown(e) {
     const step = e.shiftKey ? 10 : 1;
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-    const ids = state.selection.filter(id => obj(id) && !obj(id).locked);
+    const ids = state.selection.filter(id => canMutateObject(obj(id)));
     if (!ids.length) return;
     mutate(() => { const map = captureMove(ids); applyMove(map, dx, dy); reparentMoved(Object.keys(map)); });
     return;
@@ -3904,7 +4381,9 @@ function onKeyDown(e) {
   if (e.shiftKey && (e.key === '1' || e.code === 'Digit1')) { zoomToFit(state.objects); return; }
   if (e.shiftKey && (e.key === '2' || e.code === 'Digit2') && state.selection.length) { zoomToFit(selectedObjs()); return; }
   if (!meta && !e.altKey && key === 'g') { e.preventDefault(); toggleGrid(); return; }
-  if (!meta && !e.altKey && key === 'k') { e.preventDefault(); inkShortcut(); return; }
+  if (!meta && !e.altKey && e.shiftKey && key === 'f') { e.preventDefault(); toggleFullscreen(); return; }
+  if (!meta && !e.altKey && !e.shiftKey && key === 'k') { e.preventDefault(); inkShortcut(); return; }
+  if (!meta && !e.altKey && !e.shiftKey && key === 'y') { e.preventDefault(); toggleLayersPanel(); return; }
   if (meta || e.altKey) return;
   const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment' };
   if (tools[key]) { e.preventDefault(); setTool(tools[key]); }
@@ -3945,9 +4424,13 @@ function wrapLines(text, font, maxW) {
   }
   return lines.length ? lines : [''];
 }
+function exportObjects() {
+  return state.objects.filter(layerVisible);
+}
 function exportBounds() {
-  if (!state.objects.length) return null;
-  const b = unionAabb(state.objects);
+  const list = exportObjects();
+  if (!list.length) return null;
+  const b = unionAabb(list);
   const pad = 48;
   return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
 }
@@ -3965,13 +4448,13 @@ async function exportPNG() {
   ctx.fillStyle = board.background || '#f4f5f7';
   ctx.fillRect(b.x, b.y, b.w, b.h);
   const imgs = {};
-  await Promise.all(state.objects.filter(o => o.type === 'image' && o.src).map(o => new Promise(res => {
+  await Promise.all(exportObjects().filter(o => o.type === 'image' && o.src).map(o => new Promise(res => {
     const im = new Image();
     im.onload = () => { imgs[o.id] = im; res(); };
     im.onerror = () => res();
     im.src = o.src;
   })));
-  const ordered = state.objects.slice().sort((a, c) => a.z - c.z);
+  const ordered = exportObjects().slice().sort(comparePaint);
   for (const o of ordered) paintObject(ctx, o, imgs[o.id]);
   canvas.toBlob(blob => {
     if (!blob) { toast('PNG export failed'); return; }
@@ -4128,7 +4611,7 @@ function exportSVG() {
   const parts = [];
   parts.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + b.w + '" height="' + b.h + '" viewBox="' + b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h + '">');
   parts.push('<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" fill="' + escapeHtml(board.background || '#f4f5f7') + '"/>');
-  const ordered = state.objects.slice().sort((a, c) => a.z - c.z);
+  const ordered = exportObjects().slice().sort(comparePaint);
   for (const o of ordered) parts.push(objectSVG(o));
   parts.push('</svg>');
   downloadBlob(slug(state.name) + '.svg', new Blob([parts.join('')], { type: 'image/svg+xml' }));
@@ -4199,6 +4682,7 @@ async function exportJSON() {
   const objects = [];
   for (const o of state.objects) {
     const c = storedObject(o);
+    if (!c.layer) c.layer = layerOf(o).id;
     if (c.blobId) {
       try {
         const blob = await idbGet(c.blobId);
@@ -4209,7 +4693,7 @@ async function exportJSON() {
     }
     objects.push(c);
   }
-  const data = { version: 1, name: state.name, background: board.background, grid: board.grid, camera: { x: camera.x, y: camera.y, zoom: camera.zoom }, objects, nextId: state.nextId, nextZ: state.nextZ };
+  const data = { version: 1, name: state.name, background: board.background, grid: board.grid, layers: currentSettings().layers, activeLayer: board.activeLayer, camera: { x: camera.x, y: camera.y, zoom: camera.zoom }, objects, nextId: state.nextId, nextZ: state.nextZ };
   downloadBlob(slug(state.name) + '.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   toast('Exported JSON');
 }
@@ -4680,6 +5164,7 @@ async function renderVisiblePdfPages(gen) {
 async function addFiles(fileList, at) {
   const list = [...fileList].filter(f => f && typeof f.size === 'number');
   if (!list.length) return;
+  if (!activeLayerWritable()) return;
   const startSnap = snapshot();
   const created = [];
   let index = 0;
@@ -4754,6 +5239,7 @@ function viewportCenter() {
 function insertTemplate(name) {
   const defs = TEMPLATES[name];
   if (!defs) return;
+  if (!activeLayerWritable()) return;
   const items = defs();
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const d of items) { minX = Math.min(minX, d.x); minY = Math.min(minY, d.y); maxX = Math.max(maxX, d.x + d.w); maxY = Math.max(maxY, d.y + d.h); }
@@ -4863,9 +5349,11 @@ function showMenu(x, y, hit) {
     if (state.selection.length >= 2) items.push(['Group', () => groupSelection()]);
     if (hit.groupId) items.push(['Ungroup', () => ungroupSelection()]);
     if (objectOpensPdf(hit)) items.push(['Open PDF', () => openFile(objectOpensPdf(hit))]);
+    const here = new Set(selectedObjs().map(o => layerOf(o).id));
+    for (const l of displayedLayers()) items.push([l.name + (here.has(l.id) ? ' *' : ''), () => moveSelectionToLayer(l.id)]);
   } else {
     items.push(['Convert last strokes', () => inkConvertLast()]);
-    items.push(['Add sticky', () => { const w = eventWorld({ clientX: x, clientY: y }); beginGesture(); const o = placeSticky(w.x, w.y); endGesture(); setTool('select'); syncAll(); startEdit(o); }]);
+    items.push(['Add sticky', () => { if (!activeLayerWritable()) return; const w = eventWorld({ clientX: x, clientY: y }); beginGesture(); const o = placeSticky(w.x, w.y); endGesture(); setTool('select'); syncAll(); startEdit(o); }]);
     items.push(['Paste', () => pasteClipboard(eventWorld({ clientX: x, clientY: y }))]);
     items.push(['Zoom to fit', () => zoomToFit(state.objects)]);
   }
@@ -5020,9 +5508,13 @@ function wire() {
     if (b.dataset.share === 'svg') exportSVG();
     if (b.dataset.share === 'json') exportJSON();
     if (b.dataset.share === 'import') $('fileImport').click();
-    if (b.dataset.share === 'new') {
+      if (b.dataset.share === 'new') {
       if (state.objects.length && !confirm('Clear this board? You can undo it.')) return;
-      mutate(() => { state.objects = []; state.selection = []; state.editingId = null; });
+      mutate(() => {
+        state.objects = []; state.selection = []; state.editingId = null;
+        board.layers = defaultLayers();
+        board.activeLayer = 'ly1';
+      });
       toast('New board');
     }
     if (b.dataset.share === 'boards') { if (cloud.user) { $('boardPicker').classList.remove('hidden'); refreshBoards(); } }
@@ -5080,14 +5572,26 @@ function wire() {
     if (!cloud.client || !cloud.user) return;
     const name = $('newBoardName').value.trim() || 'Untitled board';
     const { data, error } = await cloud.client.from('boards').insert({
-      name, settings: { background: board.background, grid: board.grid }
+      name, settings: { background: board.background, grid: !!board.grid, layers: defaultLayers(), activeLayer: 'ly1' }
     }).select().single();
     if (error) { toast(error.message || 'Could not create the board'); return; }
     $('newBoardName').value = '';
     await openCloudBoard(data.id);
   });
-  $('framesBtn').addEventListener('click', () => { $('framesPanel').classList.toggle('open'); $('templatesPanel').classList.remove('open'); renderFramesPanel(); });
+  $('framesBtn').addEventListener('click', () => {
+    $('framesPanel').classList.toggle('open');
+    $('templatesPanel').classList.remove('open');
+    if (window.innerWidth < 760) $('layersPanel').classList.remove('open');
+    renderFramesPanel();
+  });
   $('framesClose').addEventListener('click', () => $('framesPanel').classList.remove('open'));
+  $('layersBtn').addEventListener('click', () => toggleLayersPanel());
+  $('layersClose').addEventListener('click', () => $('layersPanel').classList.remove('open'));
+  $('layerAdd').addEventListener('click', () => addLayer());
+  $('fullBtn').addEventListener('click', () => toggleFullscreen());
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+  wireLayersPanel();
   $('tplClose').addEventListener('click', () => $('templatesPanel').classList.remove('open'));
   $('framesList').addEventListener('click', (e) => {
     const ord = e.target.closest('[data-ord]');
@@ -5123,6 +5627,7 @@ function wire() {
     const wpt = eventWorld(e);
     const hit = hitTest(wpt.x, wpt.y);
     if (!hit) {
+      if (!activeLayerWritable()) return;
       beginGesture();
       const o = placeSticky(wpt.x, wpt.y);
       endGesture();
@@ -5349,17 +5854,20 @@ function clusterAround(seed, pool) {
   }
   return group.sort((a, b) => (a.z || 0) - (b.z || 0));
 }
+function inkCanConvert(o) {
+  return isPenInk(o) && canMutateObject(o);
+}
 function inkBurstStrokes() {
-  const session = inkSession.map(obj).filter(o => isPenInk(o) && !o.locked);
+  const session = inkSession.map(obj).filter(inkCanConvert);
   if (session.length) return clusterAround(session[session.length - 1], session);
-  const pens = state.objects.filter(o => isPenInk(o) && !o.locked);
+  const pens = state.objects.filter(inkCanConvert);
   if (!pens.length) return [];
   const newest = pens.reduce((a, b) => ((a.z || 0) >= (b.z || 0) ? a : b));
   const pool = pens.slice().sort((a, b) => (b.z || 0) - (a.z || 0)).slice(0, 24);
   return clusterAround(newest, pool);
 }
 function inkTargetsFromSelection() {
-  const selected = selectedObjs().filter(o => isPenInk(o) && !o.locked);
+  const selected = selectedObjs().filter(inkCanConvert);
   if (!selected.length) return [];
   if (selected.length === 1) {
     const burst = inkBurstStrokes();
@@ -5374,9 +5882,14 @@ function inkShortcut() {
   else inkConvertLast();
 }
 function inkConvertFromSelection() {
-  const locked = selectedObjs().some(o => isPenInk(o) && o.locked);
+  const ink = selectedObjs().filter(isPenInk);
   const targets = inkTargetsFromSelection();
-  if (!targets.length) { toast(locked ? 'Unlock pen strokes first' : 'Select pen strokes first'); return; }
+  if (!targets.length) {
+    if (ink.some(layerLocked)) toast('That layer is locked');
+    else if (ink.some(o => o.locked)) toast('Unlock pen strokes first');
+    else toast('Select pen strokes first');
+    return;
+  }
   inkConvertStrokes(targets);
 }
 function inkConvertLast() {
@@ -5628,11 +6141,10 @@ function inkColor(strokes) {
   return best;
 }
 function inkLayerFrom(strokes) {
-  const ordered = strokes.slice().sort((a, b) => (b.z || 0) - (a.z || 0));
-  for (const o of ordered) {
-    if (typeof o.layer === 'string' || typeof o.layer === 'number') return o.layer;
-  }
-  return null;
+  const ordered = strokes.slice().sort((a, b) => comparePaint(b, a));
+  const top = ordered[0];
+  const layer = top ? layerOf(top) : defaultLayer();
+  return layer ? layer.id : null;
 }
 function fitTextToInk(text, box) {
   const lines = String(text).split('\n');
@@ -5719,7 +6231,7 @@ function inkShowDialog(strokes, result) {
 async function inkConvertStrokes(strokes, opts) {
   opts = opts || {};
   if (inkBusy || inkDialogOpen()) return;
-  const live = strokes.filter(o => obj(o.id) && isPenInk(o) && !o.locked);
+  const live = strokes.filter(o => obj(o.id) && inkCanConvert(o));
   if (!live.length) {
     if (!opts.auto) toast('No pen strokes to convert');
     return;
@@ -5809,6 +6321,56 @@ function runSelfTest() {
     check(!sanitizeObject({ type: 'nope' }), 'reject bad type');
     const penPts = normalizeDraw([{ x: 0, y: 0 }, { x: 30, y: 10 }, { x: 40, y: 40 }], 4);
     check(penPts.points.length === 3 && penPts.w > 10, 'normalize stroke');
+    check(BACKGROUNDS.some(b => b.name === 'CRT GREEN' && b.color === '#305d1f'), 'crt green preset');
+    const legacy = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 30, h: 30, text: 'old' });
+    check(legacy && !legacy.layer && layerOf(legacy).id === defaultLayer().id, 'objects without a layer id use the default layer');
+    const layerCount = board.layers.length;
+    addLayer();
+    check(board.layers.length === layerCount + 1, 'add layer');
+    const upperId = board.activeLayer;
+    state.selection = [a.id];
+    moveSelectionToLayer(upperId);
+    check(obj(a.id).layer === upperId, 'move object onto another layer');
+    rebuildPaintZ();
+    check(paintZ(obj(a.id)) > paintZ(obj(b.id)), 'higher layer paints above a lower one');
+    toggleLayerVisible(upperId);
+    check(!layerVisible(obj(a.id)), 'hide layer');
+    syncObjects();
+    check(!document.querySelector('.obj[data-id="' + CSS.escape(a.id) + '"]'), 'hidden layer is not drawn');
+    check(!hitTest(a.x + 12, a.y + 12) || hitTest(a.x + 12, a.y + 12).id !== a.id, 'hidden layer cannot be selected');
+    toggleLayerVisible(upperId);
+    toggleLayerLocked(upperId);
+    check(layerLocked(obj(a.id)) && (!hitTest(a.x + 12, a.y + 12) || hitTest(a.x + 12, a.y + 12).id !== a.id), 'locked layer cannot be selected');
+    const snap = snapshot();
+    check(snap.indexOf(upperId) > 0 && snap.indexOf('"layers"') > 0, 'undo snapshot keeps layers');
+    undo();
+    check(!layerLocked(obj(a.id)), 'undo restores layer lock');
+    const inkLayer = board.activeLayer;
+    const stroke = makeBase('draw', {
+      x: 10, y: 400, w: 30, h: 20,
+      points: [{ x: 0, y: 0, t: 0 }, { x: 20, y: 8, t: 20 }],
+      stroke: '#33ff66', strokeWidth: 3, drawMode: 'pen', fill: 'transparent', layer: inkLayer
+    });
+    addObject(stroke);
+    const otherLayer = board.layers.find(l => l.id !== inkLayer);
+    if (otherLayer) board.activeLayer = otherLayer.id;
+    commitInkText([stroke.id], 'Noted');
+    const written = state.objects.find(o => o.type === 'text' && o.text === 'Noted');
+    check(written && written.layer === inkLayer && !obj(stroke.id), 'converted text keeps the stroke layer');
+    const bare = makeBase('draw', {
+      x: 80, y: 400, w: 30, h: 20,
+      points: [{ x: 0, y: 0, t: 0 }, { x: 12, y: 6, t: 10 }],
+      stroke: '#33ff66', strokeWidth: 3, drawMode: 'pen', fill: 'transparent'
+    });
+    delete bare.layer;
+    addObject(bare);
+    board.activeLayer = inkLayer;
+    commitInkText([bare.id], 'Plain');
+    const plain = state.objects.find(o => o.type === 'text' && o.text === 'Plain');
+    check(plain && plain.layer === defaultLayer().id, 'strokes with no layer id become text on the default layer');
+    check(typeof toggleFullscreen === 'function' && typeof syncFullscreenButton === 'function', 'fullscreen helpers');
+    const exported = currentSettings();
+    check(exported.layers.some(l => l.id && l.name && typeof l.visible === 'boolean' && typeof l.locked === 'boolean'), 'settings.layers shape');
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
