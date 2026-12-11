@@ -3731,8 +3731,9 @@ function positionContextBar() {
   const s = worldToClient(b.x + b.w / 2, b.y);
   contextBar.style.display = 'flex';
   const bw = contextBar.offsetWidth || 200, bh = contextBar.offsetHeight || 40;
-  let x = s.x - bw / 2, y = s.y - bh - 14;
-  if (y < 64) y = worldToClient(b.x, b.y + b.h).y + 16;
+  // Keep the bar above the rotate handle, which sits about 52px over the box.
+  let x = s.x - bw / 2, y = s.y - bh - 72;
+  if (y < 64) y = worldToClient(b.x, b.y + b.h).y + 20;
   x = clamp(x, 8, window.innerWidth - bw - 8);
   y = clamp(y, 60, window.innerHeight - bh - 8);
   contextBar.style.left = x + 'px';
