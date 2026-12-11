@@ -13,6 +13,7 @@
 try {
   if (localStorage.getItem('whiteboard.theme') === 'amber') document.documentElement.classList.add('theme-amber');
   if (localStorage.getItem('whiteboard.crt') === '0') document.documentElement.classList.add('crt-off');
+  if (localStorage.getItem('whiteboard.focus') === '1') document.documentElement.classList.add('wb-focus');
   var savedBoard = localStorage.getItem('whiteboard.board.v1');
   if (savedBoard) {
     var saved = JSON.parse(savedBoard);
@@ -676,9 +677,70 @@ try {
     border: 1px solid var(--fg); border-radius: 0; font-size: 16px; letter-spacing: 0.04em;
     text-transform: uppercase; padding: 6px 8px;
   }
-  #inkFlyRow button:hover, #inkAuto[aria-pressed="true"] { background: var(--fg); color: #000; }
+  #inkFlyRow button:hover, #inkAuto[aria-pressed="true"], #hideDrawBtn[aria-pressed="true"] { background: var(--fg); color: #000; }
   body.is-presenting #inkConfirm { display: none !important; }
   body.ink-open #contextBar { visibility: hidden; }
+</style>
+<style id="drawChromeStyles">
+  /* Drawing hides the floating chrome. Focus mode clears it until the corner control is tapped. */
+  .wb-chrome { transition: opacity 0.14s linear; }
+  html.wb-quiet .wb-chrome,
+  html.wb-focus .wb-chrome {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  html.wb-quiet .wb-chrome *,
+  html.wb-focus .wb-chrome * {
+    pointer-events: none !important;
+  }
+  html.wb-focus #selLayer,
+  html.wb-focus #hoverBox,
+  html.wb-focus #marquee,
+  html.wb-focus #measure {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .fly-h {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px;
+  }
+  .fly-h h4 { margin: 0 !important; flex: 1; }
+  .fly-x {
+    min-width: 48px; min-height: 48px; padding: 0 10px; flex: none;
+    border: 1px solid var(--fg); background: #000; color: var(--fg);
+    font-size: 20px; letter-spacing: 0.04em; touch-action: manipulation;
+  }
+  .fly-x:hover, .fly-x:focus-visible { background: var(--fg); color: #000; }
+  #focusDock {
+    display: none; position: fixed; z-index: 96;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    flex-direction: row; align-items: center; gap: 6px;
+    pointer-events: auto;
+  }
+  html.wb-focus #focusDock { display: flex; }
+  #authGate:not(.hidden) ~ #focusDock,
+  #boardPicker:not(.hidden) ~ #focusDock,
+  #importPrompt:not(.hidden) ~ #focusDock { display: none !important; }
+  #focusCorner {
+    width: 48px; height: 48px; padding: 0;
+    border: 1px solid var(--fg); background: rgba(0, 0, 0, 0.42); color: var(--fg);
+    opacity: 0.62; font-size: 16px; letter-spacing: 0.06em;
+    touch-action: none;
+  }
+  #focusCorner:hover, #focusCorner:focus-visible, #focusStrip.open + #focusCorner { opacity: 1; }
+  #focusStrip {
+    display: none; align-items: center; gap: 4px; padding: 4px;
+    background: rgba(0, 0, 0, 0.55); border: 1px solid var(--fg);
+  }
+  #focusStrip.open { display: flex; }
+  #focusStrip button {
+    min-width: 48px; min-height: 48px; padding: 0 8px;
+    background: rgba(0, 0, 0, 0.35); color: var(--fg); border: 1px solid var(--fg);
+    font-size: 16px; letter-spacing: 0.04em; touch-action: manipulation;
+  }
+  #focusStrip button[aria-pressed="true"] { background: var(--fg); color: #000; }
+  #focusStrip button:disabled { opacity: 0.35; }
+  #hideDrawBtn { text-align: left; }
 </style>
 </head>
 <body>
@@ -692,11 +754,11 @@ try {
   </div>
   <svg id="guides"></svg>
 </div>
-<div id="emptyHint">
+<div id="emptyHint" class="wb-chrome">
   <h2>Infinite whiteboard</h2>
   <p>Double-click or press <kbd>N</kbd> for a sticky note.<br>Scroll to pan, pinch or <kbd>Ctrl</kbd>+scroll to zoom.</p>
 </div>
-<div id="topLeft" class="float">
+<div id="topLeft" class="float wb-chrome">
   <div class="prompt" title="Whiteboard">C:\WHITEBOARD&gt;</div>
   <span class="name-field">
   <input id="boardName" aria-label="Board name" spellcheck="false" maxlength="80" value="Untitled board">
@@ -705,8 +767,9 @@ try {
   <button type="button" class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)"></button>
   <button type="button" class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)"></button>
 </div>
-<div id="topRight" class="float">
+<div id="topRight" class="float wb-chrome">
   <button type="button" id="syncPill" data-state="offline" title="Boards and sync">Offline</button>
+  <button type="button" class="text-btn" id="focusBtn" title="Focus mode (M)" aria-pressed="false">[FOCUS]</button>
   <button type="button" class="text-btn" id="framesBtn" title="Frames"><span>[F]rame</span></button>
   <button type="button" class="text-btn" id="layersBtn" title="Layers (Y)"><span>[Y] Layer</span></button>
   <button type="button" class="text-btn" id="presentBtn" title="Present frames">PRESENT</button>
@@ -725,9 +788,9 @@ try {
     </div>
   </div>
 </div>
-<div id="toolbar" class="float"></div>
-<div id="contextBar" class="float"></div>
-<div id="commentPop" class="float">
+<div id="toolbar" class="float wb-chrome"></div>
+<div id="contextBar" class="float wb-chrome"></div>
+<div id="commentPop" class="float wb-chrome">
   <div class="cp-head"><span>Comment</span><span id="commentMeta"></span></div>
   <textarea id="commentText" placeholder="Add a comment…"></textarea>
   <div class="cp-actions">
@@ -735,7 +798,7 @@ try {
     <button type="button" id="commentDelete">Delete</button>
   </div>
 </div>
-<div id="zoomCluster" class="float">
+<div id="zoomCluster" class="float wb-chrome">
   <button type="button" class="dos-toggle" data-theme-toggle title="Switch phosphor green or amber">GREEN</button>
   <button type="button" class="dos-toggle" data-crt-toggle title="Toggle CRT scanlines" aria-pressed="true">CRT</button>
   <button type="button" class="icon-btn" id="bgBtn" title="Board background"><i id="bgSwatch"></i></button>
@@ -748,29 +811,29 @@ try {
   <div id="zoomMenu" class="float"></div>
   <div id="bgMenu" class="float"></div>
 </div>
-<div id="minimapWrap" class="float" title="Navigator"><canvas id="minimap" width="376" height="256"></canvas></div>
-<aside id="framesPanel" class="float">
+<div id="minimapWrap" class="float wb-chrome" title="Navigator"><canvas id="minimap" width="376" height="256"></canvas></div>
+<aside id="framesPanel" class="float wb-chrome">
   <div class="panel-h"><h3>[ Frames ]</h3><button type="button" class="icon-btn" id="framesClose" title="Close">✕</button></div>
   <div class="panel-scroll" id="framesList"></div>
 </aside>
-<aside id="layersPanel" class="float">
+<aside id="layersPanel" class="float wb-chrome">
   <div class="panel-h"><h3>[ Layers ]</h3><span><button type="button" class="ly-btn" id="layerAdd" title="Add layer">[+]</button> <button type="button" class="icon-btn" id="layersClose" title="Close">✕</button></span></div>
   <div class="panel-scroll" id="layersList"></div>
 </aside>
-<aside id="templatesPanel" class="float">
+<aside id="templatesPanel" class="float wb-chrome">
   <div class="panel-h"><h3>[ Templates ]</h3><button type="button" class="icon-btn" id="tplClose" title="Close">✕</button></div>
   <div class="panel-scroll" id="tplList"></div>
 </aside>
-<div id="presentBar" class="float">
+<div id="presentBar" class="float wb-chrome">
   <button type="button" class="icon-btn" id="presentPrev" title="Previous frame">‹</button>
   <div id="presentTitle">Frame</div>
   <button type="button" class="icon-btn" id="presentNext" title="Next frame">›</button>
   <button type="button" class="text-btn" id="presentExit">Exit</button>
 </div>
-<div id="presentShade"></div>
-<div id="shortcuts"><div class="card float" id="shortcutCard"></div></div>
-<div id="menu" class="menu float"></div>
-<div id="toast"></div>
+<div id="presentShade" class="wb-chrome"></div>
+<div id="shortcuts" class="wb-chrome"><div class="card float" id="shortcutCard"></div></div>
+<div id="menu" class="menu float wb-chrome"></div>
+<div id="toast" class="wb-chrome"></div>
 <div id="inkConfirm" class="float" hidden role="dialog" aria-modal="true" aria-labelledby="inkTitle">
   <h3 id="inkTitle">Convert to text</h3>
   <textarea id="inkText" rows="3" spellcheck="false" autocomplete="off" aria-label="Recognized text"></textarea>
@@ -786,11 +849,11 @@ try {
 <input id="fileImage" type="file" multiple>
 <input id="fileImport" type="file" accept="application/json,.json">
 
-<div class="flyout float" id="flySticky"></div>
-<div class="flyout float" id="flyShape"></div>
-<div class="flyout float" id="flyLine"></div>
-<div class="flyout float" id="flyPen"></div>
-<div class="flyout float" id="flyEmoji"></div>
+<div class="flyout float wb-chrome" id="flySticky"></div>
+<div class="flyout float wb-chrome" id="flyShape"></div>
+<div class="flyout float wb-chrome" id="flyLine"></div>
+<div class="flyout float wb-chrome" id="flyPen"></div>
+<div class="flyout float wb-chrome" id="flyEmoji"></div>
 <div id="authGate">
   <form class="gate-card float" id="authForm">
     <h1>Whiteboard</h1>
@@ -835,6 +898,15 @@ try {
       <button class="ghost" type="button" id="importNo">[ Not now ]</button>
     </div>
   </div>
+</div>
+<div id="focusDock">
+  <div id="focusStrip">
+    <button type="button" id="focusPen" title="Pen">PEN</button>
+    <button type="button" id="focusErase" title="Eraser">ERA</button>
+    <button type="button" id="focusUndo" title="Undo">UND</button>
+    <button type="button" id="focusColor" title="Pen color" aria-label="Cycle pen color"></button>
+  </div>
+  <button type="button" id="focusCorner" aria-label="Exit focus mode" aria-expanded="false" title="Show the board. Hold for pen, eraser, undo, and color.">UI</button>
 </div>
 
 <script>
@@ -962,6 +1034,16 @@ const ptrs = new Map();
 const activePens = new Set();
 let penActiveUntil = 0;
 ui.penFingerPan = localStorage.getItem('whiteboard.penFingerPan') === '1';
+let hideWhileDraw = true;
+let focusMode = false;
+let focusStripOpen = false;
+let focusPress = null;
+let flyoutClosed = {};
+let chromeHideTimer = 0;
+let swallowClickUntil = 0;
+const FLYOUT_FOR = { sticky: 'flySticky', shape: 'flyShape', connector: 'flyLine', pen: 'flyPen', highlighter: 'flyPen', emoji: 'flyEmoji' };
+const DRAW_HIDE_TOOLS = { pen: 1, highlighter: 1, eraser: 1, shape: 1 };
+const CHROME_BACK_MS = 1200;
 let ignorePtr = false;
 let clipboard = null;
 let pasteN = 0;
@@ -1040,6 +1122,8 @@ function redo() {
 function updateUndoUI() {
   $('undoBtn').disabled = undoStack.length === 0;
   $('redoBtn').disabled = redoStack.length === 0;
+  const focusUndo = $('focusUndo');
+  if (focusUndo) focusUndo.disabled = undoStack.length === 0;
 }
 function mutate(fn) {
   beginGesture();
@@ -2511,11 +2595,11 @@ function buildChrome() {
   $('layersBtn').textContent = '[Y] Layer';
   syncFullscreenButton();
   $('presentBtn').innerHTML = icon('present', 16) + ' PRESENT';
-  $('flySticky').innerHTML = '<h4>STICKY COLOR</h4><div class="swatches" id="stickySwatches"></div>';
-  $('flyShape').innerHTML = '<h4>SHAPES</h4><div class="shape-grid" id="shapeGrid"></div>';
-  $('flyLine').innerHTML = '<h4>CONNECTOR</h4><div class="seg" id="lineSeg"></div><div class="row"><label>Start</label><div class="seg" id="arrowSeg"></div></div><div class="row"><label>Color</label><div class="swatches" id="lineSwatches"></div></div><div class="row"><label>Width</label><input id="lineWidth" type="range" min="1" max="12" value="2"></div><div class="row"><label>Style</label><div class="seg"><button type="button" data-dash="0">Solid</button><button type="button" data-dash="1">Dash</button></div></div>';
-  $('flyPen').innerHTML = '<h4 id="penTitle">PEN</h4><div class="swatches" id="penSwatches"></div><div class="row"><label>Width</label><input id="inkWidth" type="range" min="1" max="40" value="3"></div>';
-  $('flyEmoji').innerHTML = '<h4>STICKERS</h4><div class="emoji-grid" id="emojiGrid"></div>';
+  $('flySticky').innerHTML = flyHead('<h4>STICKY COLOR</h4>') + '<div class="swatches" id="stickySwatches"></div>';
+  $('flyShape').innerHTML = flyHead('<h4>SHAPES</h4>') + '<div class="shape-grid" id="shapeGrid"></div>';
+  $('flyLine').innerHTML = flyHead('<h4>CONNECTOR</h4>') + '<div class="seg" id="lineSeg"></div><div class="row"><label>Start</label><div class="seg" id="arrowSeg"></div></div><div class="row"><label>Color</label><div class="swatches" id="lineSwatches"></div></div><div class="row"><label>Width</label><input id="lineWidth" type="range" min="1" max="12" value="2"></div><div class="row"><label>Style</label><div class="seg"><button type="button" data-dash="0">Solid</button><button type="button" data-dash="1">Dash</button></div></div>';
+  $('flyPen').innerHTML = flyHead('<h4 id="penTitle">PEN</h4>') + '<div class="swatches" id="penSwatches"></div><div class="row"><label>Width</label><input id="inkWidth" type="range" min="1" max="40" value="3"></div>';
+  $('flyEmoji').innerHTML = flyHead('<h4>STICKERS</h4>') + '<div class="emoji-grid" id="emojiGrid"></div>';
   $('shapeGrid').innerHTML = SHAPE_NAMES.map(n => '<button type="button" data-shape="' + n + '" title="' + n + '">' + miniShape(n) + '</button>').join('');
   $('lineSeg').innerHTML = ['straight', 'elbow', 'curved'].map(n => '<button type="button" data-line="' + n + '">' + n[0].toUpperCase() + n.slice(1) + '</button>').join('');
   $('arrowSeg').innerHTML = '<button type="button" data-arrow="end">End</button><button type="button" data-arrow="both">Both</button><button type="button" data-arrow="none">None</button>';
@@ -2525,7 +2609,8 @@ function buildChrome() {
   $('shortcutCard').innerHTML = '<h3>Keyboard shortcuts</h3><table>' + [
     ['V', 'Select'], ['H or Space', 'Pan (hand)'], ['N', 'Sticky note'], ['T', 'Text'], ['S', 'Shapes'],
     ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['Y', 'Layers panel'], ['C', 'Comment'],
-    ['Shift+F', 'Full screen'],
+    ['Shift+F', 'Full screen'], ['M', 'Focus mode'],
+    ['Same tool button', 'Hide or show that tool’s options'],
     ['Scroll wheel', 'Zoom at cursor'], ['Pinch', 'Zoom'], ['Shift + scroll', 'Pan sideways'],
     ['Space, H, or middle mouse', 'Pan'], ['G or Ctrl/Cmd + \'', 'Toggle grid'],
     ['Ctrl/Cmd + Z', 'Undo'], ['Ctrl/Cmd + Shift + Z / Y', 'Redo'],
@@ -2535,7 +2620,7 @@ function buildChrome() {
     ['Ctrl/Cmd + ] / [', 'Bring to front / send to back'],
     ['Shift + 1', 'Zoom to fit'], ['Ctrl/Cmd + 0', 'Zoom to 100%'],
     ['Alt while dragging', 'Disable snapping'], ['Shift while drawing', 'Constrain'],
-    ['Double-click', 'Edit text, or add a sticky'], ['?', 'Show this help'], ['Esc', 'Cancel / deselect']
+    ['Double-click', 'Edit text, or add a sticky'], ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
   $('tplList').innerHTML = [
     ['kanban', 'Kanban', 'To do, in progress, done', '#FFF9B1', '#D6E4FF', '#D8F5D0'],
@@ -2569,6 +2654,197 @@ function refreshFlyoutSwatches() {
   document.querySelectorAll('#flyLine [data-dash]').forEach(b => b.classList.toggle('active', (b.dataset.dash === '1') === !!ui.dashed));
   document.querySelectorAll('#emojiGrid button').forEach(b => b.classList.toggle('active', b.dataset.emoji === ui.emoji));
 }
+function flyHead(titleHtml) {
+  return '<div class="fly-h">' + titleHtml + '<button type="button" class="fly-x" data-fly-close aria-label="Close options" title="Close">[X]</button></div>';
+}
+function loadChromePrefs() {
+  try { hideWhileDraw = localStorage.getItem('whiteboard.hideWhileDraw') !== '0'; }
+  catch (err) { hideWhileDraw = true; }
+  try {
+    const raw = JSON.parse(localStorage.getItem('whiteboard.flyoutsClosed') || '{}');
+    flyoutClosed = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch (err) { flyoutClosed = {}; }
+  try { focusMode = localStorage.getItem('whiteboard.focus') === '1'; }
+  catch (err) { focusMode = false; }
+}
+function saveFlyoutClosed() {
+  try { localStorage.setItem('whiteboard.flyoutsClosed', JSON.stringify(flyoutClosed)); } catch (err) {}
+}
+function flyoutIdFor(tool) { return FLYOUT_FOR[tool || ui.tool] || ''; }
+function toolFlyoutOpen() {
+  const id = flyoutIdFor(ui.tool);
+  const fly = id && $(id);
+  return !!(fly && fly.classList.contains('open'));
+}
+function closeToolFlyout() {
+  const id = flyoutIdFor(ui.tool);
+  if (!id) return;
+  flyoutClosed[id] = 1;
+  saveFlyoutClosed();
+  const fly = $(id);
+  if (fly) fly.classList.remove('open');
+}
+function openToolFlyout() {
+  const id = flyoutIdFor(ui.tool);
+  if (!id) return;
+  delete flyoutClosed[id];
+  saveFlyoutClosed();
+  updateToolUI();
+}
+function drawingNow() {
+  if (!interaction) return false;
+  if (interaction.type === 'pen' || interaction.type === 'erase') return true;
+  return interaction.type === 'create' && interaction.kind === 'shape';
+}
+function quietChrome() {
+  clearTimeout(chromeHideTimer);
+  chromeHideTimer = 0;
+  document.documentElement.classList.add('wb-quiet');
+}
+function revealChrome() {
+  clearTimeout(chromeHideTimer);
+  chromeHideTimer = 0;
+  document.documentElement.classList.remove('wb-quiet');
+}
+function scheduleChromeReturn() {
+  clearTimeout(chromeHideTimer);
+  chromeHideTimer = setTimeout(() => {
+    chromeHideTimer = 0;
+    if (drawingNow()) return;
+    document.documentElement.classList.remove('wb-quiet');
+  }, CHROME_BACK_MS);
+}
+function armDrawHide(e) {
+  const pt = (e && e.pointerType) || 'mouse';
+  const drawing = !!(DRAW_HIDE_TOOLS[ui.tool] && (pt === 'pen' || pt === 'touch'));
+  if (drawing && focusStripOpen) setFocusStrip(false);
+  if (!hideWhileDraw || focusMode || !drawing) return false;
+  quietChrome();
+  return true;
+}
+function paintHideDrawBtn() {
+  const b = $('hideDrawBtn');
+  if (!b) return;
+  b.setAttribute('aria-pressed', hideWhileDraw ? 'true' : 'false');
+  b.textContent = hideWhileDraw ? 'Auto-hide on' : 'Auto-hide off';
+  b.title = 'Fade the toolbars out while a pen or finger draws';
+}
+function setHideWhileDraw(on) {
+  hideWhileDraw = !!on;
+  try { localStorage.setItem('whiteboard.hideWhileDraw', hideWhileDraw ? '1' : '0'); } catch (err) {}
+  paintHideDrawBtn();
+  if (!hideWhileDraw) revealChrome();
+  else if (drawingNow()) {
+    quietChrome();
+    interaction.hidChrome = true;
+  }
+  toast(hideWhileDraw ? 'Toolbars hide while you draw' : 'Toolbars stay put while you draw');
+}
+function closePanelsOnSmallScreen() {
+  if (window.innerWidth > 760) return;
+  ['framesPanel', 'layersPanel', 'templatesPanel'].forEach(id => {
+    const el = $(id);
+    if (el) el.classList.remove('open');
+  });
+}
+function paintFocusStrip() {
+  const pen = $('focusPen');
+  const era = $('focusErase');
+  const col = $('focusColor');
+  if (pen) pen.setAttribute('aria-pressed', ui.tool === 'pen' ? 'true' : 'false');
+  if (era) era.setAttribute('aria-pressed', ui.tool === 'eraser' ? 'true' : 'false');
+  if (col) {
+    col.style.background = ui.penColor;
+    col.title = 'Pen color ' + ui.penColor;
+  }
+}
+function setFocusStrip(open) {
+  focusStripOpen = !!open && focusMode;
+  const strip = $('focusStrip');
+  if (strip) strip.classList.toggle('open', focusStripOpen);
+  const corner = $('focusCorner');
+  if (corner) corner.setAttribute('aria-expanded', focusStripOpen ? 'true' : 'false');
+}
+function applyFocusMode(on, persist) {
+  focusMode = !!on;
+  document.documentElement.classList.toggle('wb-focus', focusMode);
+  if (persist !== false) {
+    try { localStorage.setItem('whiteboard.focus', focusMode ? '1' : '0'); } catch (err) {}
+  }
+  if (!focusMode) {
+    setFocusStrip(false);
+    if (drawingNow() && hideWhileDraw) {
+      quietChrome();
+      interaction.hidChrome = true;
+    } else if (!(interaction && interaction.hidChrome)) revealChrome();
+  }
+  const b = $('focusBtn');
+  if (b) {
+    b.setAttribute('aria-pressed', focusMode ? 'true' : 'false');
+    b.title = focusMode ? 'Exit focus mode (M)' : 'Focus mode (M)';
+  }
+  paintFocusStrip();
+}
+function cyclePenColor() {
+  let i = PEN_COLORS.findIndex(c => c.toLowerCase() === String(ui.penColor).toLowerCase());
+  if (i < 0) i = 0;
+  ui.penColor = PEN_COLORS[(i + 1) % PEN_COLORS.length];
+  penAuto = false;
+  paintFocusStrip();
+  if ($('penSwatches')) refreshFlyoutSwatches();
+}
+function wireFocusChrome() {
+  document.addEventListener('click', (e) => {
+    if (Date.now() < swallowClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  const focusBtn = $('focusBtn');
+  if (focusBtn) focusBtn.addEventListener('click', () => applyFocusMode(!focusMode));
+  const corner = $('focusCorner');
+  if (!corner) return;
+  corner.addEventListener('contextmenu', (e) => e.preventDefault());
+  corner.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (focusPress && focusPress.timer) clearTimeout(focusPress.timer);
+    const press = { id: e.pointerId, x: e.clientX, y: e.clientY, long: false, cancelled: false, timer: 0 };
+    focusPress = press;
+    press.timer = setTimeout(() => {
+      if (focusPress !== press) return;
+      press.long = true;
+      setFocusStrip(!focusStripOpen);
+    }, 450);
+    try { corner.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  corner.addEventListener('pointermove', (e) => {
+    if (!focusPress || e.pointerId !== focusPress.id || focusPress.long) return;
+    if (Math.hypot(e.clientX - focusPress.x, e.clientY - focusPress.y) > 14) {
+      clearTimeout(focusPress.timer);
+      focusPress.cancelled = true;
+    }
+  });
+  corner.addEventListener('pointerup', (e) => {
+    if (!focusPress || e.pointerId !== focusPress.id) return;
+    clearTimeout(focusPress.timer);
+    const press = focusPress;
+    focusPress = null;
+    if (press.cancelled || press.long) return;
+    swallowClickUntil = Date.now() + 700;
+    applyFocusMode(false);
+  });
+  corner.addEventListener('pointercancel', (e) => {
+    if (!focusPress || e.pointerId !== focusPress.id) return;
+    clearTimeout(focusPress.timer);
+    focusPress = null;
+  });
+  $('focusPen').addEventListener('click', (e) => { e.stopPropagation(); setTool('pen'); });
+  $('focusErase').addEventListener('click', (e) => { e.stopPropagation(); setTool('eraser'); });
+  $('focusUndo').addEventListener('click', (e) => { e.stopPropagation(); undo(); });
+  $('focusColor').addEventListener('click', (e) => { e.stopPropagation(); cyclePenColor(); });
+}
 function setTool(tool) {
   if (tool === 'image') { $('fileImage').click(); return; }
   if (tool === 'template') { $('templatesPanel').classList.toggle('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return; }
@@ -2582,10 +2858,11 @@ function updateToolUI() {
   viewport.classList.toggle('space', ui.spaceDown);
   document.body.classList.toggle('erase', ui.tool === 'eraser' && !ui.presenting);
   toolbar.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === ui.tool));
-  document.querySelectorAll('.flyout').forEach(f => f.classList.remove('open'));
-  const map = { sticky: 'flySticky', shape: 'flyShape', connector: 'flyLine', pen: 'flyPen', highlighter: 'flyPen', emoji: 'flyEmoji' };
-  const id = map[ui.tool];
-  if (id && !ui.presenting) {
+  const id = FLYOUT_FOR[ui.tool];
+  document.querySelectorAll('.flyout').forEach(f => {
+    if (!id || f.id !== id || ui.presenting || flyoutClosed[id]) f.classList.remove('open');
+  });
+  if (id && !ui.presenting && !flyoutClosed[id]) {
     const fly = $(id);
     const btn = toolbar.querySelector('[data-tool="' + ui.tool + '"]');
     if (fly && btn) {
@@ -2602,6 +2879,7 @@ function updateToolUI() {
       }
     }
   }
+  paintFocusStrip();
 }
 
 function hasText(o) { return ['sticky', 'text', 'shape', 'frame'].includes(o.type); }
@@ -3286,7 +3564,7 @@ function applyRotate(items, pivot, delta) {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm')) return;
+  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
   if (e.pointerType === 'pen') { activePens.add(e.pointerId); penActiveUntil = Date.now() + 900; }
@@ -3316,11 +3594,12 @@ function onPointerDown(e) {
   const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
-  else if (ui.tool === 'eraser') startErase(wpt, e);
-  else if (ui.tool === 'pen' || ui.tool === 'highlighter') startPen(wpt, e);
+  else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
+  else if (ui.tool === 'pen' || ui.tool === 'highlighter') { startPen(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'connector') startConnect(wpt, e);
   else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame') {
     interaction = { type: 'create', pid: e.pointerId, kind: ui.tool, x0: wpt.x, y0: wpt.y, shift: e.shiftKey };
+    if (ui.tool === 'shape') interaction.hidChrome = armDrawHide(e);
   } else if (ui.tool === 'comment') placeComment(wpt);
   else if (ui.tool === 'emoji') placeEmoji(wpt);
 }
@@ -3580,6 +3859,7 @@ function onPointerUp(e) {
   const wpt = eventWorld(e);
   const it = interaction;
   interaction = null;
+  if (it.hidChrome) scheduleChromeReturn();
   viewport.classList.remove('panning');
   marqueeEl.style.display = 'none';
   hoverBox.style.display = 'none';
@@ -3711,6 +3991,7 @@ function updateHover(e) {
   hoverBox.style.display = 'block';
 }
 function startPinch() {
+  const hid = interaction && interaction.hidChrome;
   if (interaction && interaction.type !== 'pinch') {
     // commit or cancel in-progress single pointer gesture
     if (interaction.moved) endGesture();
@@ -3718,6 +3999,7 @@ function startPinch() {
     clearDraft();
     marqueeEl.style.display = 'none';
   }
+  if (hid) scheduleChromeReturn();
   const info = pinchInfo();
   interaction = { type: 'pinch', dist: info.dist, mid: info.mid, cx: camera.x, cy: camera.y, cz: camera.zoom };
 }
@@ -4322,15 +4604,19 @@ function typingTarget(el) {
 function onKeyDown(e) {
   if (e.key === 'Escape') {
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
+    if (focusMode) { applyFocusMode(false); return; }
     if (ui.presenting) { stopPresent(); return; }
     if ($('shortcuts').classList.contains('open')) { $('shortcuts').classList.remove('open'); return; }
     if (state.editingId || (typingTarget(e.target) && e.target.classList.contains('text-edit'))) { finishEdit(); return; }
+    if (toolFlyoutOpen()) { closeToolFlyout(); return; }
     if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open') || $('layersPanel').classList.contains('open')) {
       $('templatesPanel').classList.remove('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return;
     }
     if (interaction) {
+      const hid = interaction.hidChrome;
       if (historyBefore) { applySnap(historyBefore); historyBefore = null; }
       interaction = null; clearDraft(); marqueeEl.style.display = 'none'; hideMeasure(); viewport.classList.remove('panning');
+      if (hid) scheduleChromeReturn();
       return;
     }
     if (ui.tool !== 'select') { setTool('select'); return; }
@@ -4384,6 +4670,7 @@ function onKeyDown(e) {
   if (!meta && !e.altKey && e.shiftKey && key === 'f') { e.preventDefault(); toggleFullscreen(); return; }
   if (!meta && !e.altKey && !e.shiftKey && key === 'k') { e.preventDefault(); inkShortcut(); return; }
   if (!meta && !e.altKey && !e.shiftKey && key === 'y') { e.preventDefault(); toggleLayersPanel(); return; }
+  if (!meta && !e.altKey && !e.shiftKey && key === 'm') { e.preventDefault(); applyFocusMode(!focusMode); return; }
   if (meta || e.altKey) return;
   const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment' };
   if (tools[key]) { e.preventDefault(); setTool(tools[key]); }
@@ -5386,9 +5673,21 @@ function wire() {
   toolbar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tool]');
     if (!b) return;
-    setTool(b.dataset.tool);
+    const tool = b.dataset.tool;
+    if (tool === ui.tool && FLYOUT_FOR[tool]) {
+      if (toolFlyoutOpen()) closeToolFlyout();
+      else openToolFlyout();
+      return;
+    }
+    setTool(tool);
   });
   document.body.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fly-close]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeToolFlyout();
+      return;
+    }
     const sw = e.target.closest('#flySticky .swatch, #flyPen .swatch, #flyLine .swatch');
     if (sw && sw.dataset.color) {
       const kind = sw.dataset.kind, color = sw.dataset.color;
@@ -5725,6 +6024,7 @@ function wire() {
   world.addEventListener('focusout', (e) => {
     if (e.target.classList && e.target.classList.contains('text-edit')) finishEdit();
   });
+  wireFocusChrome();
 }
 
 /* === handwriting to text ===
@@ -5774,10 +6074,16 @@ function mountInkChrome() {
     const row = document.createElement('div');
     row.id = 'inkFlyRow';
     row.innerHTML = '<button type="button" id="inkAuto" aria-pressed="false">Auto off</button>' +
-      '<button type="button" id="inkLast">Convert last strokes</button>';
+      '<button type="button" id="inkLast">Convert last strokes</button>' +
+      '<button type="button" id="hideDrawBtn" aria-pressed="true">Auto-hide on</button>';
     fly.appendChild(row);
     inkAuto = localStorage.getItem('whiteboard.inkAuto') === '1';
     inkPaintAuto();
+    paintHideDrawBtn();
+    $('hideDrawBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setHideWhileDraw(!hideWhileDraw);
+    });
     $('inkAuto').addEventListener('click', (e) => {
       e.stopPropagation();
       inkAuto = !inkAuto;
@@ -6262,7 +6568,10 @@ function inkAccept() {
 }
 
 function init() {
+  loadChromePrefs();
   wire();
+  applyFocusMode(focusMode, false);
+  closePanelsOnSmallScreen();
   const loaded = loadNow();
   if (!ui.camLoaded) centerOrigin();
   applyBoardChrome();
@@ -6371,6 +6680,61 @@ function runSelfTest() {
     check(typeof toggleFullscreen === 'function' && typeof syncFullscreenButton === 'function', 'fullscreen helpers');
     const exported = currentSettings();
     check(exported.layers.some(l => l.id && l.name && typeof l.visible === 'boolean' && typeof l.locked === 'boolean'), 'settings.layers shape');
+    check(!('hideWhileDraw' in exported) && !('focus' in exported), 'chrome prefs stay on this device');
+    check(hideWhileDraw === true, 'hide while drawing is on by default');
+    revealChrome();
+    setTool('pen');
+    check(armDrawHide({ pointerType: 'pen' }) && document.documentElement.classList.contains('wb-quiet'), 'a pen stroke hides the toolbars');
+    check(!armDrawHide({ pointerType: 'mouse' }) && document.documentElement.classList.contains('wb-quiet'), 'a mouse stroke does not clear the hide');
+    revealChrome();
+    setTool('highlighter');
+    check(armDrawHide({ pointerType: 'touch' }), 'a finger stroke with the highlighter hides the toolbars');
+    revealChrome();
+    setTool('eraser');
+    check(armDrawHide({ pointerType: 'pen' }), 'the eraser hides the toolbars');
+    revealChrome();
+    setTool('shape');
+    check(armDrawHide({ pointerType: 'touch' }), 'a finger stroke with shapes hides the toolbars');
+    revealChrome();
+    setTool('select');
+    check(!armDrawHide({ pointerType: 'pen' }), 'select does not hide the toolbars');
+    setTool('pen');
+    check(toolFlyoutOpen() && $('flyPen').querySelector('.fly-x'), 'pen options open with a close button');
+    check(document.querySelectorAll('.flyout .fly-x').length >= 5, 'every tool flyout has a close button');
+    $('flyPen').querySelector('.fly-x').click();
+    check(!toolFlyoutOpen() && ui.tool === 'pen', 'the X closes options and keeps the pen');
+    syncAll();
+    check(!toolFlyoutOpen(), 'a stroke refresh does not reopen closed options');
+    check(!!(JSON.parse(localStorage.getItem('whiteboard.flyoutsClosed') || '{}').flyPen), 'closed options are remembered on this device');
+    openToolFlyout();
+    check(toolFlyoutOpen(), 'options can be opened again');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check(!toolFlyoutOpen() && ui.tool === 'pen', 'escape closes options and keeps the pen');
+    const penBtn = toolbar.querySelector('[data-tool="pen"]');
+    penBtn.click();
+    check(toolFlyoutOpen() && ui.tool === 'pen', 'tapping the active tool reopens its options');
+    penBtn.click();
+    check(!toolFlyoutOpen() && ui.tool === 'pen', 'tapping the active tool again closes its options');
+    check(!focusMode && !document.documentElement.classList.contains('wb-focus'), 'focus starts off');
+    applyFocusMode(true);
+    check(document.documentElement.classList.contains('wb-focus') && !!$('focusCorner'), 'focus mode keeps a corner control');
+    check(getComputedStyle($('toolbar')).pointerEvents === 'none', 'focus mode does not let the toolbar take taps');
+    applyFocusMode(false);
+    check(!document.documentElement.classList.contains('wb-focus'), 'leaving focus brings the toolbars back');
+    check(getComputedStyle($('toolbar')).pointerEvents !== 'none', 'the toolbar takes taps again after focus');
+    $('layersPanel').classList.add('open');
+    closePanelsOnSmallScreen();
+    if (window.innerWidth <= 760) check(!$('layersPanel').classList.contains('open'), 'layers panel is closed on a phone');
+    else {
+      check($('layersPanel').classList.contains('open'), 'a desktop panel the user opened stays open');
+      $('layersPanel').classList.remove('open');
+    }
+    setTool('select');
+    revealChrome();
+    try {
+      localStorage.removeItem('whiteboard.focus');
+      localStorage.removeItem('whiteboard.flyoutsClosed');
+    } catch (err) {}
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
