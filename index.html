@@ -596,6 +596,56 @@ try {
     .gate-card h1 { font-size: 26px; }
   }
 </style>
+<style id="inkStyles">
+  /* Handwriting-to-text chrome. Kept in its own block so other UI edits merge cleanly. */
+  #inkConfirm {
+    position: fixed; z-index: 110; left: 50%; top: 12%;
+    transform: translateX(-50%);
+    width: min(440px, calc(100vw - 20px));
+    padding: 14px 14px 12px;
+  }
+  #inkConfirm[hidden] { display: none !important; }
+  #inkConfirm h3 {
+    margin: 0 0 8px; font-size: 26px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  #inkText {
+    display: block; width: 100%; min-height: 84px; max-height: 180px; resize: vertical;
+    background: #000; color: var(--fg); border: 1px solid var(--fg); border-radius: 0;
+    padding: 8px 10px; font-size: 22px; line-height: 1.35;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    user-select: text; -webkit-user-select: text; caret-color: var(--fg);
+  }
+  #inkAlts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  #inkAlts button {
+    min-height: 44px; text-align: left; white-space: pre-wrap;
+    background: #000; color: var(--fg); border: 1px solid var(--fg); border-radius: 0;
+    padding: 6px 10px; font-size: 18px;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+  #inkAlts button:hover, #inkConfirm .ink-actions button:hover { background: var(--fg); color: #000; }
+  #inkHint {
+    margin: 8px 0 0; font-size: 15px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--fg-dim);
+  }
+  #inkConfirm .ink-actions { display: flex; gap: 8px; margin-top: 10px; }
+  #inkConfirm .ink-actions button {
+    flex: 1; min-height: 48px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    border-radius: 0; font-size: 22px; letter-spacing: 0.04em;
+  }
+  #inkConfirm .ink-actions #inkOk { background: var(--fg); color: #000; }
+  #contextBar .mini-btn.ink-convert {
+    width: auto; height: auto; min-height: 44px; padding: 8px 12px;
+    font-size: 18px; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  #inkFlyRow { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  #inkFlyRow button {
+    min-height: 44px; width: 100%; background: transparent; color: var(--fg);
+    border: 1px solid var(--fg); border-radius: 0; font-size: 16px; letter-spacing: 0.04em;
+    text-transform: uppercase; padding: 6px 8px;
+  }
+  #inkFlyRow button:hover, #inkAuto[aria-pressed="true"] { background: var(--fg); color: #000; }
+  body.is-presenting #inkConfirm { display: none !important; }
+  body.ink-open #contextBar { visibility: hidden; }
+</style>
 </head>
 <body>
 <div id="viewport" data-tool="select">
@@ -681,6 +731,16 @@ try {
 <div id="shortcuts"><div class="card float" id="shortcutCard"></div></div>
 <div id="menu" class="menu float"></div>
 <div id="toast"></div>
+<div id="inkConfirm" class="float" hidden role="dialog" aria-modal="true" aria-labelledby="inkTitle">
+  <h3 id="inkTitle">Convert to text</h3>
+  <textarea id="inkText" rows="3" spellcheck="false" autocomplete="off" aria-label="Recognized text"></textarea>
+  <div id="inkAlts"></div>
+  <p id="inkHint"></p>
+  <div class="ink-actions">
+    <button type="button" id="inkOk">[ OK ]</button>
+    <button type="button" id="inkCancel">[ CANCEL ]</button>
+  </div>
+</div>
 <div id="measure"></div>
 <div id="eraserCursor"></div>
 <input id="fileImage" type="file" multiple>
@@ -1555,6 +1615,7 @@ function sanitizeObject(o) {
     base.points = Array.isArray(o.points) ? o.points.slice(0, 8000).map(p => {
       const pt = { x: num(p.x), y: num(p.y) };
       if (Number.isFinite(+p.w)) pt.w = clamp(+p.w, 0.4, 80);
+      if (Number.isFinite(+p.t)) pt.t = +p.t;
       return pt;
     }) : [];
     base.drawMode = o.drawMode === 'highlighter' ? 'highlighter' : 'pen';
@@ -1583,6 +1644,7 @@ function sanitizeObject(o) {
   if (typeof o.storagePath === 'string' && /^[\w./-]{1,300}$/.test(o.storagePath) && !o.storagePath.includes('..')) base.storagePath = o.storagePath;
   if (type === 'emoji') base.emoji = String(o.emoji || '⭐').slice(0, 8);
   if (type === 'comment') base.resolved = !!o.resolved;
+  if (typeof o.layer === 'string' || typeof o.layer === 'number') base.layer = o.layer;
   return base;
 }
 function ensureIds() {
@@ -2459,12 +2521,16 @@ function buildContextBar() {
   const stroke = first.stroke || '#1C1E24';
   const col = first.color || '#1C1E24';
   let html = '';
+  if (typeof inkConvertButtonHtml === 'function' && sels.some(o => typeof isPenInk === 'function' && isPenInk(o))) html += inkConvertButtonHtml();
   if (hasFill) html += popBtn('fill', fill, 'Fill');
   if (hasStroke) html += popBtn('stroke', stroke, 'Border');
   if (texty) html += popBtn('color', col, 'Text color');
   if (texty) {
-    const size = first.fontSize || 18;
-    html += '<select data-act="font-size" title="Font size">' + [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80].map(n => '<option' + (n === size ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+    const size = Math.round(first.fontSize || 18);
+    const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80];
+    if (!sizes.includes(size)) sizes.push(size);
+    sizes.sort((a, b) => a - b);
+    html += '<select data-act="font-size" title="Font size">' + sizes.map(n => '<option' + (n === size ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
     html += tog('bold', 'bold', isBold(first)) + tog('italic', 'italic', first.fontStyle === 'italic') + tog('underline', 'underline', first.textDecoration === 'underline');
     html += tog('align-left', 'alignL', first.textAlign === 'left') + tog('align-center', 'alignC', first.textAlign === 'center') + tog('align-right', 'alignR', first.textAlign === 'right');
   }
@@ -2548,6 +2614,7 @@ function onContextClick(e) {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;
+  if (act === 'ink-text') { inkConvertFromSelection(); return; }
   if (act === 'bold') applyStyle(o => { if (hasText(o)) o.fontWeight = isBold(o) ? 'normal' : 'bold'; });
   else if (act === 'italic') applyStyle(o => { if (hasText(o)) o.fontStyle = o.fontStyle === 'italic' ? 'normal' : 'italic'; });
   else if (act === 'underline') applyStyle(o => { if (hasText(o)) o.textDecoration = o.textDecoration === 'underline' ? 'none' : 'underline'; });
@@ -2745,7 +2812,11 @@ function normalizeDraw(points, strokeWidth) {
   const bb = boundsOfPts(points);
   const pad = maxW / 2 + 2;
   const x = bb.x - pad, y = bb.y - pad, w = bb.w + pad * 2, h = bb.h + pad * 2;
-  return { x, y, w: Math.max(4, w), h: Math.max(4, h), points: points.map(p => ({ x: p.x - x, y: p.y - y, w: p.w || strokeWidth })) };
+  return { x, y, w: Math.max(4, w), h: Math.max(4, h), points: points.map(p => {
+    const q = { x: p.x - x, y: p.y - y, w: p.w || strokeWidth };
+    if (Number.isFinite(+p.t)) q.t = +p.t;
+    return q;
+  }) };
 }
 function ribbonD(points) {
   if (!points || points.length < 2) return '';
@@ -2773,7 +2844,8 @@ function penSample(ev, base) {
     const pressure = ev.pressure > 0 ? ev.pressure : 0.5;
     w = Math.max(0.6, base * (0.28 + pressure * 1.25));
   }
-  return { x: wpt.x, y: wpt.y, w };
+  const t = Number.isFinite(+ev.timeStamp) ? +ev.timeStamp : performance.now();
+  return { x: wpt.x, y: wpt.y, w, t };
 }
 function placeSticky(x, y, w, h) {
   const o = makeBase('sticky', {
@@ -3105,7 +3177,7 @@ function applyRotate(items, pivot, delta) {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap')) return;
+  if (e.target.closest('#commentPop, #menu, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm')) return;
   if (!viewport.contains(e.target)) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
   if (e.pointerType === 'pen') { activePens.add(e.pointerId); penActiveUntil = Date.now() + 900; }
@@ -3222,6 +3294,7 @@ function startErase(wpt, e) {
 }
 function startPen(wpt, e) {
   const mode = ui.tool === 'highlighter' ? 'highlighter' : 'pen';
+  if (mode === 'pen') inkOnPenDown();
   interaction = { type: 'pen', pid: e.pointerId, mode, points: [penSample(e, mode === 'highlighter' ? ui.hlWidth : ui.penWidth)], color: mode === 'highlighter' ? ui.hlColor : ui.penColor, width: mode === 'highlighter' ? ui.hlWidth : ui.penWidth };
   updatePenDraft();
 }
@@ -3438,6 +3511,7 @@ function onPointerUp(e) {
       const o = makeBase('draw', { x: n.x, y: n.y, w: n.w, h: n.h, points: n.points, stroke: it.color, strokeWidth: it.width, drawMode: it.mode, fill: 'transparent' });
       parentNew(o); addObject(o); state.selection = [o.id];
       endGesture();
+      if (typeof inkOnPenUp === 'function') inkOnPenUp(o);
     }
     syncAll();
     return;
@@ -3770,6 +3844,7 @@ function typingTarget(el) {
 }
 function onKeyDown(e) {
   if (e.key === 'Escape') {
+    if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (ui.presenting) { stopPresent(); return; }
     if ($('shortcuts').classList.contains('open')) { $('shortcuts').classList.remove('open'); return; }
     if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open')) {
@@ -3829,6 +3904,7 @@ function onKeyDown(e) {
   if (e.shiftKey && (e.key === '1' || e.code === 'Digit1')) { zoomToFit(state.objects); return; }
   if (e.shiftKey && (e.key === '2' || e.code === 'Digit2') && state.selection.length) { zoomToFit(selectedObjs()); return; }
   if (!meta && !e.altKey && key === 'g') { e.preventDefault(); toggleGrid(); return; }
+  if (!meta && !e.altKey && key === 'k') { e.preventDefault(); inkShortcut(); return; }
   if (meta || e.altKey) return;
   const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment' };
   if (tools[key]) { e.preventDefault(); setTool(tools[key]); }
@@ -4777,6 +4853,8 @@ function showMenu(x, y, hit) {
   const menu = $('menu');
   const items = [];
   if (hit) {
+    if (selectedObjs().some(isPenInk)) items.push(['Convert to text', () => inkConvertFromSelection()]);
+    items.push(['Convert last strokes', () => inkConvertLast()]);
     items.push(['Duplicate', () => duplicateSelection()]);
     items.push(['Delete', () => deleteSelection()]);
     items.push(['Bring to front', () => zFront(state.selection)]);
@@ -4786,6 +4864,7 @@ function showMenu(x, y, hit) {
     if (hit.groupId) items.push(['Ungroup', () => ungroupSelection()]);
     if (objectOpensPdf(hit)) items.push(['Open PDF', () => openFile(objectOpensPdf(hit))]);
   } else {
+    items.push(['Convert last strokes', () => inkConvertLast()]);
     items.push(['Add sticky', () => { const w = eventWorld({ clientX: x, clientY: y }); beginGesture(); const o = placeSticky(w.x, w.y); endGesture(); setTool('select'); syncAll(); startEdit(o); }]);
     items.push(['Paste', () => pasteClipboard(eventWorld({ clientX: x, clientY: y }))]);
     items.push(['Zoom to fit', () => zoomToFit(state.objects)]);
@@ -4804,6 +4883,7 @@ function showMenu(x, y, hit) {
 
 function wire() {
   buildChrome();
+  mountInkChrome();
   applyChromeTheme(document.documentElement.classList.contains('theme-amber') ? 'amber' : 'green');
   applyCrt(!document.documentElement.classList.contains('crt-off'));
   document.addEventListener('click', (e) => {
@@ -5142,6 +5222,533 @@ function wire() {
   });
 }
 
+/* === handwriting to text ===
+   Pen strokes stay type "draw". A confirmed reading becomes one type "text" object
+   in the same undo step, through the existing mutate / sync path. No schema changes.
+   Recognizer: Handwriting Recognition API when the browser can create one (on-device).
+   Otherwise Google Input Tools (https://inputtools.google.com, English model). That
+   fallback sends the stroke coordinates and timing, not the rest of the board.
+*/
+const INK_ENDPOINT = 'https://inputtools.google.com/request?itc=en-t-i0-handwrit&app=whiteboard';
+const INK_PAUSE = 1400;
+const INK_GAP = 4000;
+let inkAuto = false;
+let inkAutoTimer = 0;
+let inkTicket = 0;
+let inkBusy = false;
+let inkSession = [];
+let inkSessionAt = 0;
+let inkPendingIds = [];
+let inkDevicePromise = null;
+
+function isPenInk(o) {
+  return !!(o && o.type === 'draw' && o.drawMode !== 'highlighter' && (o.points || []).length >= 2);
+}
+function inkConvertButtonHtml() {
+  return '<button type="button" class="mini-btn ink-convert" data-act="ink-text" title="Convert to text (K)">Convert to text</button>';
+}
+function inkDialogOpen() {
+  const box = $('inkConfirm');
+  return !!(box && !box.hidden);
+}
+function inkCloseDialog() {
+  const box = $('inkConfirm');
+  if (box) box.hidden = true;
+  document.body.classList.remove('ink-open');
+  inkPendingIds = [];
+}
+function inkPaintAuto() {
+  const auto = $('inkAuto');
+  if (!auto) return;
+  auto.setAttribute('aria-pressed', inkAuto ? 'true' : 'false');
+  auto.textContent = inkAuto ? 'Auto on' : 'Auto off';
+}
+function mountInkChrome() {
+  const fly = $('flyPen');
+  if (fly && !$('inkFlyRow')) {
+    const row = document.createElement('div');
+    row.id = 'inkFlyRow';
+    row.innerHTML = '<button type="button" id="inkAuto" aria-pressed="false">Auto off</button>' +
+      '<button type="button" id="inkLast">Convert last strokes</button>';
+    fly.appendChild(row);
+    inkAuto = localStorage.getItem('whiteboard.inkAuto') === '1';
+    inkPaintAuto();
+    $('inkAuto').addEventListener('click', (e) => {
+      e.stopPropagation();
+      inkAuto = !inkAuto;
+      try { localStorage.setItem('whiteboard.inkAuto', inkAuto ? '1' : '0'); } catch (err) {}
+      inkPaintAuto();
+      if (!inkAuto) clearTimeout(inkAutoTimer);
+      toast(inkAuto ? 'Auto-convert is on' : 'Auto-convert is off');
+    });
+    $('inkLast').addEventListener('click', (e) => {
+      e.stopPropagation();
+      inkConvertLast();
+    });
+  }
+  const table = $('shortcutCard') && $('shortcutCard').querySelector('table');
+  if (table && !table.querySelector('[data-ink-shortcut]')) {
+    const tr = document.createElement('tr');
+    tr.dataset.inkShortcut = '1';
+    tr.innerHTML = '<td>K</td><td>Convert handwriting to text</td>';
+    table.appendChild(tr);
+  }
+  const ok = $('inkOk');
+  if (ok && !ok.dataset.wired) {
+    ok.dataset.wired = '1';
+    ok.addEventListener('click', inkAccept);
+    $('inkCancel').addEventListener('click', inkCloseDialog);
+    $('inkText').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); inkAccept(); }
+    });
+  }
+}
+function inkOnPenDown() {
+  clearTimeout(inkAutoTimer);
+  inkTicket++;
+}
+function inkForget(ids) {
+  const gone = new Set(ids);
+  inkSession = inkSession.filter(id => !gone.has(id));
+}
+function inkOnPenUp(o) {
+  if (!isPenInk(o)) return;
+  const now = Date.now();
+  if (!inkSession.length || now - inkSessionAt > INK_GAP) inkSession = [];
+  inkSession.push(o.id);
+  inkSessionAt = now;
+  if (inkSession.length > 80) inkSession.splice(0, inkSession.length - 80);
+  if (!inkAuto || inkDialogOpen()) return;
+  clearTimeout(inkAutoTimer);
+  const ticket = inkTicket;
+  inkAutoTimer = setTimeout(() => {
+    if (ticket !== inkTicket || !inkAuto || inkDialogOpen()) return;
+    const strokes = inkBurstStrokes();
+    if (strokes.length) inkConvertStrokes(strokes, { auto: true, ticket });
+  }, INK_PAUSE);
+}
+function gapRects(a, b) {
+  const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
+  const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
+  return Math.hypot(dx, dy);
+}
+function clusterAround(seed, pool) {
+  const group = [seed];
+  const heights = pool.map(o => aabbOne(o).h).sort((a, b) => a - b);
+  const med = heights[Math.floor(heights.length / 2)] || 40;
+  const reach = Math.max(80, med * 2.8);
+  let guard = 0;
+  let changed = true;
+  while (changed && guard++ < 40) {
+    changed = false;
+    const box = unionAabb(group);
+    for (const o of pool) {
+      if (group.some(g => g.id === o.id)) continue;
+      if (gapRects(box, aabbOne(o)) <= reach) { group.push(o); changed = true; }
+    }
+  }
+  return group.sort((a, b) => (a.z || 0) - (b.z || 0));
+}
+function inkBurstStrokes() {
+  const session = inkSession.map(obj).filter(o => isPenInk(o) && !o.locked);
+  if (session.length) return clusterAround(session[session.length - 1], session);
+  const pens = state.objects.filter(o => isPenInk(o) && !o.locked);
+  if (!pens.length) return [];
+  const newest = pens.reduce((a, b) => ((a.z || 0) >= (b.z || 0) ? a : b));
+  const pool = pens.slice().sort((a, b) => (b.z || 0) - (a.z || 0)).slice(0, 24);
+  return clusterAround(newest, pool);
+}
+function inkTargetsFromSelection() {
+  const selected = selectedObjs().filter(o => isPenInk(o) && !o.locked);
+  if (!selected.length) return [];
+  if (selected.length === 1) {
+    const burst = inkBurstStrokes();
+    const only = selected[0];
+    if (burst.length > 1 && burst[burst.length - 1] && burst[burst.length - 1].id === only.id && burst.some(o => o.id === only.id)) return burst;
+  }
+  return selected;
+}
+function inkShortcut() {
+  if (inkDialogOpen()) return;
+  if (selectedObjs().some(isPenInk)) inkConvertFromSelection();
+  else inkConvertLast();
+}
+function inkConvertFromSelection() {
+  const locked = selectedObjs().some(o => isPenInk(o) && o.locked);
+  const targets = inkTargetsFromSelection();
+  if (!targets.length) { toast(locked ? 'Unlock pen strokes first' : 'Select pen strokes first'); return; }
+  inkConvertStrokes(targets);
+}
+function inkConvertLast() {
+  const targets = inkBurstStrokes();
+  if (!targets.length) { toast('No recent pen strokes'); return; }
+  inkConvertStrokes(targets);
+}
+function worldInkPoints(o) {
+  const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+  let prev = 0;
+  const out = [];
+  (o.points || []).forEach((p) => {
+    const w = rot(o.x + num(p.x), o.y + num(p.y), cx, cy, o.rotation || 0);
+    if (!Number.isFinite(w.x) || !Number.isFinite(w.y)) return;
+    let t = Number.isFinite(+p.t) ? +p.t : prev + 16;
+    if (t < prev) t = prev;
+    prev = t;
+    out.push({ x: w.x, y: w.y, t });
+  });
+  return out;
+}
+function resampleInk(pts, maxN) {
+  if (pts.length <= maxN) return pts.slice();
+  const out = [];
+  const step = (pts.length - 1) / (maxN - 1);
+  let last = -1;
+  for (let i = 0; i < maxN; i++) {
+    const idx = Math.min(pts.length - 1, Math.round(i * step));
+    if (idx === last) continue;
+    last = idx;
+    out.push(pts[idx]);
+  }
+  return out.length >= 2 ? out : pts.slice(0, 2);
+}
+function prepareInk(strokes) {
+  const raw = strokes.map(worldInkPoints).filter(pts => pts.length >= 2);
+  if (!raw.length) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const pts of raw) for (const p of pts) {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+  }
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  let scale = 150 / bh;
+  if (bw * scale > 1800) scale = 1800 / bw;
+  const pad = 16;
+  const norm = raw.map(pts => {
+    const sampled = resampleInk(pts, 80);
+    const t0 = sampled[0].t || 0;
+    let last = 0;
+    return sampled.map(p => {
+      let t = Math.round((p.t || 0) - t0);
+      if (t < last) t = last;
+      last = t;
+      return { x: (p.x - minX) * scale + pad, y: (p.y - minY) * scale + pad, t };
+    });
+  });
+  return {
+    width: Math.max(40, Math.round(bw * scale + pad * 2)),
+    height: Math.max(40, Math.round(bh * scale + pad * 2)),
+    strokes: norm,
+    ink: norm.map(pts => [pts.map(p => Math.round(p.x)), pts.map(p => Math.round(p.y)), pts.map(p => p.t)])
+  };
+}
+function inkBounds(o) {
+  const b = aabbOne(o);
+  const pad = Math.max(4, o.strokeWidth || 2);
+  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+}
+function groupInkLines(strokes) {
+  const items = strokes.filter(isPenInk).map(o => ({ o, b: inkBounds(o) }));
+  items.sort((a, b) => (a.b.y + a.b.h / 2) - (b.b.y + b.b.h / 2));
+  const lines = [];
+  for (const it of items) {
+    const line = lines[lines.length - 1];
+    if (!line) { lines.push([it]); continue; }
+    let minY = Infinity, maxY = -Infinity;
+    for (const prev of line) {
+      minY = Math.min(minY, prev.b.y);
+      maxY = Math.max(maxY, prev.b.y + prev.b.h);
+    }
+    const cy = it.b.y + it.b.h / 2;
+    const overlap = Math.min(maxY, it.b.y + it.b.h) - Math.max(minY, it.b.y);
+    const centerIn = cy >= minY && cy <= maxY;
+    const touches = overlap > 4;
+    if (centerIn || touches) line.push(it);
+    else lines.push([it]);
+  }
+  return lines.map(line => line.sort((a, b) => a.b.x - b.b.x).map(x => x.o));
+}
+function uniqueTexts(list) {
+  const uniq = [];
+  for (const item of list || []) {
+    const text = String(item || '').trim();
+    if (text && !uniq.includes(text)) uniq.push(text);
+  }
+  return uniq;
+}
+function packLineResults(perLine, engine) {
+  const best = perLine.map(a => a[0]).join('\n').trim();
+  const alternatives = [];
+  for (let i = 0; i < perLine.length && alternatives.length < 3; i++) {
+    for (let j = 1; j < perLine[i].length && alternatives.length < 3; j++) {
+      const copy = perLine.map(a => a[0]);
+      copy[i] = perLine[i][j];
+      const text = copy.join('\n').trim();
+      if (text && text !== best && !alternatives.includes(text)) alternatives.push(text);
+    }
+  }
+  if (!best) {
+    const err = new Error('empty');
+    err.code = 'fail';
+    throw err;
+  }
+  return { text: best, alternatives: alternatives.slice(0, 3), engine };
+}
+function inkDeviceReady() {
+  if (!inkDevicePromise) {
+    inkDevicePromise = (async () => {
+      if (typeof navigator.createHandwritingRecognizer !== 'function' || typeof HandwritingStroke !== 'function') return false;
+      try {
+        const q = navigator.queryHandwritingRecognizerSupport || navigator.queryHandwritingRecognizer;
+        if (typeof q === 'function') {
+          const result = await q.call(navigator, { languages: ['en'] });
+          if (!result) return false;
+        }
+        return true;
+      } catch (err) { return false; }
+    })();
+  }
+  return inkDevicePromise;
+}
+function makeHandwritingStroke(pts) {
+  const points = pts.map(p => ({ x: p.x, y: p.y, t: p.t || 0 }));
+  try {
+    const stroke = new HandwritingStroke();
+    if (stroke && typeof stroke.addPoint === 'function') {
+      for (const p of points) stroke.addPoint(p);
+      return stroke;
+    }
+  } catch (err) { /* some builds take the points in the constructor */ }
+  return new HandwritingStroke(points);
+}
+async function recognizeLinesW3C(lines) {
+  const recognizer = await navigator.createHandwritingRecognizer({ languages: ['en'] });
+  try {
+    const out = [];
+    for (const line of lines) {
+      const prep = prepareInk(line);
+      if (!prep) throw new Error('empty');
+      const drawing = recognizer.startDrawing({ recognitionType: 'text', inputType: 'stylus', alternatives: 3 });
+      for (const pts of prep.strokes) drawing.addStroke(makeHandwritingStroke(pts));
+      const preds = await drawing.getPrediction();
+      if (drawing.clear) drawing.clear();
+      const texts = uniqueTexts((preds || []).map(p => p && p.text)).slice(0, 4);
+      if (!texts.length) throw new Error('empty');
+      out.push(texts);
+    }
+    return out;
+  } finally {
+    try { recognizer.finish(); } catch (err) {}
+  }
+}
+async function recognizeGoogleLine(strokes) {
+  const prep = prepareInk(strokes);
+  if (!prep) {
+    const err = new Error('empty');
+    err.code = 'fail';
+    throw err;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const err = new Error('offline');
+    err.code = 'offline';
+    throw err;
+  }
+  const body = {
+    options: 'enable_pre_space',
+    requests: [{
+      writing_guide: { writing_area_width: prep.width, writing_area_height: prep.height },
+      pre_context: '',
+      max_num_results: 4,
+      max_completions: 0,
+      ink: prep.ink
+    }]
+  };
+  let res;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : 0;
+  try {
+    res = await fetch(INK_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+  } catch (err) {
+    const error = new Error('offline');
+    error.code = 'offline';
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (!res.ok) {
+    const err = new Error('fail');
+    err.code = 'fail';
+    throw err;
+  }
+  let data;
+  try { data = await res.json(); }
+  catch (err) {
+    const error = new Error('fail');
+    error.code = 'fail';
+    throw error;
+  }
+  const alts = data && data[0] === 'SUCCESS' && data[1] && data[1][0] ? data[1][0][1] : null;
+  const texts = uniqueTexts(alts).slice(0, 4);
+  if (!texts.length) {
+    const err = new Error('empty');
+    err.code = 'fail';
+    throw err;
+  }
+  return texts;
+}
+async function recognizeInk(strokes) {
+  const lines = groupInkLines(strokes);
+  if (!lines.length) {
+    const err = new Error('empty');
+    err.code = 'fail';
+    throw err;
+  }
+  if (await inkDeviceReady()) {
+    try { return packLineResults(await recognizeLinesW3C(lines), 'device'); }
+    catch (err) { /* this browser has no working on-device model */ }
+  }
+  const perLine = [];
+  for (const line of lines) perLine.push(await recognizeGoogleLine(line));
+  return packLineResults(perLine, 'google');
+}
+function inkColor(strokes) {
+  const counts = new Map();
+  let best = (strokes[0] && strokes[0].stroke) || defaultInk();
+  let n = 0;
+  for (const o of strokes) {
+    const c = o.stroke || defaultInk();
+    const next = (counts.get(String(c).toLowerCase()) || 0) + 1;
+    counts.set(String(c).toLowerCase(), next);
+    if (next > n) { n = next; best = c; }
+  }
+  return best;
+}
+function inkLayerFrom(strokes) {
+  const ordered = strokes.slice().sort((a, b) => (b.z || 0) - (a.z || 0));
+  for (const o of ordered) {
+    if (typeof o.layer === 'string' || typeof o.layer === 'number') return o.layer;
+  }
+  return null;
+}
+function fitTextToInk(text, box) {
+  const lines = String(text).split('\n');
+  const n = Math.max(1, lines.length);
+  const padX = 12, padY = 8;
+  const fontOf = (px) => '400 ' + px + 'px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+  let fontSize = clamp((box.h || 24) / (n * 1.35), 14, 140);
+  for (let pass = 0; pass < 6; pass++) {
+    measureCtx.font = fontOf(fontSize);
+    let maxW = 8;
+    for (const line of lines) maxW = Math.max(maxW, measureCtx.measureText(line || ' ').width);
+    const contentH = fontSize * 1.35 * n;
+    const scale = Math.min(box.w / Math.max(8, maxW), box.h / Math.max(8, contentH));
+    if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.06) break;
+    fontSize = clamp(fontSize * scale, 12, 160);
+  }
+  measureCtx.font = fontOf(fontSize);
+  let maxW = 8;
+  for (const line of lines) maxW = Math.max(maxW, measureCtx.measureText(line || ' ').width);
+  return {
+    x: box.x - padX,
+    y: box.y - padY,
+    w: Math.max(24, Math.max(box.w, maxW) + padX * 2),
+    h: Math.max(28, Math.max(box.h, fontSize * 1.35 * n) + padY * 2),
+    fontSize
+  };
+}
+function commitInkText(ids, text) {
+  const live = ids.map(obj).filter(isPenInk);
+  if (!live.length) { toast('Those strokes are gone'); return; }
+  const cleaned = String(text || '').split('\n').map(s => s.trimEnd()).join('\n').trim().slice(0, 8000);
+  if (!cleaned) { toast('Enter the text to insert'); return; }
+  const box = unionAabb(live);
+  const color = inkColor(live);
+  const fit = fitTextToInk(cleaned, box);
+  const layer = inkLayerFrom(live);
+  mutate(() => {
+    deleteIds(live.map(o => o.id));
+    const o = placeTextAt(fit.x, fit.y, fit.w, fit.h);
+    o.text = cleaned;
+    o.color = color;
+    o.fontSize = Math.round(fit.fontSize);
+    o.fontWeight = 'normal';
+    o.fontStyle = 'normal';
+    o.textDecoration = 'none';
+    o.textAlign = 'left';
+    o.fill = 'transparent';
+    if (layer != null) o.layer = layer;
+    state.selection = [o.id];
+  });
+  inkForget(live.map(o => o.id));
+}
+function inkShowDialog(strokes, result) {
+  inkPendingIds = strokes.map(o => o.id);
+  $('inkText').value = result.text;
+  const alts = $('inkAlts');
+  alts.innerHTML = '';
+  for (const alt of result.alternatives.slice(0, 3)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = alt;
+    b.title = 'Use this reading';
+    b.addEventListener('click', () => { $('inkText').value = alt; $('inkText').focus(); });
+    alts.appendChild(b);
+  }
+  $('inkHint').textContent = result.engine === 'device'
+    ? 'Recognized on this device. Enter accepts. Shift+Enter adds a line.'
+    : 'Strokes were sent to Google Input Tools. Enter accepts. Shift+Enter adds a line.';
+  $('inkConfirm').hidden = false;
+  document.body.classList.add('ink-open');
+  toastEl.textContent = '';
+  toastEl.classList.remove('show');
+  closeTransient();
+  state.selection = inkPendingIds.slice();
+  renderSelection();
+  updateContextBar();
+  setTimeout(() => {
+    const ta = $('inkText');
+    if (!ta || $('inkConfirm').hidden) return;
+    ta.focus();
+    ta.select();
+  }, 30);
+}
+async function inkConvertStrokes(strokes, opts) {
+  opts = opts || {};
+  if (inkBusy || inkDialogOpen()) return;
+  const live = strokes.filter(o => obj(o.id) && isPenInk(o) && !o.locked);
+  if (!live.length) {
+    if (!opts.auto) toast('No pen strokes to convert');
+    return;
+  }
+  inkBusy = true;
+  toast('Reading handwriting…', 2600);
+  try {
+    const result = await recognizeInk(live);
+    if (opts.auto && opts.ticket !== inkTicket) return;
+    if (!result || !result.text) { toast('Could not read that handwriting. Strokes kept.'); return; }
+    inkShowDialog(live, result);
+  } catch (err) {
+    if (opts.auto && opts.ticket !== inkTicket) return;
+    if (err && err.code === 'offline') toast('Offline. Strokes kept.');
+    else toast('Could not read that handwriting. Strokes kept.');
+  } finally {
+    inkBusy = false;
+  }
+}
+function inkAccept() {
+  if (!inkDialogOpen()) return;
+  const text = $('inkText').value;
+  const ids = inkPendingIds.slice();
+  const cleaned = String(text || '').split('\n').map(s => s.trimEnd()).join('\n').trim();
+  if (!cleaned) { toast('Enter the text to insert'); return; }
+  inkCloseDialog();
+  commitInkText(ids, cleaned);
+}
+
 function init() {
   wire();
   const loaded = loadNow();
@@ -5218,7 +5825,11 @@ if (mockMode) {
     get board() { return board; },
     get ui() { return ui; },
     get interaction() { return interaction; },
-    mutate, placeSticky, setBackground, deleteIds, toggleGrid, penSample, normalizeDraw, ribbonD
+    mutate, placeSticky, setBackground, deleteIds, toggleGrid, penSample, normalizeDraw, ribbonD,
+    worldToClient,
+    get ink() {
+      return { burst: inkBurstStrokes, recognize: recognizeInk, lines: groupInkLines };
+    }
   };
 }
 init();
