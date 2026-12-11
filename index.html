@@ -2148,6 +2148,7 @@ function sanitizeObject(o) {
     fontStyle: o.fontStyle === 'italic' ? 'italic' : 'normal',
     textDecoration: o.textDecoration === 'underline' ? 'underline' : 'none',
     textAlign: ['left','center','right'].includes(o.textAlign) ? o.textAlign : 'left',
+    vAlign: (o.vAlign === 'top' || o.vAlign === 'middle' || o.vAlign === 'bottom') ? o.vAlign : undefined,
     color: isColor(o.color) ? o.color : '#1C1E24',
     fill: o.fill === 'transparent' || isColor(o.fill) ? o.fill : '#FFF9B1',
     stroke: o.stroke === 'transparent' || isColor(o.stroke) ? o.stroke : '#1C1E24',
@@ -2156,6 +2157,7 @@ function sanitizeObject(o) {
     order: num(o.order, 0), dashed: !!o.dashed
   };
   if (typeof o.fontFamily === 'string' && FONT_BY_ID[o.fontFamily]) base.fontFamily = o.fontFamily;
+  if (!base.vAlign) delete base.vAlign;
   if (!base.layer) delete base.layer;
   if (type === 'draw') {
     base.points = Array.isArray(o.points) ? o.points.slice(0, 8000).map(p => {
@@ -2645,6 +2647,11 @@ async function ensureExportFonts(list) {
   await Promise.all(jobs);
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
 }
+function textVAlign(o) {
+  if (o && (o.vAlign === 'top' || o.vAlign === 'middle' || o.vAlign === 'bottom')) return o.vAlign;
+  if (o && o.type === 'shape') return 'middle';
+  return 'top';
+}
 function applyTextStyle(node, o) {
   node.style.fontSize = (o.fontSize || 18) + 'px';
   node.style.fontWeight = o.fontWeight || 'normal';
@@ -2654,6 +2661,16 @@ function applyTextStyle(node, o) {
   node.style.textAlign = o.textAlign || 'left';
   node.style.fontFamily = fontStack(o);
   if (o && o.fontFamily) ensureFont(o.fontFamily);
+}
+function editTopPad(o) {
+  const v = textVAlign(o);
+  const side = o.type === 'sticky' ? 14 : 12;
+  if (v === 'top') return side;
+  const font = o.fontSize || 18;
+  const lines = wrapLines(o.text || '', fontString(o), Math.max(8, o.w - side * 2));
+  const block = Math.max(font * 1.35, Math.max(1, lines.length) * font * 1.35);
+  if (v === 'bottom') return Math.max(4, o.h - side - block);
+  return Math.max(4, (o.h - block) / 2);
 }
 function buildObjEl(o) {
   const el = document.createElement('div');
@@ -2792,8 +2809,18 @@ function patchObjEl(o, el) {
     applyTextStyle(display, o);
     applyTextStyle(ta, o);
     applyTextStyle(inner, o);
+    const v = textVAlign(o);
+    display.style.flexDirection = 'column';
+    display.style.justifyContent = v === 'middle' ? 'center' : (v === 'bottom' ? 'flex-end' : 'flex-start');
+    inner.style.width = '100%';
+    if (v !== 'top') {
+      const side = o.type === 'sticky' ? 14 : 12;
+      display.style.padding = side + 'px';
+      const top = editTopPad(o);
+      ta.style.padding = top + 'px ' + side + 'px ' + side + 'px';
+    }
     ta.style.display = editing ? 'block' : 'none';
-    display.style.display = editing ? 'none' : 'block';
+    display.style.display = editing ? 'none' : 'flex';
     if (o.type === 'shape') {
       const pad = (o.strokeWidth || 0) / 2 + 1;
       const svg = el.querySelector('svg');
@@ -4079,18 +4106,18 @@ function penSample(ev, base) {
 function placeSticky(x, y, w, h) {
   const o = makeBase('sticky', {
     x: x - (w || 200) / 2, y: y - (h || 200) / 2, w: w || 200, h: h || 200,
-    fill: ui.stickyColor, textAlign: 'left', fontSize: 20, fontWeight: '500', text: ''
+    fill: ui.stickyColor, textAlign: 'center', vAlign: 'middle', fontSize: 20, fontWeight: '500', text: ''
   });
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
 function placeTextAt(x, y, w, h) {
-  const o = makeBase('text', { x, y, w: w || 200, h: h || 44, fontSize: 22, textAlign: 'left', fill: 'transparent', color: defaultInk(), text: '' });
+  const o = makeBase('text', { x, y, w: w || 200, h: h || 44, fontSize: 22, textAlign: 'center', fill: 'transparent', color: defaultInk(), text: '' });
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
 function placeShape(x, y, w, h) {
   const o = makeBase('shape', {
     x, y, w: Math.max(16, w), h: Math.max(16, h), shape: ui.shape,
-    fill: '#ffffff', stroke: '#1c1e24', strokeWidth: 2, textAlign: 'center', fontSize: 16, text: ''
+    fill: '#ffffff', stroke: '#1c1e24', strokeWidth: 2, textAlign: 'center', vAlign: 'middle', fontSize: 16, text: ''
   });
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
@@ -4826,9 +4853,9 @@ function onPointerMove(e) {
     }
     if (w < 2 && h < 2) { clearDraft(); return; }
     const kind = interaction.kind;
-    if (kind === 'sticky') setDraft(previewBase('sticky', { x, y, w: Math.max(8, w), h: Math.max(8, h), fill: ui.stickyColor, fontWeight: '500' }));
-    else if (kind === 'text') setDraft(previewBase('text', { x, y, w: Math.max(8, w), h: Math.max(8, h), fontSize: 22 }));
-    else if (kind === 'shape') setDraft(previewBase('shape', { x, y, w: Math.max(8, w), h: Math.max(8, h), shape: ui.shape, fill: '#fff', stroke: '#1c1e24', strokeWidth: 2 }));
+    if (kind === 'sticky') setDraft(previewBase('sticky', { x, y, w: Math.max(8, w), h: Math.max(8, h), fill: ui.stickyColor, fontWeight: '500', textAlign: 'center', vAlign: 'middle' }));
+    else if (kind === 'text') setDraft(previewBase('text', { x, y, w: Math.max(8, w), h: Math.max(8, h), fontSize: 22, textAlign: 'center' }));
+    else if (kind === 'shape') setDraft(previewBase('shape', { x, y, w: Math.max(8, w), h: Math.max(8, h), shape: ui.shape, fill: '#fff', stroke: '#1c1e24', strokeWidth: 2, textAlign: 'center', vAlign: 'middle' }));
     else if (kind === 'frame') setDraft(previewBase('frame', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Frame', stroke: frameStroke(), strokeWidth: 2, fill: 'transparent' }));
     showMeasure(Math.round(Math.max(w, 0)) + ' × ' + Math.round(Math.max(h, 0)), e.clientX, e.clientY);
   }
@@ -6040,7 +6067,11 @@ function paintText(ctx, o, pad) {
   ctx.textBaseline = 'top';
   const lines = wrapLines(o.text, fontString(o), Math.max(8, o.w - pad * 2));
   const lh = (o.fontSize || 18) * 1.35;
-  let y = o.type === 'shape' ? Math.max(pad, (o.h - lines.length * lh) / 2) : pad;
+  const block = lines.length * lh;
+  const v = textVAlign(o);
+  let y = pad;
+  if (v === 'middle') y = Math.max(pad, (o.h - block) / 2);
+  else if (v === 'bottom') y = Math.max(pad, o.h - pad - block);
   const x = align === 'center' ? o.w / 2 : (align === 'right' ? o.w - pad : pad);
   for (const line of lines) { ctx.fillText(line, x, y); y += lh; if (y > o.h) break; }
   ctx.restore();
@@ -6135,7 +6166,13 @@ function textSVG(o) {
   const anchor = o.textAlign === 'center' ? 'middle' : (o.textAlign === 'right' ? 'end' : 'start');
   const x = o.textAlign === 'center' ? o.x + o.w / 2 : (o.textAlign === 'right' ? o.x + o.w - 12 : o.x + 12);
   const lh = font * 1.35;
-  let y = o.type === 'shape' ? o.y + Math.max(12, (o.h - lines.length * lh) / 2) : o.y + 16;
+  const v = textVAlign(o);
+  const edge = o.type === 'shape' ? 12 : 16;
+  const block = lines.length * lh;
+  let top = edge;
+  if (v === 'middle') top = Math.max(edge, (o.h - block) / 2);
+  else if (v === 'bottom') top = Math.max(edge, o.h - edge - block);
+  let y = o.y + top;
   const bottom = o.y + o.h;
   const weight = isBold(o) ? '700' : '400';
   const style = o.fontStyle === 'italic' ? 'italic' : 'normal';
@@ -9057,6 +9094,26 @@ function runSelfTest() {
     const fitted = fitTextToInk('Hello', { x: 0, y: 0, w: 2400, h: 900 });
     check(fitted.fontSize > 160, 'handwriting-to-text can size past the old 160 cap');
     if (historyBefore) endGesture();
+    const freshText = placeTextAt(120, 1400, 220, 48);
+    const freshSticky = placeSticky(500, 1500, 200, 160);
+    const freshShape = placeShape(800, 1400, 160, 100);
+    check(freshText.textAlign === 'center' && textVAlign(freshText) === 'top', 'new text starts centered horizontally');
+    check(freshSticky.textAlign === 'center' && freshSticky.vAlign === 'middle', 'new sticky starts centered');
+    check(freshShape.textAlign === 'center' && freshShape.vAlign === 'middle', 'new shape text starts centered');
+    const keptLeft = sanitizeObject({ type: 'sticky', x: 10, y: 1700, w: 120, h: 90, text: 'Old', textAlign: 'left', fontSize: 20 });
+    const keptRight = sanitizeObject({ type: 'text', x: 10, y: 1820, w: 120, h: 40, text: 'Right', textAlign: 'right', fontSize: 18 });
+    check(keptLeft && keptLeft.textAlign === 'left' && !keptLeft.vAlign && textVAlign(keptLeft) === 'top', 'a sticky saved as left stays left and top');
+    check(keptRight && keptRight.textAlign === 'right' && textVAlign(keptRight) === 'top', 'saved right alignment is kept');
+    state.objects.push(keptLeft);
+    syncObjects();
+    const newStickyEl = elMap.get(freshSticky.id).querySelector('.text-display');
+    const oldStickyEl = elMap.get(keptLeft.id).querySelector('.text-display');
+    check(newStickyEl.style.justifyContent === 'center' && getComputedStyle(newStickyEl.querySelector('.text-inner')).textAlign === 'center', 'a new sticky draws centered');
+    check(oldStickyEl.style.justifyContent === 'flex-start' && getComputedStyle(oldStickyEl.querySelector('.text-inner')).textAlign === 'left', 'an existing sticky stays left and top');
+    freshSticky.text = 'Note';
+    freshSticky.fontSize = 64;
+    syncObjects();
+    check(getComputedStyle(elMap.get(freshSticky.id).querySelector('.text-inner')).fontSize === '64px', 'an explicit sticky size is used when it fits');
     state.objects.push(styled);
     state.selection = [styled.id];
     buildContextBar();
