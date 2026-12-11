@@ -5512,6 +5512,15 @@ function paintText(ctx, o, pad) {
   for (const line of lines) { ctx.fillText(line, x, y); y += lh; if (y > o.h) break; }
   ctx.restore();
 }
+function usedFontImport(list) {
+  const ids = [];
+  for (const o of list || []) {
+    if (o.fontFamily && FONT_BY_ID[o.fontFamily] && ids.indexOf(o.fontFamily) < 0) ids.push(o.fontFamily);
+  }
+  if (!ids.length) return '';
+  const q = ids.map(id => 'family=' + FONT_BY_ID[id].query).join('&amp;');
+  return '<defs><style type="text/css">@import url("https://fonts.googleapis.com/css2?' + q + '&amp;display=swap");</style></defs>';
+}
 function exportSVG() {
   const b = exportBounds();
   if (!b) { toast('Nothing to export'); return; }
@@ -6287,12 +6296,184 @@ const TEMPLATES = {
   }
 };
 
+let bgBusy = false;
+let bgRemovalPromise = null;
+const BG_LIB = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
+const BG_DATA = 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
+function loadBgRemoval() {
+  if (!bgRemovalPromise) {
+    bgRemovalPromise = import(BG_LIB).then(mod => {
+      const fn = mod.default || mod.removeBackground;
+      if (typeof fn !== 'function') throw new Error('load');
+      return fn;
+    }).catch(err => { bgRemovalPromise = null; throw err; });
+  }
+  return bgRemovalPromise;
+}
+function setBgJob(pct, text) {
+  const job = $('bgJob');
+  if (!job) return;
+  job.classList.add('open');
+  job.setAttribute('aria-hidden', 'false');
+  const fill = job.querySelector('.bg-job-fill');
+  const msg = job.querySelector('.bg-job-msg');
+  if (fill) fill.style.width = clamp(pct || 0, 0, 100) + '%';
+  if (msg) msg.textContent = text || 'Working';
+}
+function hideBgJob() {
+  const job = $('bgJob');
+  if (!job) return;
+  job.classList.remove('open');
+  job.setAttribute('aria-hidden', 'true');
+}
+function bgStatus(key, current, total) {
+  const pct = total > 0 ? clamp(Math.round(current / total * 100), 0, 100) : 0;
+  const k = String(key || '');
+  if (k === 'compute:decode') return { pct: 12, text: 'Reading image' };
+  if (k === 'compute:inference') return { pct: Math.max(60, Math.min(88, 60 + pct * 0.28)), text: 'Removing background' };
+  if (k === 'compute:mask' || k === 'compute:encode') return { pct: 94, text: 'Writing PNG' };
+  if (k.indexOf('compute:') === 0) return { pct: 80, text: 'Removing background' };
+  return { pct: Math.min(55, pct), text: pct ? ('Downloading model ' + pct + '%') : 'Downloading model' };
+}
+async function blobForImage(o) {
+  if (!o) return null;
+  if (o.blobId) {
+    let blob = null;
+    try { blob = await idbGet(o.blobId); } catch (err) { /* cache miss */ }
+    if (!blob) blob = await cloudFetchFile(o.blobId);
+    if (blob) return blob;
+  }
+  const src = o.src && String(o.src);
+  if (src && src.indexOf('data:') === 0) return dataURLToBlob(src);
+  if (src && src.indexOf('blob:') === 0) {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    return await res.blob();
+  }
+  return null;
+}
+function cutoutName(name) {
+  const base = String(name || 'image').replace(/\.[A-Za-z0-9]+$/, '');
+  return (base || 'image').slice(0, 60) + '-cutout.png';
+}
+async function runCutout(removeBackground, blob) {
+  const config = {
+    publicPath: BG_DATA,
+    model: 'isnet_quint8',
+    output: { format: 'image/png', quality: 0.92, type: 'foreground' },
+    progress: (key, current, total) => {
+      const s = bgStatus(key, current, total);
+      setBgJob(s.pct, s.text);
+    }
+  };
+  const device = navigator.gpu ? 'gpu' : 'cpu';
+  try {
+    return await removeBackground(blob, Object.assign({ device: device }, config));
+  } catch (err) {
+    if (device === 'cpu') throw err;
+    setBgJob(20, 'Retrying on CPU');
+    return await removeBackground(blob, Object.assign({ device: 'cpu' }, config));
+  }
+}
+async function removeImageBackground(target) {
+  const list = [];
+  if (target && target.type === 'image') list.push(target);
+  else for (const o of selectedObjs()) if (o.type === 'image') list.push(o);
+  const images = list.filter(o => canMutateObject(o));
+  if (!images.length) { toast(list.length ? 'Unlock the image first' : 'Select an image'); return; }
+  if (bgBusy) { toast('Already removing a background'); return; }
+  bgBusy = true;
+  let done = 0;
+  try {
+    for (const o of images) {
+      const id = o.id;
+      setBgJob(2, images.length > 1 ? ('Image ' + (done + 1) + ' of ' + images.length) : 'Loading remover');
+      let removeBackground;
+      try { removeBackground = await loadBgRemoval(); }
+      catch (err) { toast('Could not load background removal. Check the connection and try again.', 4200); return; }
+      const live = obj(id);
+      if (!live || live.type !== 'image') { toast('That image is gone'); continue; }
+      const srcBlob = await blobForImage(live);
+      if (!srcBlob) { toast('That image is not stored in this browser.', 3600); continue; }
+      let png;
+      try { png = await runCutout(removeBackground, srcBlob); }
+      catch (err) { toast('Could not remove the background. The image was not changed.', 4200); continue; }
+      if (!(png instanceof Blob) || !png.size) { toast('Could not remove the background. The image was not changed.', 4200); continue; }
+      if (!png.type || png.type !== 'image/png') png = new Blob([await png.arrayBuffer()], { type: 'image/png' });
+      if (png.size > 50 * 1024 * 1024) { toast('The cutout is over the 50 MB limit.', 3600); continue; }
+      const current = obj(id);
+      if (!current || current.type !== 'image') { toast('That image is gone'); continue; }
+      const newId = 'cut' + (state.nextId++);
+      try { await idbPut(newId, png); }
+      catch (err) { toast(isQuotaError(err) ? quotaMessage(current.name) : 'Could not store the cutout.', 4200); continue; }
+      const before = snapshot();
+      if (!current.originalBlobId && current.blobId) {
+        current.originalBlobId = current.blobId;
+        current.originalName = current.name || '';
+        current.originalMime = current.mime || '';
+        current.originalByteSize = current.byteSize || 0;
+        if (current.storagePath) current.originalStoragePath = current.storagePath;
+      }
+      current.blobId = newId;
+      delete current.storagePath;
+      current.name = cutoutName(current.originalName || current.name);
+      current.mime = 'image/png';
+      current.byteSize = png.size;
+      current.fileKind = 'image';
+      current.src = rememberUrl(newId, URL.createObjectURL(png));
+      current.missing = false;
+      undoStack.push(before);
+      if (undoStack.length > 100) undoStack.shift();
+      redoStack = [];
+      queueCloudFile(newId, png, current.name);
+      done++;
+      syncAll();
+      scheduleSave();
+      markCloudDirty();
+      updateUndoUI();
+    }
+    if (done) toast(done === 1 ? 'Background removed' : ('Removed background from ' + done + ' images'));
+  } finally {
+    bgBusy = false;
+    hideBgJob();
+  }
+}
+function restoreImageOriginal(target) {
+  const list = [];
+  if (target && target.type === 'image') list.push(target);
+  else for (const o of selectedObjs()) if (o.type === 'image' && o.originalBlobId) list.push(o);
+  if (!list.some(o => o.originalBlobId)) { toast('This image has no saved original'); return; }
+  mutate(() => {
+    for (const img of list) {
+      if (!img.originalBlobId || !canMutateObject(img)) continue;
+      img.blobId = img.originalBlobId;
+      if (img.originalName) img.name = img.originalName;
+      if (img.originalMime) img.mime = img.originalMime;
+      if (Number.isFinite(+img.originalByteSize)) img.byteSize = img.originalByteSize;
+      if (img.originalStoragePath) img.storagePath = img.originalStoragePath;
+      else delete img.storagePath;
+      delete img.originalBlobId;
+      delete img.originalName;
+      delete img.originalMime;
+      delete img.originalByteSize;
+      delete img.originalStoragePath;
+      const url = blobUrls.get(img.blobId);
+      if (url) { img.src = url; img.missing = false; }
+      else delete img.src;
+    }
+  });
+  hydrateBlobs();
+}
 function showMenu(x, y, hit) {
   const menu = $('menu');
   const items = [];
   if (hit) {
     if (selectedObjs().some(isPenInk)) items.push(['Convert to text', () => inkConvertFromSelection(), 'text']);
     items.push(['Convert last strokes', () => inkConvertLast(), 'pen']);
+    if (hit.type === 'image') {
+      items.push(['Remove background', () => removeImageBackground(hit), 'image']);
+      if (hit.originalBlobId) items.push(['Restore original', () => restoreImageOriginal(hit), 'undo']);
+    }
     items.push(['Link to...', () => openLinkDialog(), 'link']);
     if (selectedObjs().some(o => o.link)) {
       items.push(['Edit link', () => openLinkDialog(), 'link']);
@@ -6316,7 +6497,7 @@ function showMenu(x, y, hit) {
   }
   menu.innerHTML = items.map((it, i) => '<button type="button" data-i="' + i + '">' + (it[2] ? icon(it[2], 16) : '') + '<span>' + it[0] + '</span></button>').join('');
   menu.classList.add('open');
-  menu.style.left = Math.min(x, window.innerWidth - 200) + 'px';
+  menu.style.left = Math.min(x, Math.max(8, window.innerWidth - 280)) + 'px';
   menu.style.top = Math.min(y, window.innerHeight - items.length * 40 - 12) + 'px';
   menu.onclick = (ev) => {
     const b = ev.target.closest('button');
@@ -8215,6 +8396,35 @@ function runSelfTest() {
     const san = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 10, h: 10, text: 'ok', fill: '#fff' });
     check(san && san.text === 'ok', 'sanitize sticky');
     check(!sanitizeObject({ type: 'nope' }), 'reject bad type');
+    const styled = sanitizeObject({ type: 'text', x: 0, y: 0, w: 200, h: 48, text: 'Hi', fontFamily: 'Caveat' });
+    check(styled && styled.fontFamily === 'Caveat', 'font family is kept');
+    const bogusFont = sanitizeObject({ type: 'text', x: 0, y: 0, w: 80, h: 40, text: 'Hi', fontFamily: 'Comic Sans MS' });
+    check(bogusFont && !bogusFont.fontFamily, 'unknown font is dropped');
+    const plainFont = sanitizeObject({ type: 'sticky', x: 0, y: 0, w: 40, h: 40, text: 'D' });
+    check(plainFont && !plainFont.fontFamily && fontStack(plainFont).indexOf('Segoe UI') >= 0, 'default font stays Segoe UI');
+    check(fontString(styled).indexOf('Caveat') > 0, 'export font uses the chosen face');
+    check(textSVG(styled).indexOf('Caveat') > 0, 'svg export names the font');
+    state.objects.push(styled);
+    state.selection = [styled.id];
+    buildContextBar();
+    const faceBtn = contextBar.querySelector('[data-font-id="Press Start 2P"]');
+    check(!!faceBtn && faceBtn.style.fontFamily.indexOf('Press Start 2P') >= 0, 'font picker previews each face');
+    check(contextBar.innerHTML.indexOf('VT323') > 0 && contextBar.innerHTML.indexOf('Indie Flower') > 0, 'font picker lists the catalog');
+    const imgCut = sanitizeObject({ type: 'image', x: 8, y: 8, w: 40, h: 40, blobId: 'b1', originalBlobId: 'b0', name: 'a.png', mime: 'image/png', byteSize: 10 });
+    check(imgCut && imgCut.originalBlobId === 'b0' && imgCut.blobId === 'b1', 'cutout keeps the original file id');
+    state.objects.push(imgCut);
+    check(referencedBlobIds().has('b0') && referencedBlobIds().has('b1'), 'gc keeps the original and the cutout');
+    const beforeImg = snapshot();
+    imgCut.blobId = 'b2';
+    undoStack.push(beforeImg);
+    undo();
+    check(obj(imgCut.id).blobId === 'b1', 'undo restores the image file');
+    state.selection = [imgCut.id];
+    buildContextBar();
+    check(contextBar.textContent.indexOf('Remove background') >= 0, 'selection toolbar offers background removal');
+    showMenu(12, 12, obj(imgCut.id));
+    check($('menu').textContent.indexOf('Remove background') >= 0 && $('menu').textContent.indexOf('Restore original') >= 0, 'image menu offers removal and restore');
+    $('menu').classList.remove('open');
     const penPts = normalizeDraw([{ x: 0, y: 0 }, { x: 30, y: 10 }, { x: 40, y: 40 }], 4);
     check(penPts.points.length === 3 && penPts.w > 10, 'normalize stroke');
     check(BACKGROUNDS.some(b => b.name === 'CRT GREEN' && b.color === '#305d1f'), 'crt green preset');
@@ -8253,6 +8463,7 @@ function runSelfTest() {
     commitInkText([stroke.id], 'Noted');
     const written = state.objects.find(o => o.type === 'text' && o.text === 'Noted');
     check(written && written.layer === inkLayer && !obj(stroke.id), 'converted text keeps the stroke layer');
+    check(written && !written.fontFamily, 'handwriting text keeps the default font');
     const bare = makeBase('draw', {
       x: 80, y: 400, w: 30, h: 20,
       points: [{ x: 0, y: 0, t: 0 }, { x: 12, y: 6, t: 10 }],
