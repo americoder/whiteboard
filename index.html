@@ -186,20 +186,50 @@ try {
   .handle {
     position: absolute; width: calc(11px / var(--z)); height: calc(11px / var(--z));
     background: #fff; border: calc(1.6px / var(--z)) solid var(--blue); border-radius: calc(2px / var(--z));
-    transform: translate(-50%, -50%); pointer-events: auto; z-index: 2;
+    transform: translate(-50%, -50%); pointer-events: auto; z-index: 2; touch-action: none;
   }
-  .handle.h-rot { border-radius: 50%; }
+  .handle::before, .end-handle::before, .conn-dot::before {
+    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: calc(28px / var(--z)); height: calc(28px / var(--z));
+  }
+  .handle.h-rot { border-radius: 50%; width: calc(16px / var(--z)); height: calc(16px / var(--z)); }
   .h-nw { left: 0; top: 0; } .h-n { left: 50%; top: 0; } .h-ne { left: 100%; top: 0; }
   .h-e { left: 100%; top: 50%; } .h-se { left: 100%; top: 100%; } .h-s { left: 50%; top: 100%; }
   .h-sw { left: 0; top: 100%; } .h-w { left: 0; top: 50%; }
   .rot-stem {
-    position: absolute; left: 50%; top: calc(-26px / var(--z)); width: calc(1.4px / var(--z));
-    height: calc(26px / var(--z)); background: var(--blue); transform: translateX(-50%);
+    position: absolute; left: 50%; top: calc(-28px / var(--z)); width: calc(1.4px / var(--z));
+    height: calc(28px / var(--z)); background: var(--blue); transform: translateX(-50%); pointer-events: none;
   }
-  .h-rot { left: 50%; top: calc(-34px / var(--z)); cursor: grab; }
-  .end-handle { position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  .h-rot { left: 50%; top: calc(-40px / var(--z)); cursor: grab; }
+  .end-handle { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none;
     width: calc(12px / var(--z)); height: calc(12px / var(--z)); border-radius: 50%;
     background: #fff; border: calc(2px / var(--z)) solid var(--blue); cursor: grab; }
+  #portLayer { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 910000; }
+  .conn-dot {
+    position: absolute; width: calc(10px / var(--z)); height: calc(10px / var(--z));
+    border-radius: 50%; background: #fff; border: calc(2px / var(--z)) solid var(--blue);
+    transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; z-index: 3; cursor: crosshair;
+  }
+  .conn-dot.is-snap { background: var(--blue); box-shadow: 0 0 0 calc(3px / var(--z)) color-mix(in srgb, var(--blue) 35%, transparent); }
+  #hoverBox.attach-hot {
+    border-width: calc(2.5px / var(--z));
+    background: color-mix(in srgb, var(--fg) 16%, transparent);
+  }
+  .conn-label {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+    background: #000; color: var(--fg); border: calc(1px / var(--z)) solid var(--fg);
+    font-family: "VT323", ui-monospace, Consolas, monospace;
+    font-size: calc(16px / var(--z)); line-height: 1.2; padding: 0 calc(5px / var(--z));
+  }
+  @media (pointer: coarse), (max-width: 760px) {
+    .handle::before, .end-handle::before, .conn-dot::before {
+      width: calc(44px / var(--z)); height: calc(44px / var(--z));
+    }
+    .handle { width: calc(18px / var(--z)); height: calc(18px / var(--z)); }
+    .handle.h-rot, .conn-dot { width: calc(22px / var(--z)); height: calc(22px / var(--z)); }
+    .h-rot { top: calc(-52px / var(--z)); }
+    .rot-stem { top: calc(-36px / var(--z)); height: calc(36px / var(--z)); }
+  }
 
   #emptyHint {
     position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center;
@@ -345,10 +375,10 @@ try {
   #commentPop .cp-head { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
   #commentPop .cp-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
   #commentPop .cp-actions button { border: 0; background: #f3f4f7; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 12px; }
-  #zoomCluster { position: fixed; right: 16px; bottom: 168px; z-index: 40; display: flex; align-items: center; padding: 4px; gap: 2px; }
+  #zoomCluster { position: fixed; right: 16px; bottom: 16px; left: auto; z-index: 41; display: flex; align-items: center; padding: 4px; gap: 2px; }
   #zoomLabel { min-width: 68px; height: 32px; border: 0; background: transparent; border-radius: 8px; font-weight: 700; font-size: 13px; }
   #zoomLabel:hover { background: #f2f3f6; }
-  #zoomMenu, #bgMenu { position: absolute; right: 0; bottom: calc(100% + 8px); display: none; padding: 6px; min-width: 148px; }
+  #zoomMenu, #bgMenu { position: fixed; z-index: 80; display: none; padding: 6px; min-width: 148px; max-height: min(70dvh, 420px); overflow: auto; }
   #zoomMenu.open, #bgMenu.open { display: block; }
   #bgMenu { width: 228px; padding: 10px; }
   #bgMenu h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: .04em; color: var(--muted); }
@@ -369,7 +399,7 @@ try {
   }
   #zoomMenu button:hover, .menu button:hover, #shareMenu button:hover, #moreMenu button:hover { background: #f3f4f7; }
   #minimapWrap {
-    position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 200px; height: 140px; padding: 6px; overflow: hidden;
+    position: fixed; right: 16px; bottom: 76px; z-index: 40; width: 200px; height: 140px; padding: 6px; overflow: hidden;
   }
   #minimap { width: 100%; height: 100%; border-radius: 8px; background: #eef0f4; display: block; cursor: pointer; }
   #framesPanel, #templatesPanel, #layersPanel {
@@ -453,7 +483,7 @@ try {
   .bar-fold { display: none !important; }
   #shareMenu .hint { font-size: 11px; color: var(--muted); padding: 6px 10px 8px; font-weight: 600; }
   #toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(12px); z-index: 90;
+    position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%) translateY(12px); z-index: 90;
     background: #1c1e24; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
     opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
   }
@@ -508,12 +538,19 @@ try {
     }
     #presentBtn { display: none; }
     #topRight .text-btn { padding: 0 8px; font-size: 16px; flex: none; }
-    #zoomCluster { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); right: 8px; left: 8px; max-width: none; overflow-x: auto; }
-    #minimapWrap { display: none; }
+    #zoomCluster {
+      left: 8px; right: 8px; max-width: none; overflow-x: auto;
+      bottom: calc(188px + env(safe-area-inset-bottom, 0px));
+    }
+    #minimapWrap {
+      display: block; left: 8px; right: 8px; width: auto; height: 100px;
+      bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    }
+    #toast { bottom: calc(248px + env(safe-area-inset-bottom, 0px)); }
     #templatesPanel, #framesPanel, #layersPanel {
       left: 8px; right: 8px; width: auto; top: auto;
-      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-      max-height: min(46dvh, calc(100dvh - 180px));
+      bottom: calc(248px + env(safe-area-inset-bottom, 0px));
+      max-height: min(46dvh, calc(100dvh - 280px));
     }
     #boardName { min-width: 0; flex: 1; max-width: none; }
     .name-field { flex: 1; min-width: 0; max-width: none; }
@@ -674,9 +711,28 @@ try {
   #shortcuts td, #shortcuts p { color: var(--fg) !important; border-color: var(--line); font-size: 16px; }
   #shortcuts td:first-child { color: var(--fg-dim) !important; }
   #framesList p, #layersList p { color: var(--fg-dim) !important; }
-  .handle, .end-handle { border-radius: 0; background: #000; border-color: var(--fg); }
-  .handle.h-rot { border-radius: 0; }
+  .handle, .end-handle { background: #000; border-color: var(--fg); }
+  .handle:not(.h-rot) { border-radius: 0; }
+  .handle.h-rot, .conn-dot { border-radius: 50%; background: #000; border-color: var(--fg); }
+  .conn-dot.is-snap { background: var(--fg); }
   .rot-stem { background: var(--fg); }
+  #contextBar input.conn-label-field {
+    width: 112px; height: 32px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-size: 16px; padding: 0 6px; user-select: text; -webkit-user-select: text;
+  }
+  #contextBar input[data-act="conn-width"] { width: 72px; height: 28px; }
+  #connQuick {
+    position: fixed; z-index: 82; display: none; padding: 8px; min-width: 160px;
+  }
+  #connQuick.open { display: block; }
+  #connQuick p {
+    margin: 0 0 6px; color: var(--fg-dim); font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  #connQuick button {
+    display: block; width: 100%; min-height: 44px; text-align: left; background: #000; color: var(--fg);
+    border: 1px solid var(--fg); margin-top: 4px; font-size: 18px; padding: 6px 8px; touch-action: manipulation;
+  }
+  #connQuick button:hover { background: var(--fg); color: #000; }
   .selbox { border-color: var(--fg); }
   .frame-label {
     background: #000; color: var(--fg); border-radius: 0; box-shadow: none;
@@ -770,6 +826,7 @@ try {
     pointer-events: none !important;
   }
   html.wb-focus #selLayer,
+  html.wb-focus #portLayer,
   html.wb-focus #hoverBox,
   html.wb-focus #marquee,
   html.wb-focus #measure {
@@ -938,6 +995,7 @@ try {
     <div id="marquee"></div>
     <div id="hoverBox"></div>
     <div id="selLayer"></div>
+    <div id="portLayer"></div>
   </div>
   <svg id="guides"></svg>
 </div>
@@ -1047,6 +1105,12 @@ try {
     <button type="button" id="inkOk">[ OK ]</button>
     <button type="button" id="inkCancel">[ CANCEL ]</button>
   </div>
+</div>
+<div id="connQuick" class="float" role="menu" aria-label="Connector end" hidden>
+  <p>End the line</p>
+  <button type="button" data-q="sticky">[ STICKY ]</button>
+  <button type="button" data-q="shape">[ SHAPE ]</button>
+  <button type="button" data-q="free">[ FREE END ]</button>
 </div>
 <div id="measure"></div>
 <div id="eraserCursor"></div>
@@ -1226,7 +1290,10 @@ const GLYPH = {
   more: 'M3.4 4.6H12.6M3.4 8H12.6M3.4 11.4H12.6',
   upload: 'M8 9.2V3.2M5.3 5.6 8 3.2 10.7 5.6M3.4 12.4H12.6',
   out: 'M6.2 8H13M10.2 5.2 13.2 8 10.2 10.8M3.2 3.4V12.6H7.4',
-  panels: 'M3.2 3.2H7.2V7.2H3.2ZM8.8 3.2H12.8V6H8.8ZM3.2 8.8H6.4V12.8H3.2ZM8 8H12.8V12.8H8Z'
+  panels: 'M3.2 3.2H7.2V7.2H3.2ZM8.8 3.2H12.8V6H8.8ZM3.2 8.8H6.4V12.8H3.2ZM8 8H12.8V12.8H8Z',
+  rotateL: 'M8.2 4.4A3.8 3.8 0 1 0 11.4 8.2H9.5M8.2 4.4 6.3 5.7M8.2 4.4 6.5 2.9',
+  rotateR: 'M7.8 4.4A3.8 3.8 0 1 1 4.6 8.2H6.5M7.8 4.4 9.7 5.7M7.8 4.4 9.5 2.9',
+  rotate0: 'M4.2 8A3.8 3.8 0 1 1 8 11.8M4.2 8V5.2M4.2 8H7'
 };
 function icon(name, size) {
   size = size || 16;
@@ -1239,6 +1306,7 @@ const viewport = $('viewport');
 const world = $('world');
 const draftLayer = $('draft');
 const selLayer = $('selLayer');
+const portLayer = $('portLayer');
 const labelLayer = $('labelLayer');
 const marqueeEl = $('marquee');
 const hoverBox = $('hoverBox');
@@ -1271,6 +1339,8 @@ let historyBefore = null;
 let saveTimer = 0;
 let toastTimer = 0;
 let interaction = null;
+let hoverPortId = null;
+let pendingConn = null;
 let draftObj = null;
 const ptrs = new Map();
 const activePens = new Set();
@@ -2012,9 +2082,31 @@ function toggleGrid() {
   endGesture();
 }
 function num(v, d) { const n = +v; return Number.isFinite(n) ? n : (d || 0); }
+function readRotation(o) {
+  if (!o || typeof o !== 'object') return 0;
+  let r = o.rotation;
+  if ((r == null || r === '') && o.geometry && typeof o.geometry === 'object') r = o.geometry.rotation;
+  if ((r == null || r === '') && o.data && typeof o.data === 'object' && !Array.isArray(o.data)) r = o.data.rotation;
+  if (r && typeof r === 'object') r = r.degrees != null ? r.degrees : (r.angle != null ? r.angle : 0);
+  return num(r);
+}
+function normRot(d) {
+  if (!Number.isFinite(+d)) return 0;
+  let n = ((+d % 360) + 360) % 360;
+  if (n < 0.05 || n > 359.95) n = 0;
+  return Math.round(n * 100) / 100;
+}
+function displayAngle(d) { return Math.round(((+d % 360) + 360) % 360); }
 function sanitizeEnd(e) {
   if (!e || typeof e !== 'object') return { type: 'point', x: 0, y: 0 };
-  if (e.type === 'obj' && e.id) return { type: 'obj', id: String(e.id), anchor: ['t','r','b','l'].includes(e.anchor) ? e.anchor : 'r' };
+  if (e.type === 'obj' && e.id) {
+    const end = { type: 'obj', id: String(e.id), anchor: ['t','r','b','l'].includes(e.anchor) ? e.anchor : 'r' };
+    if (Number.isFinite(+e.t)) {
+      const t = clamp(+e.t, 0, 1);
+      if (Math.abs(t - 0.5) > 0.02) end.t = Math.round(t * 1000) / 1000;
+    }
+    return end;
+  }
   return { type: 'point', x: num(e.x), y: num(e.y) };
 }
 function sanitizeObject(o) {
@@ -2025,7 +2117,7 @@ function sanitizeObject(o) {
   const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : ('o' + (state.nextId++));
   const base = {
     id, type, x: num(o.x), y: num(o.y), w: Math.max(8, num(o.w, 120)), h: Math.max(8, num(o.h, 80)),
-    rotation: num(o.rotation), z: num(o.z, 1), locked: !!o.locked,
+    rotation: readRotation(o), z: num(o.z, 1), locked: !!o.locked,
     parentId: typeof o.parentId === 'string' ? o.parentId : null,
     groupId: typeof o.groupId === 'string' ? o.groupId : null,
     opacity: clamp(num(o.opacity, 1), 0, 1),
@@ -2055,9 +2147,11 @@ function sanitizeObject(o) {
     base.drawMode = o.drawMode === 'highlighter' ? 'highlighter' : 'pen';
   }
   if (type === 'connector') {
+    base.rotation = 0;
     base.from = sanitizeEnd(o.from); base.to = sanitizeEnd(o.to);
     base.lineType = ['straight','elbow','curved'].includes(o.lineType) ? o.lineType : 'elbow';
     base.arrowStart = !!o.arrowStart; base.arrowEnd = o.arrowEnd !== false;
+    base.text = typeof o.text === 'string' ? o.text.slice(0, 80) : '';
   }
   if (type === 'image' || type === 'file') {
     base.blobId = typeof o.blobId === 'string' ? o.blobId.slice(0, 80) : '';
@@ -2150,19 +2244,24 @@ const ANCH = {
   t: { lx: 0.5, ly: 0, dx: 0, dy: -1 }, r: { lx: 1, ly: 0.5, dx: 1, dy: 0 },
   b: { lx: 0.5, ly: 1, dx: 0, dy: 1 }, l: { lx: 0, ly: 0.5, dx: -1, dy: 0 }
 };
-function anchorInfo(o, name) {
+function anchorInfo(o, name, t) {
   const a = ANCH[name] || ANCH.r;
+  const side = ANCH[name] ? name : 'r';
+  const u = Number.isFinite(+t) ? clamp(+t, 0, 1) : 0.5;
+  let lx = a.lx, ly = a.ly;
+  if (side === 't' || side === 'b') lx = u;
+  else ly = u;
   const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-  const p = rot(o.x + a.lx * o.w, o.y + a.ly * o.h, cx, cy, o.rotation || 0);
+  const p = rot(o.x + lx * o.w, o.y + ly * o.h, cx, cy, o.rotation || 0);
   const rad = (o.rotation || 0) * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
-  return { x: p.x, y: p.y, dx: a.dx * c - a.dy * s, dy: a.dx * s + a.dy * c };
+  return { x: p.x, y: p.y, dx: a.dx * c - a.dy * s, dy: a.dx * s + a.dy * c, anchor: side, t: u };
 }
 function endInfo(conn, which) {
   const e = conn[which];
   const other = conn[which === 'from' ? 'to' : 'from'];
   if (e && e.type === 'obj') {
     const o = obj(e.id);
-    if (o) return anchorInfo(o, e.anchor || 'r');
+    if (o) return anchorInfo(o, e.anchor || 'r', e.t);
   }
   const pt = (e && e.type === 'point') ? { x: e.x, y: e.y } : { x: conn.x || 0, y: conn.y || 0 };
   let op = { x: pt.x + 80, y: pt.y };
@@ -2245,6 +2344,10 @@ function nearConnector(o, wx, wy) {
   const tol = (o.strokeWidth || 2) / 2 + 8 / camera.zoom;
   for (let i = 1; i < g.pts.length; i++) {
     if (distToSeg(wx, wy, g.pts[i - 1].x, g.pts[i - 1].y, g.pts[i].x, g.pts[i].y) <= tol) return true;
+  }
+  if (o.text && g.pts.length) {
+    const mid = g.pts[Math.floor((g.pts.length - 1) / 2)];
+    if (Math.hypot(wx - mid.x, wy - mid.y) <= (28 / camera.zoom)) return true;
   }
   return false;
 }
@@ -2366,19 +2469,42 @@ function topFrameAt(x, y, exclude) {
   let best = null;
   for (const o of state.objects) {
     if (o.type !== 'frame' || o.id === exclude || !layerSelectable(o)) continue;
-    if (x >= o.x && y >= o.y && x <= o.x + o.w && y <= o.y + o.h) { if (!best || o.z >= best.z) best = o; }
+    if (pointInObjRect(o, x, y)) { if (!best || o.z >= best.z) best = o; }
   }
   return best;
 }
 function canAttach(o) { return o && !['connector', 'draw', 'comment'].includes(o.type); }
 function nearestAnchor(o, pt) {
-  let best = 'r', bestD = Infinity;
-  for (const a of ['t', 'r', 'b', 'l']) {
-    const p = anchorInfo(o, a);
-    const d = Math.hypot(p.x - pt.x, p.y - pt.y);
-    if (d < bestD) { bestD = d; best = a; }
+  return nearestAttach(o, pt).anchor;
+}
+function nearestAttach(o, pt) {
+  let best = null;
+  for (const side of ['t', 'r', 'b', 'l']) {
+    const local = worldToLocal(o, pt.x, pt.y);
+    let t = 0.5, px = 0, py = 0;
+    if (side === 't') { t = clamp(local.x / (o.w || 1), 0, 1); px = t * o.w; py = 0; }
+    else if (side === 'b') { t = clamp(local.x / (o.w || 1), 0, 1); px = t * o.w; py = o.h; }
+    else if (side === 'l') { t = clamp(local.y / (o.h || 1), 0, 1); px = 0; py = t * o.h; }
+    else { t = clamp(local.y / (o.h || 1), 0, 1); px = o.w; py = t * o.h; }
+    const c = localToWorld(o, px, py);
+    const dist = Math.hypot(c.x - pt.x, c.y - pt.y);
+    const mid = anchorInfo(o, side, 0.5);
+    const dotDist = Math.hypot(mid.x - pt.x, mid.y - pt.y);
+    if (!best || dist < best.dist) best = { anchor: side, t, dist, dotDist };
   }
-  return best;
+  const snapR = 18 / (camera.zoom || 1);
+  if (best.dotDist <= snapR || Math.abs(best.t - 0.5) <= 0.08) return { anchor: best.anchor, snapped: true };
+  return { anchor: best.anchor, t: Math.round(best.t * 1000) / 1000, snapped: false };
+}
+function attachEnd(o, pt) {
+  const a = nearestAttach(o, pt);
+  const end = { type: 'obj', id: o.id, anchor: a.anchor };
+  if (a.t != null) end.t = a.t;
+  return end;
+}
+function localToWorld(o, lx, ly) {
+  const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+  return rot(o.x + lx, o.y + ly, cx, cy, o.rotation || 0);
 }
 function objectNear(wx, wy, excludeId) {
   const h = hitTest(wx, wy);
@@ -2710,6 +2836,15 @@ function patchObjEl(o, el) {
       });
       svg.appendChild(poly);
     }
+    let label = el.querySelector('.conn-label');
+    if (o.text) {
+      if (!label) { label = document.createElement('div'); label.className = 'conn-label'; el.appendChild(label); }
+      const mid = g.pts[Math.floor((g.pts.length - 1) / 2)] || g.pts[0];
+      label.style.left = (mid.x - o.x) + 'px';
+      label.style.top = (mid.y - o.y) + 'px';
+      label.textContent = o.text;
+      label.style.color = 'var(--fg)';
+    } else if (label) label.remove();
   } else if (o.type === 'image') {
     const img = el.querySelector('img');
     if (o.src) {
@@ -2781,8 +2916,12 @@ function syncLabels() {
       el.dataset.id = o.id;
       labelLayer.appendChild(el);
     }
-    el.style.left = o.x + 'px';
-    el.style.top = o.y + 'px';
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const tl = rot(o.x, o.y, cx, cy, o.rotation || 0);
+    el.style.left = tl.x + 'px';
+    el.style.top = tl.y + 'px';
+    el.style.transformOrigin = 'left bottom';
+    el.style.transform = 'translateY(calc(-100% - 6px)) rotate(' + (o.rotation || 0) + 'deg)';
     el.style.color = o.stroke || '#4262ff';
     el.style.fontFamily = fontStack(o);
     el.style.zIndex = '1';
@@ -2819,10 +2958,11 @@ function handleCursor(name, rotation) {
   const steps = Math.round((((rotation || 0) % 360) + 360) % 360 / 45);
   return order[(base[name] + steps) % 4];
 }
+function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'comment'); }
 function renderSelection() {
   selLayer.innerHTML = '';
   const sels = selectedObjs();
-  if (!sels.length) { updateContextBar(); positionComment(); syncMediaChrome(); return; }
+  if (!sels.length) { updateContextBar(); positionComment(); syncMediaChrome(); renderPorts(); return; }
   const anyLocked = sels.every(o => o.locked);
   if (sels.length === 1 && sels[0].type === 'connector') {
     const o = sels[0];
@@ -2843,15 +2983,68 @@ function renderSelection() {
       }
     }
   } else if (sels.length === 1) {
-    renderSelBox(sels[0].x, sels[0].y, sels[0].w, sels[0].h, sels[0].rotation || 0, !sels[0].locked, sels[0].type !== 'comment');
+    renderSelBox(sels[0].x, sels[0].y, sels[0].w, sels[0].h, sels[0].rotation || 0, !sels[0].locked && canMutateObject(sels[0]), canRotate(sels[0]) && canMutateObject(sels[0]));
   } else {
     const b = unionAabb(sels);
-    const noFrame = !sels.some(o => o.type === 'frame');
-    renderSelBox(b.x, b.y, b.w, b.h, 0, !anyLocked, noFrame);
+    const rotatable = sels.some(o => canRotate(o) && canMutateObject(o));
+    renderSelBox(b.x, b.y, b.w, b.h, 0, !anyLocked, rotatable);
   }
   updateContextBar();
   positionComment();
   syncMediaChrome();
+  renderPorts();
+}
+function showPortsOn(o) {
+  return !!(o && canAttach(o) && layerSelectable(o));
+}
+function renderPorts() {
+  if (!portLayer) return;
+  portLayer.innerHTML = '';
+  if (ui.tool !== 'select' || ui.presenting || document.documentElement.classList.contains('wb-focus')) return;
+  const ids = [];
+  const seen = new Set();
+  function add(id) { if (id && !seen.has(id)) { seen.add(id); ids.push(id); } }
+  if (state.selection.length === 1) add(state.selection[0]);
+  add(hoverPortId);
+  if (interaction && interaction.type === 'connect' && interaction.to && interaction.to.type === 'obj') add(interaction.to.id);
+  const snap = interaction && interaction.type === 'connect' && interaction.to && interaction.to.type === 'obj' ? interaction.to : null;
+  for (const id of ids) {
+    const o = obj(id);
+    if (!showPortsOn(o)) continue;
+    const selected = state.selection.length === 1 && state.selection[0] === id;
+    const gap = selected ? (16 / (camera.zoom || 1)) : 0;
+    for (const side of ['t', 'r', 'b', 'l']) {
+      const info = anchorInfo(o, side, 0.5);
+      const dot = document.createElement('div');
+      dot.className = 'conn-dot';
+      dot.dataset.anchor = side;
+      dot.dataset.id = id;
+      dot.style.left = (info.x + info.dx * gap) + 'px';
+      dot.style.top = (info.y + info.dy * gap) + 'px';
+      dot.title = 'Connect';
+      if (snap && snap.id === id && snap.anchor === side && snap.t == null) dot.classList.add('is-snap');
+      portLayer.appendChild(dot);
+    }
+  }
+}
+function showAttachTarget(o) {
+  if (!o) {
+    hoverBox.classList.remove('attach-hot');
+    if (!hoverPortId) hoverBox.style.display = 'none';
+    return;
+  }
+  hoverBox.classList.add('attach-hot');
+  if (o.type === 'connector' || o.type === 'draw') {
+    const b = aabbOne(o);
+    hoverBox.style.left = b.x + 'px'; hoverBox.style.top = b.y + 'px';
+    hoverBox.style.width = b.w + 'px'; hoverBox.style.height = b.h + 'px';
+    hoverBox.style.transform = 'none';
+  } else {
+    hoverBox.style.left = o.x + 'px'; hoverBox.style.top = o.y + 'px';
+    hoverBox.style.width = o.w + 'px'; hoverBox.style.height = o.h + 'px';
+    hoverBox.style.transform = 'rotate(' + (o.rotation || 0) + 'deg)';
+  }
+  hoverBox.style.display = 'block';
 }
 function renderSelBox(x, y, w, h, rotation, withHandles, withRot) {
   const box = document.createElement('div');
@@ -2872,6 +3065,8 @@ function renderSelBox(x, y, w, h, rotation, withHandles, withRot) {
       const h = document.createElement('div');
       h.className = 'handle h-rot';
       h.dataset.h = 'rot';
+      h.title = 'Rotate. Hold Shift to snap to 15°';
+      h.setAttribute('aria-label', 'Rotate');
       box.appendChild(stem);
       box.appendChild(h);
     }
@@ -2974,6 +3169,39 @@ function setPop(menu, anchor, open) {
   menu.classList.toggle('open', !!open);
   if (anchor) anchor.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) placePop(menu, anchor);
+}
+function placeClusterMenu(menu, anchor) {
+  if (!menu || !anchor) return;
+  if (!menu.classList.contains('open')) return;
+  menu.style.visibility = 'hidden';
+  const mw = menu.offsetWidth || 160;
+  const mh = menu.offsetHeight || 120;
+  const r = anchor.getBoundingClientRect();
+  const gap = 8;
+  let left = r.right - mw;
+  let top = r.top - gap - mh;
+  let openedUp = true;
+  if (top < 8) { top = r.bottom + gap; openedUp = false; }
+  const map = $('minimapWrap');
+  const mapBox = map && getComputedStyle(map).display !== 'none' ? map.getBoundingClientRect() : null;
+  const hitsMap = (x, y) => mapBox && mapBox.width > 0 && mapBox.height > 0 && x < mapBox.right && x + mw > mapBox.left && y < mapBox.bottom && y + mh > mapBox.top;
+  if (hitsMap(left, top)) {
+    const shift = mapBox.left - gap - mw;
+    if (shift >= 8) left = shift;
+    else if (mapBox.right + gap + mw <= window.innerWidth - 8) left = mapBox.right + gap;
+  }
+  left = clamp(left, 8, Math.max(8, window.innerWidth - mw - 8));
+  top = clamp(top, 8, Math.max(8, window.innerHeight - mh - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  menu.style.right = 'auto';
+  menu.style.bottom = 'auto';
+  menu.dataset.opened = openedUp ? 'up' : 'down';
+  menu.style.visibility = '';
+}
+function placeOpenClusterMenus() {
+  if ($('zoomMenu') && $('zoomMenu').classList.contains('open')) placeClusterMenu($('zoomMenu'), $('zoomLabel'));
+  if ($('bgMenu') && $('bgMenu').classList.contains('open')) placeClusterMenu($('bgMenu'), $('bgBtn'));
 }
 function placePop(menu, anchor) {
   if (window.innerWidth <= 760) {
@@ -3119,6 +3347,7 @@ function buildChrome() {
     ['Ctrl/Cmd + ] / [', 'Bring to front / send to back'],
     ['Shift + 1', 'Zoom to fit'], ['Ctrl/Cmd + 0', 'Zoom to 100%'],
     ['Alt while dragging', 'Disable snapping'], ['Shift while drawing', 'Constrain'],
+    ['Shift while rotating', 'Snap to 15°'], ['Right-click', 'Rotate 90° or reset rotation'],
     ['Double-click', 'Edit text, or add a sticky'], ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
@@ -3381,6 +3610,8 @@ function updateToolUI() {
   }
   paintFocusStrip();
   if (typeof syncMediaChrome === 'function') syncMediaChrome();
+  if (ui.tool !== 'select') { hoverPortId = null; hoverBox.classList.remove('attach-hot'); }
+  if (typeof renderPorts === 'function') renderPorts();
 }
 
 function hasText(o) { return ['sticky', 'text', 'shape', 'frame'].includes(o.type); }
@@ -3425,9 +3656,11 @@ function buildContextBar() {
   }
   if (conn) {
     html += '<span class="vsep"></span>';
-    html += segBtn('line-straight', 'Straight', first.lineType === 'straight') + segBtn('line-elbow', 'Elbow', first.lineType === 'elbow') + segBtn('line-curved', 'Curve', first.lineType === 'curved');
-    html += tog('arrow-end', 'arrowR', first.arrowEnd !== false);
-    html += tog('arrow-start', 'arrowL', !!first.arrowStart);
+    html += segBtn('line-straight', 'Straight', first.lineType === 'straight') + segBtn('line-elbow', 'Elbow', (first.lineType || 'elbow') === 'elbow') + segBtn('line-curved', 'Curve', first.lineType === 'curved');
+    html += tog('arrow-end', 'arrowR', first.arrowEnd !== false, 'Arrow at end');
+    html += tog('arrow-start', 'arrowL', !!first.arrowStart, 'Arrow at start');
+    html += '<input data-act="conn-width" type="range" min="1" max="12" step="1" value="' + (first.strokeWidth || 2) + '" aria-label="Line width" title="Width">';
+    if (sels.length === 1) html += '<input data-act="conn-label" class="conn-label-field" maxlength="80" placeholder="Label" aria-label="Connector label" value="' + escapeHtml(first.text || '') + '">';
   }
   html += '<span class="vsep"></span>';
   if (multi) {
@@ -3450,7 +3683,7 @@ function popBtn(kind, color, title) {
   const cls = (!color || color === 'transparent') ? 'swatch checker' : 'swatch';
   return '<div class="pop-anchor"><button type="button" class="mini-btn" data-act="pop" data-pop="' + kind + '" title="' + title + '"><i class="' + cls + '" style="' + bg + ';width:16px;height:16px;display:block;border:1px solid rgba(255,255,255,.35)"></i></button><div class="popover float" data-pop="' + kind + '"><div class="swatches">' + swatchRow(kind, PALETTE, color) + '</div></div></div>';
 }
-function tog(act, ic, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + act + '">' + icon(ic, 16) + '</button>'; }
+function tog(act, ic, on, title) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + (title || act) + '">' + icon(ic, 16) + '</button>'; }
 function segBtn(act, label, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + label + '" style="width:auto;padding:0 8px;font-size:12px;font-weight:700">' + label + '</button>'; }
 function iconBtn(act, ic, title) { return '<button type="button" class="mini-btn" data-act="' + act + '" title="' + title + '">' + icon(ic, 16) + '</button>'; }
 function labelBtn(act, label) {
@@ -4111,11 +4344,34 @@ function resizeMulti(handle, pointer, start, shift) {
     }
   }
 }
+function rotateItemsFor(list) {
+  const items = [];
+  const seen = new Set();
+  function addObj(o) {
+    if (!o || seen.has(o.id) || !canRotate(o) || !canMutateObject(o)) return;
+    seen.add(o.id);
+    items.push({ id: o.id, cx: o.x + o.w / 2, cy: o.y + o.h / 2, rotation: o.rotation || 0, from: clone(o.from), to: clone(o.to) });
+    if (o.type === 'frame') {
+      for (const c of state.objects) {
+        if (c.parentId !== o.id) continue;
+        if (c.type === 'connector') addConn(c);
+        else addObj(c);
+      }
+    }
+  }
+  function addConn(o) {
+    if (!o || seen.has(o.id) || o.type !== 'connector' || !canMutateObject(o)) return;
+    seen.add(o.id);
+    items.push({ id: o.id, rotation: 0, from: clone(o.from), to: clone(o.to), connector: true });
+  }
+  for (const o of list) addObj(o);
+  return items;
+}
 function applyRotate(items, pivot, delta) {
   for (const it of items) {
     const o = obj(it.id);
-    if (!o || !canMutateObject(o) || o.type === 'frame') continue;
-    if (o.type === 'connector') {
+    if (!o || !canMutateObject(o)) continue;
+    if (o.type === 'connector' || it.connector) {
       if (it.from && it.from.type === 'point') o.from = Object.assign({ type: 'point' }, rot(it.from.x, it.from.y, pivot.x, pivot.y, delta));
       if (it.to && it.to.type === 'point') o.to = Object.assign({ type: 'point' }, rot(it.to.x, it.to.y, pivot.x, pivot.y, delta));
       continue;
@@ -4126,9 +4382,89 @@ function applyRotate(items, pivot, delta) {
     o.y = p.y - o.h / 2;
   }
 }
+function rotateSelection(delta, reset) {
+  const list = selectedObjs().filter(o => canRotate(o) && canMutateObject(o));
+  if (!list.length) { toast('Unlock to rotate'); return; }
+  mutate(() => {
+    const items = rotateItemsFor(list);
+    if (reset) {
+      for (const it of items) {
+        const o = obj(it.id);
+        if (o && o.type !== 'connector') o.rotation = 0;
+      }
+      return;
+    }
+    let pivot;
+    if (list.length === 1) pivot = { x: list[0].x + list[0].w / 2, y: list[0].y + list[0].h / 2 };
+    else { const b = unionAabb(list); pivot = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }
+    applyRotate(items, pivot, delta);
+    for (const it of items) {
+      const o = obj(it.id);
+      if (o && o.type !== 'connector') o.rotation = normRot(o.rotation);
+    }
+  });
+}
 
+function frameResizeStart(f, kids) {
+  return {
+    x: f.x, y: f.y, w: f.w, h: f.h, rotation: f.rotation || 0,
+    cx: f.x + f.w / 2, cy: f.y + f.h / 2, points: null,
+    children: kids.map(o => {
+      const rec = { id: o.id, w: o.w, h: o.h, rotation: o.rotation || 0, points: o.points ? clone(o.points) : null, from: clone(o.from), to: clone(o.to) };
+      const c = worldToLocal(f, o.x + o.w / 2, o.y + o.h / 2);
+      rec.u = c.x / (f.w || 1); rec.v = c.y / (f.h || 1);
+      if (o.type === 'connector') {
+        if (o.from && o.from.type === 'point') {
+          const p = worldToLocal(f, o.from.x, o.from.y);
+          rec.fromU = p.x / (f.w || 1); rec.fromV = p.y / (f.h || 1);
+        }
+        if (o.to && o.to.type === 'point') {
+          const p = worldToLocal(f, o.to.x, o.to.y);
+          rec.toU = p.x / (f.w || 1); rec.toV = p.y / (f.h || 1);
+        }
+      }
+      return rec;
+    })
+  };
+}
+function resizeFrame(pointer, start, handle, shift) {
+  const ghost = { x: start.x, y: start.y, w: start.w, h: start.h, rotation: start.rotation };
+  resizeOne(ghost, handle, pointer, start, shift);
+  const frame = obj(interaction.id);
+  if (!frame) return;
+  frame.x = ghost.x; frame.y = ghost.y; frame.w = ghost.w; frame.h = ghost.h; frame.rotation = start.rotation || 0;
+  const sx = ghost.w / (start.w || 1), sy = ghost.h / (start.h || 1);
+  for (const it of start.children) {
+    const o = obj(it.id);
+    if (!o || !canMutateObject(o)) continue;
+    if (o.type === 'connector') {
+      if (it.from && it.from.type === 'point' && it.fromU != null) {
+        const p = localToWorld(frame, it.fromU * frame.w, it.fromV * frame.h);
+        o.from = { type: 'point', x: p.x, y: p.y };
+      }
+      if (it.to && it.to.type === 'point' && it.toU != null) {
+        const p = localToWorld(frame, it.toU * frame.w, it.toV * frame.h);
+        o.to = { type: 'point', x: p.x, y: p.y };
+      }
+      continue;
+    }
+    o.w = Math.max(8, it.w * sx);
+    o.h = Math.max(8, it.h * sy);
+    o.rotation = it.rotation || 0;
+    const p = localToWorld(frame, it.u * frame.w, it.v * frame.h);
+    o.x = p.x - o.w / 2;
+    o.y = p.y - o.h / 2;
+    if (it.points) o.points = it.points.map(pt => {
+      const n = { x: pt.x * sx, y: pt.y * sy };
+      if (pt.w != null) n.w = pt.w;
+      if (pt.t != null) n.t = pt.t;
+      return n;
+    });
+  }
+}
 function onPointerDown(e) {
-  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
+  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
@@ -4155,9 +4491,14 @@ function onPointerDown(e) {
   hoverBox.style.display = 'none';
   if (linkPick) { pickLinkTarget(e); return; }
   if (liveEmbeds.size && !e.target.closest('.obj-embed.embed-live')) retireEmbeds();
+  const dot = ui.tool === 'select' ? e.target.closest('.conn-dot') : null;
   const handle = e.target.closest('.handle, .end-handle');
   const wpt = eventWorld(e);
-  if (handle && ui.tool === 'select') { startHandle(handle.dataset.h, wpt, e); return; }
+  if ((dot || handle) && ui.tool === 'select') {
+    cancelLongPress();
+    if (dot) { startPortConnect(dot, e); return; }
+    startHandle(handle.dataset.h, wpt, e); return;
+  }
   if (ui.presenting) return;
   const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
@@ -4210,19 +4551,22 @@ function startHandle(name, wpt, e) {
     return;
   }
   if (name === 'rot') {
-    const items = [];
+    const list = sels.filter(o => canRotate(o) && canMutateObject(o));
+    if (!list.length) return;
+    const items = rotateItemsFor(list);
     let pivot;
-    if (sels.length === 1 && sels[0].type !== 'frame' && sels[0].type !== 'connector') {
-      const o = sels[0];
-      pivot = { x: o.x + o.w / 2, y: o.y + o.h / 2 };
-      items.push({ id: o.id, cx: pivot.x, cy: pivot.y, rotation: o.rotation || 0, from: clone(o.from), to: clone(o.to) });
-    } else {
-      const list = sels.filter(o => o.type !== 'frame');
-      const b = unionAabb(list.length ? list : sels);
-      pivot = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-      for (const o of list) items.push({ id: o.id, cx: o.x + o.w / 2, cy: o.y + o.h / 2, rotation: o.rotation || 0, from: clone(o.from), to: clone(o.to) });
-    }
-    interaction = { type: 'rotate', pid: e.pointerId, items, pivot, startAngle: Math.atan2(wpt.y - pivot.y, wpt.x - pivot.x) * 180 / Math.PI, moved: false };
+    if (list.length === 1) pivot = { x: list[0].x + list[0].w / 2, y: list[0].y + list[0].h / 2 };
+    else { const b = unionAabb(list); pivot = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }
+    interaction = { type: 'rotate', pid: e.pointerId, items, pivot, single: list.length === 1, startAngle: Math.atan2(wpt.y - pivot.y, wpt.x - pivot.x) * 180 / Math.PI, moved: false };
+    return;
+  }
+  if (sels.length === 1 && sels[0].type === 'frame') {
+    const f = sels[0];
+    const kids = state.objects.filter(o => o.parentId === f.id);
+    interaction = {
+      type: 'resize', pid: e.pointerId, mode: 'frame', handle: name, moved: false, id: f.id,
+      start: frameResizeStart(f, kids)
+    };
     return;
   }
   if (sels.length === 1 && sels[0].type !== 'frame') {
@@ -4235,14 +4579,8 @@ function startHandle(name, wpt, e) {
     return;
   }
   let bounds, itemsSrc;
-  if (sels.length === 1 && sels[0].type === 'frame') {
-    const f = sels[0];
-    bounds = { x: f.x, y: f.y, w: f.w, h: f.h };
-    itemsSrc = [f].concat(state.objects.filter(o => o.parentId === f.id));
-  } else {
-    bounds = unionAabb(sels);
-    itemsSrc = sels;
-  }
+  bounds = unionAabb(sels);
+  itemsSrc = sels;
   interaction = {
     type: 'resize', pid: e.pointerId, mode: 'multi', handle: name, moved: false,
     start: {
@@ -4276,9 +4614,18 @@ function updatePenDraft() {
   const n = normalizeDraw(pts, interaction.width);
   setDraft(previewBase('draw', { x: n.x, y: n.y, w: n.w, h: n.h, points: n.points, stroke: interaction.color, strokeWidth: interaction.width, drawMode: interaction.mode, fill: 'transparent' }));
 }
+function startPortConnect(dot, e) {
+  const id = dot.dataset.id;
+  const o = obj(id);
+  if (!o || !showPortsOn(o)) return;
+  const anchor = ['t', 'r', 'b', 'l'].includes(dot.dataset.anchor) ? dot.dataset.anchor : 'r';
+  if (!activeLayerWritable()) return;
+  interaction = { type: 'connect', pid: e.pointerId, from: { type: 'obj', id, anchor }, fromPort: true, shift: !!e.shiftKey };
+  updateConnectDraft(eventWorld(e));
+}
 function startConnect(wpt, e) {
   const near = objectNear(wpt.x, wpt.y);
-  const from = near ? { type: 'obj', id: near.id, anchor: nearestAnchor(near, wpt) } : { type: 'point', x: wpt.x, y: wpt.y };
+  const from = near ? attachEnd(near, wpt) : { type: 'point', x: wpt.x, y: wpt.y };
   interaction = { type: 'connect', pid: e.pointerId, from, shift: e.shiftKey };
   updateConnectDraft(wpt);
 }
@@ -4287,7 +4634,7 @@ function updateConnectDraft(wpt, rec) {
   if (!rec || !rec.from) return;
   let to;
   const near = objectNear(wpt.x, wpt.y, rec.from.type === 'obj' ? rec.from.id : null);
-  if (near) to = { type: 'obj', id: near.id, anchor: nearestAnchor(near, wpt) };
+  if (near) to = attachEnd(near, wpt);
   else {
     let x = wpt.x, y = wpt.y;
     if (rec.shift && rec.from) {
@@ -4298,6 +4645,8 @@ function updateConnectDraft(wpt, rec) {
     to = { type: 'point', x, y };
   }
   rec.to = to;
+  showAttachTarget(near);
+  renderPorts();
   setDraft(previewBase('connector', {
     from: rec.from, to, lineType: ui.lineType, arrowStart: ui.arrowStart, arrowEnd: ui.arrowEnd,
     stroke: ui.lineColor, strokeWidth: ui.lineWidth, dashed: ui.dashed, fill: 'transparent'
@@ -4357,6 +4706,13 @@ function onPointerMove(e) {
       fastPatch([interaction.id], 'full');
       touchCloud([interaction.id]);
       if (o) showMeasure(Math.round(o.w) + ' × ' + Math.round(o.h), e.clientX, e.clientY);
+    } else if (interaction.mode === 'frame') {
+      resizeFrame(wpt, interaction.start, interaction.handle, e.shiftKey);
+      const ids = [interaction.id].concat(interaction.start.children.map(c => c.id));
+      fastPatch(ids, 'full');
+      touchCloud(ids);
+      const frame = obj(interaction.id);
+      if (frame) showMeasure(Math.round(frame.w) + ' × ' + Math.round(frame.h), e.clientX, e.clientY);
     } else {
       resizeMulti(interaction.handle, wpt, interaction.start, e.shiftKey);
       fastPatch(interaction.start.items.map(it => it.id), 'full');
@@ -4369,8 +4725,12 @@ function onPointerMove(e) {
   if (interaction.type === 'rotate') {
     if (!interaction.moved) { interaction.moved = true; beginGesture(); }
     let delta = Math.atan2(wpt.y - interaction.pivot.y, wpt.x - interaction.pivot.x) * 180 / Math.PI - interaction.startAngle;
-    if (e.shiftKey) delta = Math.round(delta / 15) * 15;
-    else if (interaction.items.length === 1) {
+    if (e.shiftKey && interaction.single) {
+      const abs = (interaction.items[0].rotation || 0) + delta;
+      const snapped = Math.round(abs / 15) * 15;
+      delta += snapped - abs;
+    } else if (e.shiftKey) delta = Math.round(delta / 15) * 15;
+    else if (interaction.single) {
       let rotA = (interaction.items[0].rotation || 0) + delta;
       const nearest = Math.round(rotA / 45) * 45;
       if (Math.abs(nearest - rotA) < 4) delta += nearest - rotA;
@@ -4378,7 +4738,7 @@ function onPointerMove(e) {
     applyRotate(interaction.items, interaction.pivot, delta);
     fastPatch(interaction.items.map(it => it.id));
     touchCloud(interaction.items.map(it => it.id));
-    const show = interaction.items.length === 1 ? Math.round(((interaction.items[0].rotation || 0) + delta) % 360) : Math.round(delta);
+    const show = interaction.single ? displayAngle((interaction.items[0].rotation || 0) + delta) : Math.round(delta);
     showMeasure(show + '°', e.clientX, e.clientY);
     return;
   }
@@ -4386,8 +4746,9 @@ function onPointerMove(e) {
     const o = obj(interaction.id);
     if (!o) return;
     const near = objectNear(wpt.x, wpt.y, o.id);
-    if (near) o[interaction.end] = { type: 'obj', id: near.id, anchor: nearestAnchor(near, wpt) };
+    if (near) o[interaction.end] = attachEnd(near, wpt);
     else o[interaction.end] = { type: 'point', x: wpt.x, y: wpt.y };
+    showAttachTarget(near);
     fastPatch([o.id]);
     return;
   }
@@ -4454,6 +4815,7 @@ function onPointerUp(e) {
   viewport.classList.remove('panning');
   marqueeEl.style.display = 'none';
   hoverBox.style.display = 'none';
+  hoverBox.classList.remove('attach-hot');
   hideMeasure();
   clearGuides();
   if (it.type === 'move') {
@@ -4472,11 +4834,20 @@ function onPointerUp(e) {
     return;
   }
   if (it.type === 'resize' || it.type === 'rotate' || it.type === 'reend') {
+    if (it.type === 'rotate' && it.items) {
+      for (const item of it.items) {
+        const o = obj(item.id);
+        if (o && o.type !== 'connector') o.rotation = normRot(o.rotation);
+      }
+    }
     if (it.moved || it.type === 'reend') {
-      const ids = it.type === 'resize' ? (it.mode === 'one' ? [it.id] : it.start.items.map(x => x.id)) : (it.items ? it.items.map(x => x.id) : [it.id]);
+      const ids = it.type === 'resize'
+        ? (it.mode === 'one' ? [it.id] : it.mode === 'frame' ? [it.id].concat(it.start.children.map(c => c.id)) : it.start.items.map(x => x.id))
+        : (it.items ? it.items.map(x => x.id) : [it.id]);
       reparentMoved(ids.filter(Boolean));
       endGesture();
     }
+    hoverBox.classList.remove('attach-hot');
     syncAll();
     return;
   }
@@ -4508,18 +4879,83 @@ function onPointerUp(e) {
       beginGesture();
       const o = makeBase('connector', {
         from, to, lineType: ui.lineType, arrowStart: ui.arrowStart, arrowEnd: ui.arrowEnd,
-        stroke: ui.lineColor, strokeWidth: ui.lineWidth, dashed: ui.dashed
+        stroke: ui.lineColor, strokeWidth: ui.lineWidth, dashed: ui.dashed, text: ''
       });
       reparentConnector(o);
       addObject(o); state.selection = [o.id];
+      if (to.type === 'point') {
+        showConnQuick(e.clientX, e.clientY, o.id, 'to');
+        syncAll();
+        return;
+      }
       endGesture();
     }
+    hoverBox.classList.remove('attach-hot');
     syncAll();
     return;
   }
   if (it.type === 'create') {
     finishCreate(it.kind, it.x0, it.y0, wpt.x, wpt.y, e.shiftKey || it.shift);
   }
+}
+function showConnQuick(clientX, clientY, id, end) {
+  pendingConn = { id, end };
+  const menu = $('connQuick');
+  if (!menu) return;
+  menu.hidden = false;
+  menu.classList.add('open');
+  const mw = 180, mh = 180;
+  let left = clientX + 12, top = clientY - mh - 8;
+  if (top < 8) top = clientY + 16;
+  left = clamp(left, 8, Math.max(8, window.innerWidth - mw - 8));
+  top = clamp(top, 8, Math.max(8, window.innerHeight - mh - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+function hideConnQuick() {
+  pendingConn = null;
+  const menu = $('connQuick');
+  if (!menu) return;
+  menu.classList.remove('open');
+  menu.hidden = true;
+}
+function placeAttached(kind, at, toward) {
+  const w = kind === 'sticky' ? 160 : 140;
+  const h = kind === 'sticky' ? 120 : 90;
+  const dx = toward.x - at.x, dy = toward.y - at.y;
+  let anchor = 'l';
+  if (Math.abs(dx) >= Math.abs(dy)) anchor = dx < 0 ? 'l' : 'r';
+  else anchor = dy < 0 ? 't' : 'b';
+  let x = at.x, y = at.y;
+  if (anchor === 'l') { x = at.x; y = at.y - h / 2; }
+  else if (anchor === 'r') { x = at.x - w; y = at.y - h / 2; }
+  else if (anchor === 't') { x = at.x - w / 2; y = at.y; }
+  else { x = at.x - w / 2; y = at.y - h; }
+  let o;
+  if (kind === 'sticky') o = placeSticky(x + w / 2, y + h / 2, w, h);
+  else { o = placeShape(x, y, w, h); o.shape = 'rect'; }
+  return { o, anchor };
+}
+function finishConnQuick(kind) {
+  const q = pendingConn;
+  hideConnQuick();
+  let made = null;
+  if (q && kind && kind !== 'free') {
+    const conn = obj(q.id);
+    const end = conn && conn[q.end];
+    if (conn && end && end.type === 'point') {
+      const other = endInfo(conn, q.end === 'from' ? 'to' : 'from');
+      const placed = placeAttached(kind, { x: end.x, y: end.y }, other);
+      made = placed.o;
+      conn[q.end] = { type: 'obj', id: made.id, anchor: placed.anchor };
+      reparentConnector(conn);
+      commitConnectorBox(conn);
+      state.selection = [made.id];
+    }
+  }
+  if (historyBefore) endGesture();
+  syncAll();
+  if (made && made.type === 'sticky') startEdit(made);
 }
 function endXY(end) {
   if (!end) return { x: 0, y: 0 };
@@ -4565,9 +5001,15 @@ function eraseAt(wx, wy) {
   return changed;
 }
 function updateHover(e) {
-  if (ui.presenting) { hoverBox.style.display = 'none'; return; }
+  if (ui.presenting || ui.tool !== 'select') {
+    hoverBox.style.display = 'none';
+    if (hoverPortId) { hoverPortId = null; renderPorts(); }
+    return;
+  }
   const wpt = eventWorld(e);
   const hit = hitTest(wpt.x, wpt.y);
+  const portId = hit && showPortsOn(hit) ? hit.id : null;
+  if (portId !== hoverPortId) { hoverPortId = portId; renderPorts(); }
   if (!hit || state.selection.includes(hit.id)) { hoverBox.style.display = 'none'; return; }
   if (hit.type === 'connector' || hit.type === 'draw') {
     const b = aabbOne(hit);
@@ -5380,6 +5822,20 @@ function paintObject(ctx, o, image) {
       ctx.fillStyle = o.stroke || '#1c1e24';
       ctx.fill();
     }
+    if (o.text && g.pts.length) {
+      const mid = g.pts[Math.floor((g.pts.length - 1) / 2)];
+      ctx.font = '16px VT323, ui-monospace, monospace';
+      const tw = ctx.measureText(o.text).width + 10;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(mid.x - tw / 2, mid.y - 10, tw, 18);
+      ctx.strokeStyle = o.stroke || '#33ff66';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mid.x - tw / 2, mid.y - 10, tw, 18);
+      ctx.fillStyle = '#33ff66';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(o.text, mid.x, mid.y);
+    }
     ctx.restore(); return;
   }
   if (o.type === 'draw') {
@@ -5415,15 +5871,19 @@ function paintObject(ctx, o, image) {
       if (ctx.lineWidth) ctx.stroke();
     }
     if (o.type === 'frame') {
-      ctx.restore();
       ctx.save();
-      ctx.fillStyle = '#fff';
-      ctx.font = '600 13px ' + fontStack(o);
+      ctx.font = '16px ' + fontStack(o);
       const label = o.text || 'Frame';
       const tw = ctx.measureText(label).width + 12;
-      ctx.fillRect(o.x, o.y - 22, tw, 18);
-      ctx.fillStyle = o.stroke || '#4262ff';
-      ctx.fillText(label, o.x + 6, o.y - 9);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, -22, tw, 18);
+      ctx.strokeStyle = o.stroke || '#33ff66';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0, -22, tw, 18);
+      ctx.fillStyle = o.stroke || '#33ff66';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(label, 6, -8);
+      ctx.restore();
       ctx.restore(); return;
     }
     paintText(ctx, o, 12);
@@ -5544,6 +6004,10 @@ function objectSVG(o) {
     else d = g.pts.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
     let s = '<path d="' + d + '" fill="none" stroke="' + escapeHtml(o.stroke || '#1c1e24') + '" stroke-width="' + (o.strokeWidth || 2) + '" stroke-linecap="round" stroke-linejoin="round"' + (o.dashed ? ' stroke-dasharray="7 5"' : '') + op + '/>';
     for (const tri of g.arrows) s += '<polygon points="' + tri.map(p => p.x + ',' + p.y).join(' ') + '" fill="' + escapeHtml(o.stroke || '#1c1e24') + '"' + op + '/>';
+    if (o.text && g.pts.length) {
+      const mid = g.pts[Math.floor((g.pts.length - 1) / 2)];
+      s += '<text x="' + mid.x + '" y="' + mid.y + '" text-anchor="middle" dominant-baseline="middle" font-family="VT323, monospace" font-size="16" fill="#33ff66">' + escapeHtml(o.text) + '</text>';
+    }
     return s;
   }
   if (o.type === 'draw') {
@@ -5562,7 +6026,7 @@ function objectSVG(o) {
     const fill = o.type === 'sticky' ? (o.fill || '#FFF9B1') : (o.fill && o.fill !== 'transparent' ? o.fill : 'none');
     const stroke = (o.type === 'frame' || (o.stroke && o.stroke !== 'transparent')) ? (o.stroke || '#4262ff') : 'none';
     let s = '<rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" rx="' + (o.type === 'sticky' ? 3 : 2) + '" fill="' + escapeHtml(fill) + '" stroke="' + escapeHtml(stroke) + '" stroke-width="' + (o.type === 'frame' ? (o.strokeWidth || 2) : (o.strokeWidth || 0)) + '"' + tr + op + '/>';
-    if (o.type === 'frame') s += '<text x="' + (o.x + 4) + '" y="' + (o.y - 8) + '" font-size="13" font-family="' + fontFamilyAttr(o) + '" font-weight="700" fill="' + escapeHtml(o.stroke || '#4262ff') + '">' + escapeHtml(o.text || 'Frame') + '</text>';
+    if (o.type === 'frame') s += '<text x="' + (o.x + 4) + '" y="' + (o.y - 8) + '" font-size="16" font-family="' + fontFamilyAttr(o) + '" font-weight="700" fill="' + escapeHtml(o.stroke || '#33ff66') + '"' + tr + '>' + escapeHtml(o.text || 'Frame') + '</text>';
     else s += textSVG(o);
     return s;
   }
@@ -5572,7 +6036,7 @@ function objectSVG(o) {
     const label = o.type === 'embed' ? (o.provider === 'vimeo' ? 'Vimeo' : 'YouTube') : (o.name || 'Video');
     let s = '<g' + op + '><rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" fill="#050805" stroke="#33ff66"' + tr + '/>';
     if (href) s += '<image href="' + href + '" x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" preserveAspectRatio="xMidYMid meet"' + tr + '/>';
-    s += '<text x="' + (o.x + 8) + '" y="' + (o.y + o.h - 10) + '" fill="#33ff66" font-size="16" font-family="VT323, monospace">' + escapeHtml(label) + '</text></g>';
+    s += '<text x="' + (o.x + 8) + '" y="' + (o.y + o.h - 10) + '" fill="#33ff66" font-size="16" font-family="VT323, monospace"' + tr + '>' + escapeHtml(label) + '</text></g>';
     return s;
   }
   if (o.type === 'pdfpage') {
@@ -5601,7 +6065,9 @@ function textSVG(o) {
   const weight = isBold(o) ? '700' : '400';
   const style = o.fontStyle === 'italic' ? 'italic' : 'normal';
   const deco = o.textDecoration === 'underline' ? 'underline' : 'none';
-  return '<text font-family="' + fontFamilyAttr(o) + '" font-size="' + font + '" font-weight="' + weight + '" font-style="' + style + '" text-decoration="' + deco + '" fill="' + escapeHtml(o.color || '#1c1e24') + '" text-anchor="' + anchor + '">' +
+  const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+  const spin = o.rotation ? ' transform="rotate(' + o.rotation + ' ' + cx + ' ' + cy + ')"' : '';
+  return '<text' + spin + ' font-family="' + fontFamilyAttr(o) + '" font-size="' + font + '" font-weight="' + weight + '" font-style="' + style + '" text-decoration="' + deco + '" fill="' + escapeHtml(o.color || '#1c1e24') + '" text-anchor="' + anchor + '">' +
     lines.map((ln, i) => '<tspan x="' + x + '" y="' + (y + i * font * 1.35) + '">' + escapeHtml(ln) + '</tspan>').join('') + '</text>';
 }
 async function exportJSON() {
@@ -6479,6 +6945,11 @@ function showMenu(x, y, hit) {
       items.push(['Edit link', () => openLinkDialog(), 'link']);
       items.push(['Remove link', () => removeLinks(state.selection.slice()), 'close']);
     }
+    if (selectedObjs().some(o => canRotate(o) && canMutateObject(o))) {
+      items.push(['Rotate 90° left', () => rotateSelection(-90), 'rotateL']);
+      items.push(['Rotate 90° right', () => rotateSelection(90), 'rotateR']);
+      items.push(['Reset rotation', () => rotateSelection(0, true), 'rotate0']);
+    }
     items.push(['Duplicate', () => duplicateSelection(), 'copy']);
     items.push(['Delete', () => deleteSelection(), 'trash']);
     items.push(['Bring to front', () => zFront(state.selection), 'front']);
@@ -6585,6 +7056,21 @@ function wire() {
       }
       refreshFlyoutSwatches();
     }
+    if (e.target.dataset && e.target.dataset.act === 'conn-label') {
+      if (!historyBefore) beginGesture();
+      const text = e.target.value.slice(0, 80);
+      for (const o of selectedObjs()) if (o.type === 'connector' && canMutateObject(o)) o.text = text;
+      syncObjects();
+      scheduleSave();
+    }
+    if (e.target.dataset && e.target.dataset.act === 'conn-width') {
+      if (!historyBefore) beginGesture();
+      const width = clamp(+e.target.value || 2, 1, 12);
+      for (const o of selectedObjs()) if (o.type === 'connector' && canMutateObject(o)) o.strokeWidth = width;
+      syncObjects();
+      renderSelection();
+      scheduleSave();
+    }
     if (e.target.classList && e.target.classList.contains('text-edit')) {
       const host = e.target.closest('.obj');
       const o = host && obj(host.dataset.id);
@@ -6608,9 +7094,22 @@ function wire() {
     if (e.target.closest('input, select, textarea')) return;
     e.preventDefault();
   });
+  contextBar.addEventListener('focusout', (e) => {
+    if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width')) {
+      if (historyBefore) endGesture();
+      syncAll();
+    }
+  });
   contextBar.addEventListener('click', onContextClick);
   nameInput.addEventListener('focus', () => beginGesture());
   nameInput.addEventListener('blur', () => endGesture());
+  $('connQuick').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finishConnQuick(b.dataset.q === 'free' ? null : b.dataset.q);
+  });
   $('commentText').addEventListener('focus', () => beginGesture());
   $('commentText').addEventListener('blur', () => { if (state.editingId && obj(state.editingId) && obj(state.editingId).type !== 'comment') return; endGesture(); });
   $('commentResolve').addEventListener('click', () => {
@@ -6625,8 +7124,18 @@ function wire() {
   $('zoomIn').addEventListener('click', () => zoomCenter(1.2));
   $('zoomOut').addEventListener('click', () => zoomCenter(1 / 1.2));
   $('zoomFit').addEventListener('click', () => zoomToFit(state.objects));
-  $('zoomLabel').addEventListener('click', (e) => { e.stopPropagation(); $('bgMenu').classList.remove('open'); $('zoomMenu').classList.toggle('open'); });
-  $('bgBtn').addEventListener('click', (e) => { e.stopPropagation(); $('zoomMenu').classList.remove('open'); $('bgMenu').classList.toggle('open'); });
+  $('zoomLabel').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('bgMenu').classList.remove('open');
+    $('zoomMenu').classList.toggle('open');
+    placeClusterMenu($('zoomMenu'), $('zoomLabel'));
+  });
+  $('bgBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('zoomMenu').classList.remove('open');
+    $('bgMenu').classList.toggle('open');
+    placeClusterMenu($('bgMenu'), $('bgBtn'));
+  });
   $('bgMenu').addEventListener('click', (e) => {
     const b = e.target.closest('[data-bg]');
     if (!b) return;
@@ -6795,6 +7304,13 @@ function wire() {
       return;
     }
     if ((hit.type === 'file' || hit.type === 'pdfpage') && !e.target.closest('button, video, audio')) { openFile(hit); return; }
+    if (hit.type === 'connector') {
+      state.selection = [hit.id];
+      renderSelection();
+      const field = contextBar.querySelector('[data-act="conn-label"]');
+      if (field) { field.focus(); field.select(); }
+      return;
+    }
     if (hasText(hit) || hit.type === 'frame') startEdit(hit);
   });
   viewport.addEventListener('contextmenu', (e) => {
@@ -6808,7 +7324,7 @@ function wire() {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', () => { ui.spaceDown = false; updateToolUI(); });
-  window.addEventListener('resize', () => { updateCamera(); updateToolUI(); layoutTopRight(); });
+  window.addEventListener('resize', () => { updateCamera(); updateToolUI(); layoutTopRight(); placeOpenClusterMenus(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => layoutTopRight());
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#shareBtn, #shareMenu')) toggleShare(false);
@@ -8576,6 +9092,131 @@ function runSelfTest() {
     toggleShare(false);
     check(!$('shareMenu').classList.contains('open'), 'share menu closes');
     if (gate && !gateWasHidden) gate.classList.remove('hidden');
+    {
+    const spin = placeSticky(4000, 4000, 100, 40);
+    spin.x = 4000; spin.y = 4000; spin.w = 100; spin.h = 40; spin.rotation = 0;
+    check(hitTest(4090, 4010) && hitTest(4090, 4010).id === spin.id, 'unrotated sticky accepts a point on its right');
+    spin.rotation = 90;
+    check(hitTest(4050, 3970) && hitTest(4050, 3970).id === spin.id, 'rotated sticky accepts a point in its new bounds');
+    const miss = hitTest(4090, 4010);
+    check(!miss || miss.id !== spin.id, 'rotated sticky rejects a point that left its bounds');
+    const rotStart = { x: spin.x, y: spin.y, w: spin.w, h: spin.h, rotation: spin.rotation, cx: spin.x + spin.w / 2, cy: spin.y + spin.h / 2, points: null };
+    // At 90° the east edge points down the screen, so the drag follows that axis.
+    resizeOne(spin, 'e', { x: rotStart.cx, y: rotStart.cy + rotStart.w / 2 + 40 }, rotStart, false);
+    check(normRot(spin.rotation) === 90, 'resize keeps the rotation');
+    check(spin.w > rotStart.w + 20, 'resize grows the object along its rotated axis');
+    const shapeB = placeShape(4200, 4000, 80, 50);
+    shapeB.rotation = 20;
+    const img = makeBase('image', { x: 4400, y: 4000, w: 60, h: 40, rotation: 15 });
+    const file = makeBase('file', { x: 4500, y: 4000, w: 80, h: 50, rotation: 10, name: 'notes.txt' });
+    const page = makeBase('pdfpage', { x: 4600, y: 4000, w: 70, h: 90, rotation: 8, page: 1, pageCount: 1, name: 'a.pdf' });
+    const vid = makeBase('video', { x: 4700, y: 4000, w: 120, h: 70, rotation: 25, name: 'clip.mp4' });
+    const emb = makeBase('embed', { x: 4850, y: 4000, w: 120, h: 70, rotation: 12, provider: 'youtube', videoId: 'dQw4w9WgXcQ', href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', embed: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1' });
+    const ink = makeBase('draw', { x: 5000, y: 4000, w: 40, h: 20, rotation: 30, points: [{ x: 2, y: 2 }, { x: 30, y: 16 }], stroke: '#33ff66', strokeWidth: 3, drawMode: 'pen' });
+    addObject(img); addObject(file); addObject(page); addObject(vid); addObject(emb); addObject(ink);
+    syncObjects();
+    for (const o of [spin, shapeB, img, file, page, vid, emb, ink]) {
+      const el = elMap.get(o.id);
+      check(!!el && (el.style.transform || '').indexOf('rotate(' + (o.rotation || 0)) === 0, o.type + ' draws with its rotation');
+    }
+    check(elMap.get(vid.id).querySelector('video') && elMap.get(emb.id).querySelector('iframe, .embed-play, .vid-poster'), 'video and embed stay in the rotated object');
+    const g1 = placeShape(5200, 4000, 40, 40);
+    const g2 = placeShape(5300, 4000, 40, 40);
+    const pivot = { x: 5260, y: 4020 };
+    const beforeG = g1.x + g1.w / 2;
+    applyRotate([
+      { id: g1.id, cx: g1.x + g1.w / 2, cy: g1.y + g1.h / 2, rotation: 0 },
+      { id: g2.id, cx: g2.x + g2.w / 2, cy: g2.y + g2.h / 2, rotation: 0 }
+    ], pivot, 90);
+    check(Math.abs((g1.x + g1.w / 2) - beforeG) > 10 && normRot(g1.rotation) !== 0, 'a group rotates around the selection center');
+    const linkA = placeShape(5600, 4200, 80, 60);
+    const linkB = placeShape(5900, 4200, 80, 60);
+    linkA.rotation = 35;
+    const joined = makeBase('connector', {
+      from: { type: 'obj', id: linkA.id, anchor: 'r' },
+      to: { type: 'obj', id: linkB.id, anchor: 'l' },
+      lineType: 'elbow', arrowEnd: true, arrowStart: false, stroke: '#33ff66', strokeWidth: 3, text: 'Yes'
+    });
+    addObject(joined);
+    commitConnectorBox(joined);
+    const startPt = connectorGeom(joined).pts[0];
+    const anchorPt = anchorInfo(linkA, 'r');
+    check(Math.abs(startPt.x - anchorPt.x) < 1 && Math.abs(startPt.y - anchorPt.y) < 1, 'connector follows a rotated endpoint');
+    linkB.x += 40;
+    const movedEnd = connectorGeom(joined).pts[connectorGeom(joined).pts.length - 1];
+    const movedAnchor = anchorInfo(linkB, 'l');
+    check(Math.abs(movedEnd.x - movedAnchor.x) < 1, 'connector follows a moved endpoint');
+    joined.lineType = 'curved';
+    check(connectorGeom(joined).kind === 'curved', 'connector can be curved');
+    joined.lineType = 'straight';
+    check(connectorGeom(joined).kind === 'straight', 'connector can be straight');
+    joined.arrowStart = true; joined.arrowEnd = false;
+    check(connectorGeom(joined).arrows.length === 1, 'arrowhead can sit at the start only');
+    joined.text = 'Yes';
+    check(objectSVG(joined).indexOf('Yes') > 0, 'connector label is exported');
+    deleteIds([linkB.id]);
+    check(joined.to && joined.to.type === 'point', 'deleting an endpoint leaves a free end');
+    state.selection = [linkA.id];
+    setTool('select');
+    renderPorts();
+    check(portLayer.querySelectorAll('.conn-dot').length === 4, 'select mode shows four connection dots');
+    setTool('pen');
+    renderPorts();
+    check(portLayer.querySelectorAll('.conn-dot').length === 0, 'pen mode hides connection dots');
+    setTool('select');
+    const miro = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 40, h: 40, geometry: { rotation: 33 } });
+    check(miro && miro.rotation === 33, 'a Miro geometry.rotation is kept as degrees');
+    const explicit = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 40, h: 40, rotation: 12, geometry: { rotation: 90 } });
+    check(explicit && explicit.rotation === 12, 'an existing rotation field wins over geometry.rotation');
+    const floated = sanitizeEnd({ type: 'obj', id: linkA.id, anchor: 't', t: 0.25 });
+    check(floated.anchor === 't' && Math.abs(floated.t - 0.25) < 0.001, 'a floating attach point is stored on the anchor');
+    const along = anchorInfo(linkA, 't', 0.25);
+    const midTop = anchorInfo(linkA, 't');
+    check(Math.abs(along.x - midTop.x) > 1 || Math.abs(along.y - midTop.y) > 1, 'a floating anchor is not stuck on the midpoint');
+    const packed = storedObject(spin);
+    check(packed.rotation === spin.rotation, 'rotation is stored on the object');
+    const roundTrip = sanitizeObject(JSON.parse(JSON.stringify(packed)));
+    check(roundTrip && roundTrip.rotation === spin.rotation, 'rotation survives a reload');
+    const row = { data: storedObject(joined) };
+    check(row.data.text === 'Yes' && row.data.from && row.data.from.id === linkA.id, 'connector ends and label live in data');
+    beginGesture();
+    const undone = spin.rotation;
+    spin.rotation = 0;
+    endGesture();
+    undo();
+    check(obj(spin.id).rotation === undone, 'undo restores rotation');
+    state.selection = [spin.id, shapeB.id];
+    showMenu(20, 20, spin);
+    check($('menu').textContent.indexOf('Rotate 90') >= 0 && $('menu').textContent.indexOf('Reset rotation') >= 0, 'the menu offers rotate and reset');
+    $('menu').classList.remove('open');
+    const zBox = $('zoomCluster').getBoundingClientRect();
+    const mBox = $('minimapWrap').getBoundingClientRect();
+    check(zBox.width > 20 && mBox.width > 20 && mBox.height > 20, 'zoom bar and minimap are both on screen');
+    check(zBox.bottom <= window.innerHeight + 1 && mBox.bottom <= window.innerHeight + 1, 'zoom bar and minimap stay inside the window');
+    const separated = mBox.bottom <= zBox.top + 1 || zBox.bottom <= mBox.top + 1;
+    check(separated, 'zoom bar and minimap do not overlap');
+    if (window.innerWidth > 760) {
+      check(zBox.top > mBox.top && Math.abs(zBox.right - mBox.right) < 8, 'on a desktop the zoom bar takes the lower right corner and the map sits above it');
+    } else {
+      check(mBox.top > zBox.bottom - 2 || zBox.top >= mBox.bottom - 2, 'on a phone the map and zoom bar trade places');
+      check(mBox.top >= zBox.bottom - 2, 'on a phone the map takes the lower slot');
+    }
+    $('bgMenu').classList.add('open');
+    placeClusterMenu($('bgMenu'), $('bgBtn'));
+    const bgBox = $('bgMenu').getBoundingClientRect();
+    check(bgBox.top >= -1 && bgBox.left >= -1 && bgBox.right <= window.innerWidth + 1 && bgBox.bottom <= window.innerHeight + 1, 'background menu stays on screen');
+    check($('bgMenu').dataset.opened === 'up' || bgBox.bottom <= $('bgBtn').getBoundingClientRect().top + 2 || bgBox.top >= $('bgBtn').getBoundingClientRect().bottom - 2, 'background menu opens away from the zoom bar');
+    $('bgMenu').classList.remove('open');
+    applyFocusMode(true);
+    check(document.documentElement.classList.contains('wb-focus') && $('zoomCluster').classList.contains('wb-chrome') && $('minimapWrap').classList.contains('wb-chrome'), 'focus mode targets the zoom bar and the map');
+    check(getComputedStyle($('zoomCluster')).pointerEvents === 'none' && getComputedStyle($('minimapWrap')).pointerEvents === 'none', 'focus mode does not let the zoom bar or the map take taps');
+    document.documentElement.classList.add('wb-quiet');
+    check(getComputedStyle($('zoomCluster')).pointerEvents === 'none' && getComputedStyle($('minimapWrap')).pointerEvents === 'none', 'auto-hide covers the zoom bar and the map');
+    document.documentElement.classList.remove('wb-quiet');
+    applyFocusMode(false);
+    revealChrome();
+    check(!document.documentElement.classList.contains('wb-focus') && getComputedStyle($('zoomCluster')).pointerEvents !== 'none' && getComputedStyle($('minimapWrap')).pointerEvents !== 'none', 'leaving focus shows the zoom bar and the map');
+    }
     try {
       localStorage.removeItem('whiteboard.focus');
       localStorage.removeItem('whiteboard.flyoutsClosed');
