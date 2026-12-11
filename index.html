@@ -110,6 +110,16 @@ try {
   .text-display.empty .text-inner::before { content: attr(data-ph); opacity: 0.38; }
   .obj-emoji { display: flex; align-items: center; justify-content: center; line-height: 1; }
   .obj-image img { width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }
+  .obj-image.is-cutout {
+    background-color: #111;
+    background-image:
+      linear-gradient(45deg, rgba(51, 255, 102, 0.22) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(51, 255, 102, 0.22) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(51, 255, 102, 0.22) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(51, 255, 102, 0.22) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
   .obj-image .img-missing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
     background: #eceff4; color: var(--muted); font-size: 13px; }
   .obj-pdfpage { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.16), 0 12px 28px rgba(0,0,0,.16); }
@@ -290,6 +300,37 @@ try {
   #contextBar select {
     height: 32px; border: 0; background: #f3f4f7; border-radius: 8px; padding: 0 6px; font-size: 13px; font-weight: 600;
   }
+  #contextBar .font-btn, #contextBar .text-act {
+    width: auto; max-width: 168px; height: 32px; padding: 0 8px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .font-pop {
+    min-width: 220px; max-width: min(340px, 86vw); max-height: min(440px, 62vh);
+    overflow: auto; padding: 4px 4px 8px; -webkit-overflow-scrolling: touch;
+  }
+  .font-group-label {
+    font-family: "VT323", ui-monospace, monospace; font-size: 15px; letter-spacing: 0.08em;
+    color: var(--fg-dim); padding: 8px 8px 2px; text-transform: uppercase;
+  }
+  .font-pop button {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--fg);
+    padding: 6px 8px; font-size: 22px; line-height: 1.15; text-transform: none; min-height: 36px;
+  }
+  .font-pop button.on, .font-pop button:hover { background: var(--fg); color: #000; }
+  #bgJob {
+    position: fixed; inset: 0; z-index: 96; display: none; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.72);
+  }
+  #bgJob.open { display: flex; }
+  #bgJob .card {
+    width: min(420px, calc(100vw - 32px)); background: #000; color: var(--fg);
+    border: 1px solid var(--fg); padding: 16px 18px;
+  }
+  #bgJob h3 { margin: 0 0 12px; font-weight: 400; letter-spacing: 0.06em; font-size: 26px; text-transform: uppercase; }
+  #bgJob .bar { height: 18px; border: 1px solid var(--fg); }
+  #bgJob .bg-job-fill { display: block; height: 100%; width: 0; background: var(--fg); }
+  #bgJob .bg-job-msg { margin: 10px 0 0; font-size: 20px; min-height: 1.2em; text-transform: uppercase; }
+  #bgJob .bg-job-note { margin: 8px 0 0; color: var(--fg-dim); font-size: 16px; text-transform: uppercase; }
   .vsep { width: 1px; align-self: stretch; background: var(--line); margin: 4px; }
   .popover { display: none; position: absolute; top: calc(100% + 8px); left: 0; padding: 10px; z-index: 5; }
   .popover.open { display: block; }
@@ -400,7 +441,7 @@ try {
   #shortcuts table { width: 100%; border-collapse: collapse; font-size: 13px; }
   #shortcuts td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
   #shortcuts td:first-child { white-space: nowrap; color: var(--muted); width: 42%; }
-  .menu { position: fixed; z-index: 60; display: none; padding: 6px; min-width: 180px; }
+  .menu { position: fixed; z-index: 60; display: none; padding: 6px; min-width: 240px; }
   .menu.open { display: block; }
   /* Fixed so a scrolling or overflow-hidden top bar cannot clip the menu. */
   #shareMenu, #moreMenu {
@@ -479,6 +520,8 @@ try {
     .prompt { font-size: 16px; }
     #topLeft { gap: 4px; padding-left: 6px; padding-right: 4px; }
     .dos-toggle { height: 32px; padding: 0 6px; }
+    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act { min-height: 40px; height: 40px; }
+    .font-pop button, .menu button { min-height: 44px; }
   }
   /* Terminal chrome. Layout rules above stay as they are. */
   svg.px {
@@ -980,6 +1023,14 @@ try {
 <div id="shortcuts" class="wb-chrome"><div class="card float" id="shortcutCard"></div></div>
 <div id="menu" class="menu float wb-chrome"></div>
 <div id="toast" class="wb-chrome"></div>
+<div id="bgJob" aria-hidden="true" role="status">
+  <div class="card">
+    <h3>Remove background</h3>
+    <div class="bar"><i class="bg-job-fill"></i></div>
+    <p class="bg-job-msg">Starting</p>
+    <p class="bg-job-note">Runs in this browser. The photo is not uploaded.</p>
+  </div>
+</div>
 <div id="linkBox" class="float" hidden role="dialog" aria-modal="true" aria-labelledby="linkTitle">
   <h3 id="linkTitle">Link to</h3>
   <div id="linkSteps"></div>
@@ -1088,6 +1139,26 @@ const PEN_COLORS = ['#33FF66','#FFB000','#1C1E24','#F24726','#FF9F1C','#16A34A',
 const HL_COLORS = ['#FFE566','#86EFAC','#FF9AD5','#7DD3FC','#FDBA74'];
 const EMOJIS = ['😀','😁','😂','😊','😍','🤔','😎','😢','👍','👏','🙏','🔥','⭐','❤️','✅','❌','💡','📌','🎯','🚀','🎉','✨','💬','🧠','👀','💪','⚠️','📝','📊','🏁','🧩','💯'];
 const SHAPE_NAMES = ['rect','roundRect','ellipse','triangle','diamond','star','arrow','parallelogram','hexagon','pentagon','chevron','cloud'];
+const DEFAULT_FONT_STACK = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+const TEXT_FONTS = [
+  { id: 'VT323', label: 'VT323', family: 'VT323', fallback: 'monospace', group: 'Retro', query: 'VT323' },
+  { id: 'Press Start 2P', label: 'Press Start 2P', family: 'Press Start 2P', fallback: 'monospace', group: 'Retro', query: 'Press+Start+2P' },
+  { id: 'Silkscreen', label: 'Silkscreen', family: 'Silkscreen', fallback: 'monospace', group: 'Retro', query: 'Silkscreen:wght@400;700' },
+  { id: 'IBM Plex Mono', label: 'IBM Plex Mono', family: 'IBM Plex Mono', fallback: 'monospace', group: 'Retro', query: 'IBM+Plex+Mono:ital,wght@0,400;0,500;0,700;1,400;1,700' },
+  { id: 'Space Mono', label: 'Space Mono', family: 'Space Mono', fallback: 'monospace', group: 'Retro', query: 'Space+Mono:ital,wght@0,400;0,700;1,400;1,700' },
+  { id: 'Caveat', label: 'Caveat', family: 'Caveat', fallback: 'cursive', group: 'Hand', query: 'Caveat:wght@400;700' },
+  { id: 'Permanent Marker', label: 'Permanent Marker', family: 'Permanent Marker', fallback: 'cursive', group: 'Hand', query: 'Permanent+Marker' },
+  { id: 'Patrick Hand', label: 'Patrick Hand', family: 'Patrick Hand', fallback: 'cursive', group: 'Hand', query: 'Patrick+Hand' },
+  { id: 'Indie Flower', label: 'Indie Flower', family: 'Indie Flower', fallback: 'cursive', group: 'Hand', query: 'Indie+Flower' },
+  { id: 'Inter', label: 'Inter', family: 'Inter', fallback: 'sans-serif', group: 'Clean', query: 'Inter:ital,wght@0,400;0,500;0,700;1,400;1,700' },
+  { id: 'Roboto', label: 'Roboto', family: 'Roboto', fallback: 'sans-serif', group: 'Clean', query: 'Roboto:ital,wght@0,400;0,500;0,700;1,400;1,700' },
+  { id: 'Merriweather', label: 'Merriweather', family: 'Merriweather', fallback: 'serif', group: 'Clean', query: 'Merriweather:ital,wght@0,400;0,700;1,400;1,700' },
+  { id: 'Playfair Display', label: 'Playfair Display', family: 'Playfair Display', fallback: 'serif', group: 'Clean', query: 'Playfair+Display:ital,wght@0,400;0,700;1,400;1,700' },
+  { id: 'Oswald', label: 'Oswald', family: 'Oswald', fallback: 'sans-serif', group: 'Clean', query: 'Oswald:wght@400;500;700' },
+  { id: 'Bebas Neue', label: 'Bebas Neue', family: 'Bebas Neue', fallback: 'sans-serif', group: 'Clean', query: 'Bebas+Neue' }
+];
+const FONT_BY_ID = {};
+for (const fontSpec of TEXT_FONTS) FONT_BY_ID[fontSpec.id] = fontSpec;
 
 /* Monoline glyphs on a 16px grid. Stroke is 1.5 and uses currentColor. */
 const GLYPH = {
@@ -1312,6 +1383,7 @@ function storedObject(o) {
   if (c.blobId) delete c.src;
   delete c.missing;
   delete c.dataUrl;
+  delete c.originalDataUrl;
   return c;
 }
 const SUPABASE_URL = 'https://envpotcffcocnwhqzyio.supabase.co';
@@ -1534,6 +1606,10 @@ async function cloudFetchFile(blobId) {
   let path = '';
   const o = state.objects.find(x => (x.blobId === blobId || x.pdfBlobId === blobId) && x.storagePath);
   if (o) path = o.storagePath;
+  if (!path) {
+    const orig = state.objects.find(x => x.originalBlobId === blobId && x.originalStoragePath);
+    if (orig) path = orig.originalStoragePath;
+  }
   if (!path) return null;
   const { data, error } = await cloud.client.storage.from('board-files').download(path);
   if (error || !data) return null;
@@ -1737,12 +1813,16 @@ async function importLocalBoard() {
   cloud.settingsDirty = true;
   for (const o of state.objects) cloud.dirty.add(o.id);
   const ids = new Set();
-  for (const o of state.objects) if (o.blobId) ids.add(o.blobId);
+  for (const o of state.objects) {
+    if (o.blobId) ids.add(o.blobId);
+    if (o.originalBlobId) ids.add(o.originalBlobId);
+  }
   for (const id of ids) {
     try {
       const blob = await idbGet(id);
-      const sample = state.objects.find(o => o.blobId === id);
-      if (blob) cloud.files.set(id, { blob, name: (sample && sample.name) || 'file' });
+      const sample = state.objects.find(o => o.blobId === id || o.originalBlobId === id);
+      const name = sample ? (sample.blobId === id ? sample.name : (sample.originalName || sample.name)) : 'file';
+      if (blob) cloud.files.set(id, { blob, name: name || 'file' });
     } catch (err) { /* skip missing blobs */ }
   }
   localStorage.setItem('whiteboard.lastBoard.' + cloud.user.id, data.id);
@@ -1963,6 +2043,7 @@ function sanitizeObject(o) {
     shape: SHAPE_NAMES.includes(o.shape) ? o.shape : 'rect',
     order: num(o.order, 0), dashed: !!o.dashed
   };
+  if (typeof o.fontFamily === 'string' && FONT_BY_ID[o.fontFamily]) base.fontFamily = o.fontFamily;
   if (!base.layer) delete base.layer;
   if (type === 'draw') {
     base.points = Array.isArray(o.points) ? o.points.slice(0, 8000).map(p => {
@@ -1986,6 +2067,14 @@ function sanitizeObject(o) {
     base.fileKind = ['image','pdf','video','audio','text','other'].includes(o.fileKind) ? o.fileKind : (type === 'image' ? 'image' : 'other');
     base.preview = typeof o.preview === 'string' ? o.preview.slice(0, 4000) : '';
     if (typeof o.src === 'string' && (o.src.startsWith('data:') || o.src.startsWith('blob:'))) base.src = o.src;
+    if (type === 'image' && typeof o.originalBlobId === 'string' && o.originalBlobId) {
+      base.originalBlobId = o.originalBlobId.slice(0, 80);
+      if (typeof o.originalName === 'string') base.originalName = o.originalName.slice(0, 240);
+      if (typeof o.originalMime === 'string') base.originalMime = o.originalMime.slice(0, 160);
+      if (Number.isFinite(+o.originalByteSize)) base.originalByteSize = Math.max(0, +o.originalByteSize);
+      if (typeof o.originalStoragePath === 'string' && /^[\w./-]{1,300}$/.test(o.originalStoragePath) && !o.originalStoragePath.includes('..'))
+        base.originalStoragePath = o.originalStoragePath;
+    }
   }
   if (type === 'pdfpage') {
     base.blobId = typeof o.blobId === 'string' ? o.blobId.slice(0, 80) : '';
@@ -2353,6 +2442,63 @@ function svgEl(name, attrs) {
   if (attrs) for (const k in attrs) n.setAttribute(k, attrs[k]);
   return n;
 }
+function fontStack(o) {
+  const spec = o && FONT_BY_ID[o.fontFamily];
+  if (!spec) return DEFAULT_FONT_STACK;
+  return "'" + spec.family + "', " + spec.fallback;
+}
+function fontFamilyAttr(o) {
+  const spec = o && FONT_BY_ID[o.fontFamily];
+  return escapeHtml(spec ? spec.family : 'Segoe UI, Helvetica, Arial, sans-serif');
+}
+const fontPromises = new Map();
+let fontPreconnected = false;
+function preconnectFonts() {
+  if (fontPreconnected) return;
+  fontPreconnected = true;
+  const google = document.createElement('link');
+  google.rel = 'preconnect';
+  google.href = 'https://fonts.googleapis.com';
+  const files = document.createElement('link');
+  files.rel = 'preconnect';
+  files.href = 'https://fonts.gstatic.com';
+  files.crossOrigin = 'anonymous';
+  document.head.appendChild(google);
+  document.head.appendChild(files);
+}
+function ensureFont(id) {
+  const spec = FONT_BY_ID[id];
+  if (!spec) return Promise.resolve();
+  if (fontPromises.has(id)) return fontPromises.get(id);
+  preconnectFonts();
+  const pending = (async () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=' + spec.query + '&display=swap';
+    link.dataset.font = id;
+    const ready = new Promise(resolve => { link.onload = () => resolve(); link.onerror = () => resolve(); });
+    document.head.appendChild(link);
+    await ready;
+    if (document.fonts && document.fonts.load) {
+      try {
+        await document.fonts.load('16px "' + spec.family + '"');
+        await document.fonts.load('700 16px "' + spec.family + '"');
+      } catch (err) { /* a missing weight still falls back */ }
+    }
+  })();
+  fontPromises.set(id, pending);
+  return pending;
+}
+function ensureCatalogFonts() { return Promise.all(TEXT_FONTS.map(f => ensureFont(f.id))); }
+function ensureUsedFonts() {
+  for (const o of state.objects) if (o.fontFamily) ensureFont(o.fontFamily);
+}
+async function ensureExportFonts(list) {
+  const jobs = [];
+  for (const o of list || []) if (o.fontFamily) jobs.push(ensureFont(o.fontFamily));
+  await Promise.all(jobs);
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+}
 function applyTextStyle(node, o) {
   node.style.fontSize = (o.fontSize || 18) + 'px';
   node.style.fontWeight = o.fontWeight || 'normal';
@@ -2360,7 +2506,8 @@ function applyTextStyle(node, o) {
   node.style.textDecoration = o.textDecoration || 'none';
   node.style.color = o.color || '#1C1E24';
   node.style.textAlign = o.textAlign || 'left';
-  node.style.fontFamily = 'inherit';
+  node.style.fontFamily = fontStack(o);
+  if (o && o.fontFamily) ensureFont(o.fontFamily);
 }
 function buildObjEl(o) {
   const el = document.createElement('div');
@@ -2475,7 +2622,8 @@ function patchObjEl(o, el) {
     el.style.borderRadius = '2px';
   } else if (o.type === 'image' || o.type === 'file') {
     el.style.border = (o.stroke && o.stroke !== 'transparent' && o.strokeWidth) ? (o.strokeWidth + 'px solid ' + o.stroke) : 'none';
-    el.style.background = 'transparent';
+    el.classList.toggle('is-cutout', o.type === 'image' && !!o.originalBlobId);
+    el.style.background = (o.type === 'image' && o.originalBlobId) ? '' : 'transparent';
   } else if (o.type === 'video' || o.type === 'embed') {
     el.style.background = '#000';
     el.style.border = '1px solid ' + (uiAccent() || '#33ff66');
@@ -2636,7 +2784,9 @@ function syncLabels() {
     el.style.left = o.x + 'px';
     el.style.top = o.y + 'px';
     el.style.color = o.stroke || '#4262ff';
+    el.style.fontFamily = fontStack(o);
     el.style.zIndex = '1';
+    if (o.fontFamily) ensureFont(o.fontFamily);
     const editing = state.editingId === o.id;
     if (editing) {
       let input = el.querySelector('input');
@@ -2766,6 +2916,7 @@ function syncAll() {
   placeBlockCaret();
   document.title = (state.name || 'Untitled') + ' — Whiteboard';
   updateToolUI();
+  ensureUsedFonts();
 }
 function updateEmpty() {
   $('emptyHint').style.display = state.objects.length ? 'none' : 'block';
@@ -3258,13 +3409,19 @@ function buildContextBar() {
   if (hasStroke) html += popBtn('stroke', stroke, 'Border');
   if (texty) html += popBtn('color', col, 'Text color');
   if (texty) {
-    const size = Math.round(first.fontSize || 18);
+    const textFirst = sels.find(hasText) || first;
+    html += fontPickerHtml(textFirst.fontFamily || '');
+    const size = Math.round(textFirst.fontSize || 18);
     const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80];
     if (!sizes.includes(size)) sizes.push(size);
     sizes.sort((a, b) => a - b);
     html += '<select data-act="font-size" title="Font size">' + sizes.map(n => '<option' + (n === size ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
-    html += tog('bold', 'bold', isBold(first)) + tog('italic', 'italic', first.fontStyle === 'italic') + tog('underline', 'underline', first.textDecoration === 'underline');
-    html += tog('align-left', 'alignL', first.textAlign === 'left') + tog('align-center', 'alignC', first.textAlign === 'center') + tog('align-right', 'alignR', first.textAlign === 'right');
+    html += tog('bold', 'bold', isBold(textFirst)) + tog('italic', 'italic', textFirst.fontStyle === 'italic') + tog('underline', 'underline', textFirst.textDecoration === 'underline');
+    html += tog('align-left', 'alignL', textFirst.textAlign === 'left') + tog('align-center', 'alignC', textFirst.textAlign === 'center') + tog('align-right', 'alignR', textFirst.textAlign === 'right');
+  }
+  if (sels.some(o => o.type === 'image')) {
+    html += labelBtn('remove-bg', 'Remove background');
+    if (sels.some(o => o.type === 'image' && o.originalBlobId)) html += labelBtn('restore-bg', 'Restore original');
   }
   if (conn) {
     html += '<span class="vsep"></span>';
@@ -3296,6 +3453,44 @@ function popBtn(kind, color, title) {
 function tog(act, ic, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + act + '">' + icon(ic, 16) + '</button>'; }
 function segBtn(act, label, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + label + '" style="width:auto;padding:0 8px;font-size:12px;font-weight:700">' + label + '</button>'; }
 function iconBtn(act, ic, title) { return '<button type="button" class="mini-btn" data-act="' + act + '" title="' + title + '">' + icon(ic, 16) + '</button>'; }
+function labelBtn(act, label) {
+  return '<button type="button" class="mini-btn text-act" data-act="' + act + '" title="' + label + '">' + label + '</button>';
+}
+function fontPickerHtml(currentId) {
+  const spec = FONT_BY_ID[currentId];
+  const label = spec ? spec.label : 'Default';
+  const face = spec ? ("'" + spec.family + "', " + spec.fallback) : DEFAULT_FONT_STACK;
+  let body = '<button type="button" data-font-id="" style="font-family:' + DEFAULT_FONT_STACK + '"' + (spec ? '' : ' class="on"') + '>Default</button>';
+  let group = '';
+  for (const f of TEXT_FONTS) {
+    if (f.group !== group) {
+      group = f.group;
+      body += '<div class="font-group-label">' + f.group + '</div>';
+    }
+    body += '<button type="button" data-font-id="' + f.id + '" style="font-family:\'' + f.family + '\', ' + f.fallback + '"' + (f.id === currentId ? ' class="on"' : '') + '>' + f.label + '</button>';
+  }
+  return '<div class="pop-anchor"><button type="button" class="mini-btn font-btn" data-act="pop" data-pop="font" title="Font" style="font-family:' + face + '">' + label + '</button><div class="popover font-pop float" data-pop="font">' + body + '</div></div>';
+}
+function placeFloatingPop(panel) {
+  if (!panel) return;
+  panel.style.top = '';
+  panel.style.bottom = '';
+  panel.style.left = '';
+  panel.style.right = '';
+  requestAnimationFrame(() => {
+    if (!panel.classList.contains('open')) return;
+    const r = panel.getBoundingClientRect();
+    if (r.bottom > window.innerHeight - 8) {
+      panel.style.top = 'auto';
+      panel.style.bottom = 'calc(100% + 8px)';
+    }
+    const r2 = panel.getBoundingClientRect();
+    if (r2.right > window.innerWidth - 8) {
+      panel.style.left = 'auto';
+      panel.style.right = '0';
+    }
+  });
+}
 function positionContextBar() {
   const sels = selectedObjs();
   if (!sels.length || ui.presenting || contextBar.style.display === 'none') return;
@@ -3341,6 +3536,21 @@ function onContextClick(e) {
     contextBar.querySelectorAll('.popover').forEach(p => { if (p.dataset.pop !== name) p.classList.remove('open'); });
     const panel = pop.parentElement.querySelector('.popover');
     if (panel) panel.classList.toggle('open');
+    if (panel && panel.classList.contains('open')) {
+      if (name === 'font') ensureCatalogFonts();
+      placeFloatingPop(panel);
+    }
+    return;
+  }
+  const fontPick = e.target.closest('.font-pop [data-font-id]');
+  if (fontPick) {
+    const id = fontPick.dataset.fontId || '';
+    applyStyle(o => {
+      if (!hasText(o)) return;
+      if (id && FONT_BY_ID[id]) o.fontFamily = id;
+      else delete o.fontFamily;
+    });
+    if (id) ensureFont(id);
     return;
   }
   const btn = e.target.closest('[data-act]');
@@ -3357,6 +3567,8 @@ function onContextClick(e) {
   } else if (act === 'arrow-end') applyStyle(o => { if (o.type === 'connector') o.arrowEnd = o.arrowEnd === false; });
   else if (act === 'arrow-start') applyStyle(o => { if (o.type === 'connector') o.arrowStart = !o.arrowStart; });
   else if (act === 'open-pdf') { const t = pdfTargetFromSelection(); if (t) openFile(t); }
+  else if (act === 'remove-bg') removeImageBackground();
+  else if (act === 'restore-bg') restoreImageOriginal();
   else if (act === 'dup') duplicateSelection();
   else if (act === 'delete') deleteSelection();
   else if (act === 'lock' || act === 'unlock') applyStyle(o => { o.locked = act === 'lock'; }, { force: true });
@@ -3916,7 +4128,7 @@ function applyRotate(items, pivot, delta) {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest('#commentPop, #menu, #linkBox, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
@@ -5082,7 +5294,7 @@ function downloadBlob(filename, blob) {
 }
 function fontString(o) {
   const style = (o.fontStyle === 'italic' ? 'italic ' : '') + (isBold(o) ? '700 ' : (o.fontWeight === '500' ? '500 ' : '400 '));
-  return style + (o.fontSize || 18) + 'px "Segoe UI", Helvetica, Arial, sans-serif';
+  return style + (o.fontSize || 18) + 'px ' + fontStack(o);
 }
 function wrapLines(text, font, maxW) {
   measureCtx.font = font;
@@ -5124,6 +5336,7 @@ async function exportPNG() {
   ctx.translate(-b.x, -b.y);
   ctx.fillStyle = board.background || '#f4f5f7';
   ctx.fillRect(b.x, b.y, b.w, b.h);
+  await ensureExportFonts(exportObjects());
   const imgs = {};
   await Promise.all(exportObjects().filter(o => {
     if (o.type === 'image' && o.src) return true;
@@ -5205,7 +5418,7 @@ function paintObject(ctx, o, image) {
       ctx.restore();
       ctx.save();
       ctx.fillStyle = '#fff';
-      ctx.font = '600 13px "Segoe UI", Helvetica, Arial, sans-serif';
+      ctx.font = '600 13px ' + fontStack(o);
       const label = o.text || 'Frame';
       const tw = ctx.measureText(label).width + 12;
       ctx.fillRect(o.x, o.y - 22, tw, 18);
@@ -5299,11 +5512,22 @@ function paintText(ctx, o, pad) {
   for (const line of lines) { ctx.fillText(line, x, y); y += lh; if (y > o.h) break; }
   ctx.restore();
 }
+function usedFontImport(list) {
+  const ids = [];
+  for (const o of list || []) {
+    if (o.fontFamily && FONT_BY_ID[o.fontFamily] && ids.indexOf(o.fontFamily) < 0) ids.push(o.fontFamily);
+  }
+  if (!ids.length) return '';
+  const q = ids.map(id => 'family=' + FONT_BY_ID[id].query).join('&amp;');
+  return '<defs><style type="text/css">@import url("https://fonts.googleapis.com/css2?' + q + '&amp;display=swap");</style></defs>';
+}
 function exportSVG() {
   const b = exportBounds();
   if (!b) { toast('Nothing to export'); return; }
   const parts = [];
   parts.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + b.w + '" height="' + b.h + '" viewBox="' + b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h + '">');
+  const fontImport = usedFontImport(exportObjects());
+  if (fontImport) parts.push(fontImport);
   parts.push('<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" fill="' + escapeHtml(board.background || '#f4f5f7') + '"/>');
   const ordered = exportObjects().slice().sort(comparePaint);
   for (const o of ordered) parts.push(objectSVG(o));
@@ -5338,7 +5562,7 @@ function objectSVG(o) {
     const fill = o.type === 'sticky' ? (o.fill || '#FFF9B1') : (o.fill && o.fill !== 'transparent' ? o.fill : 'none');
     const stroke = (o.type === 'frame' || (o.stroke && o.stroke !== 'transparent')) ? (o.stroke || '#4262ff') : 'none';
     let s = '<rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" rx="' + (o.type === 'sticky' ? 3 : 2) + '" fill="' + escapeHtml(fill) + '" stroke="' + escapeHtml(stroke) + '" stroke-width="' + (o.type === 'frame' ? (o.strokeWidth || 2) : (o.strokeWidth || 0)) + '"' + tr + op + '/>';
-    if (o.type === 'frame') s += '<text x="' + (o.x + 4) + '" y="' + (o.y - 8) + '" font-size="13" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-weight="700" fill="' + escapeHtml(o.stroke || '#4262ff') + '">' + escapeHtml(o.text || 'Frame') + '</text>';
+    if (o.type === 'frame') s += '<text x="' + (o.x + 4) + '" y="' + (o.y - 8) + '" font-size="13" font-family="' + fontFamilyAttr(o) + '" font-weight="700" fill="' + escapeHtml(o.stroke || '#4262ff') + '">' + escapeHtml(o.text || 'Frame') + '</text>';
     else s += textSVG(o);
     return s;
   }
@@ -5377,7 +5601,7 @@ function textSVG(o) {
   const weight = isBold(o) ? '700' : '400';
   const style = o.fontStyle === 'italic' ? 'italic' : 'normal';
   const deco = o.textDecoration === 'underline' ? 'underline' : 'none';
-  return '<text font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="' + font + '" font-weight="' + weight + '" font-style="' + style + '" text-decoration="' + deco + '" fill="' + escapeHtml(o.color || '#1c1e24') + '" text-anchor="' + anchor + '">' +
+  return '<text font-family="' + fontFamilyAttr(o) + '" font-size="' + font + '" font-weight="' + weight + '" font-style="' + style + '" text-decoration="' + deco + '" fill="' + escapeHtml(o.color || '#1c1e24') + '" text-anchor="' + anchor + '">' +
     lines.map((ln, i) => '<tspan x="' + x + '" y="' + (y + i * font * 1.35) + '">' + escapeHtml(ln) + '</tspan>').join('') + '</text>';
 }
 async function exportJSON() {
@@ -5392,6 +5616,12 @@ async function exportJSON() {
       } catch (err) {
         toast(isQuotaError(err) ? quotaMessage(c.name) : ('Could not include “' + (c.name || 'a file') + '” in the export.'), 4200);
       }
+    }
+    if (c.originalBlobId && c.originalBlobId !== c.blobId) {
+      try {
+        const blob = await idbGet(c.originalBlobId);
+        if (blob) c.originalDataUrl = await blobToDataURL(blob);
+      } catch (err) { /* the cutout still exports if the original cannot */ }
     }
     if (c.type === 'video' || c.type === 'embed') delete c.src;
     objects.push(c);
@@ -5422,6 +5652,10 @@ function importJSONFile(file) {
           }
         }
         delete o.dataUrl;
+        if (raw && typeof raw.originalDataUrl === 'string' && raw.originalDataUrl.startsWith('data:') && o.originalBlobId) {
+          try { await idbPut(o.originalBlobId, dataURLToBlob(raw.originalDataUrl)); } catch (err) { /* restore can fall back to storage */ }
+        }
+        delete o.originalDataUrl;
         next.push(o);
       }
       state.objects = next;
@@ -5632,7 +5866,14 @@ async function downloadStoredFile(o) {
 }
 function referencedBlobIds() {
   const ids = new Set();
-  const take = (objects) => { if (objects) for (const o of objects) if (o && o.blobId) ids.add(o.blobId); };
+  const take = (objects) => {
+    if (!objects) return;
+    for (const o of objects) {
+      if (!o) continue;
+      if (o.blobId) ids.add(o.blobId);
+      if (o.originalBlobId) ids.add(o.originalBlobId);
+    }
+  };
   take(state.objects);
   for (const snap of undoStack.concat(redoStack)) {
     try { take(JSON.parse(snap).objects); } catch (err) { /* ignore bad snapshot */ }
@@ -6055,12 +6296,184 @@ const TEMPLATES = {
   }
 };
 
+let bgBusy = false;
+let bgRemovalPromise = null;
+const BG_LIB = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
+const BG_DATA = 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
+function loadBgRemoval() {
+  if (!bgRemovalPromise) {
+    bgRemovalPromise = import(BG_LIB).then(mod => {
+      const fn = mod.default || mod.removeBackground;
+      if (typeof fn !== 'function') throw new Error('load');
+      return fn;
+    }).catch(err => { bgRemovalPromise = null; throw err; });
+  }
+  return bgRemovalPromise;
+}
+function setBgJob(pct, text) {
+  const job = $('bgJob');
+  if (!job) return;
+  job.classList.add('open');
+  job.setAttribute('aria-hidden', 'false');
+  const fill = job.querySelector('.bg-job-fill');
+  const msg = job.querySelector('.bg-job-msg');
+  if (fill) fill.style.width = clamp(pct || 0, 0, 100) + '%';
+  if (msg) msg.textContent = text || 'Working';
+}
+function hideBgJob() {
+  const job = $('bgJob');
+  if (!job) return;
+  job.classList.remove('open');
+  job.setAttribute('aria-hidden', 'true');
+}
+function bgStatus(key, current, total) {
+  const pct = total > 0 ? clamp(Math.round(current / total * 100), 0, 100) : 0;
+  const k = String(key || '');
+  if (k === 'compute:decode') return { pct: 12, text: 'Reading image' };
+  if (k === 'compute:inference') return { pct: Math.max(60, Math.min(88, 60 + pct * 0.28)), text: 'Removing background' };
+  if (k === 'compute:mask' || k === 'compute:encode') return { pct: 94, text: 'Writing PNG' };
+  if (k.indexOf('compute:') === 0) return { pct: 80, text: 'Removing background' };
+  return { pct: Math.min(55, pct), text: pct ? ('Downloading model ' + pct + '%') : 'Downloading model' };
+}
+async function blobForImage(o) {
+  if (!o) return null;
+  if (o.blobId) {
+    let blob = null;
+    try { blob = await idbGet(o.blobId); } catch (err) { /* cache miss */ }
+    if (!blob) blob = await cloudFetchFile(o.blobId);
+    if (blob) return blob;
+  }
+  const src = o.src && String(o.src);
+  if (src && src.indexOf('data:') === 0) return dataURLToBlob(src);
+  if (src && src.indexOf('blob:') === 0) {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    return await res.blob();
+  }
+  return null;
+}
+function cutoutName(name) {
+  const base = String(name || 'image').replace(/\.[A-Za-z0-9]+$/, '');
+  return (base || 'image').slice(0, 60) + '-cutout.png';
+}
+async function runCutout(removeBackground, blob) {
+  const config = {
+    publicPath: BG_DATA,
+    model: 'isnet_quint8',
+    output: { format: 'image/png', quality: 0.92, type: 'foreground' },
+    progress: (key, current, total) => {
+      const s = bgStatus(key, current, total);
+      setBgJob(s.pct, s.text);
+    }
+  };
+  const device = navigator.gpu ? 'gpu' : 'cpu';
+  try {
+    return await removeBackground(blob, Object.assign({ device: device }, config));
+  } catch (err) {
+    if (device === 'cpu') throw err;
+    setBgJob(20, 'Retrying on CPU');
+    return await removeBackground(blob, Object.assign({ device: 'cpu' }, config));
+  }
+}
+async function removeImageBackground(target) {
+  const list = [];
+  if (target && target.type === 'image') list.push(target);
+  else for (const o of selectedObjs()) if (o.type === 'image') list.push(o);
+  const images = list.filter(o => canMutateObject(o));
+  if (!images.length) { toast(list.length ? 'Unlock the image first' : 'Select an image'); return; }
+  if (bgBusy) { toast('Already removing a background'); return; }
+  bgBusy = true;
+  let done = 0;
+  try {
+    for (const o of images) {
+      const id = o.id;
+      setBgJob(2, images.length > 1 ? ('Image ' + (done + 1) + ' of ' + images.length) : 'Loading remover');
+      let removeBackground;
+      try { removeBackground = await loadBgRemoval(); }
+      catch (err) { toast('Could not load background removal. Check the connection and try again.', 4200); return; }
+      const live = obj(id);
+      if (!live || live.type !== 'image') { toast('That image is gone'); continue; }
+      const srcBlob = await blobForImage(live);
+      if (!srcBlob) { toast('That image is not stored in this browser.', 3600); continue; }
+      let png;
+      try { png = await runCutout(removeBackground, srcBlob); }
+      catch (err) { toast('Could not remove the background. The image was not changed.', 4200); continue; }
+      if (!(png instanceof Blob) || !png.size) { toast('Could not remove the background. The image was not changed.', 4200); continue; }
+      if (!png.type || png.type !== 'image/png') png = new Blob([await png.arrayBuffer()], { type: 'image/png' });
+      if (png.size > 50 * 1024 * 1024) { toast('The cutout is over the 50 MB limit.', 3600); continue; }
+      const current = obj(id);
+      if (!current || current.type !== 'image') { toast('That image is gone'); continue; }
+      const newId = 'cut' + (state.nextId++);
+      try { await idbPut(newId, png); }
+      catch (err) { toast(isQuotaError(err) ? quotaMessage(current.name) : 'Could not store the cutout.', 4200); continue; }
+      const before = snapshot();
+      if (!current.originalBlobId && current.blobId) {
+        current.originalBlobId = current.blobId;
+        current.originalName = current.name || '';
+        current.originalMime = current.mime || '';
+        current.originalByteSize = current.byteSize || 0;
+        if (current.storagePath) current.originalStoragePath = current.storagePath;
+      }
+      current.blobId = newId;
+      delete current.storagePath;
+      current.name = cutoutName(current.originalName || current.name);
+      current.mime = 'image/png';
+      current.byteSize = png.size;
+      current.fileKind = 'image';
+      current.src = rememberUrl(newId, URL.createObjectURL(png));
+      current.missing = false;
+      undoStack.push(before);
+      if (undoStack.length > 100) undoStack.shift();
+      redoStack = [];
+      queueCloudFile(newId, png, current.name);
+      done++;
+      syncAll();
+      scheduleSave();
+      markCloudDirty();
+      updateUndoUI();
+    }
+    if (done) toast(done === 1 ? 'Background removed' : ('Removed background from ' + done + ' images'));
+  } finally {
+    bgBusy = false;
+    hideBgJob();
+  }
+}
+function restoreImageOriginal(target) {
+  const list = [];
+  if (target && target.type === 'image') list.push(target);
+  else for (const o of selectedObjs()) if (o.type === 'image' && o.originalBlobId) list.push(o);
+  if (!list.some(o => o.originalBlobId)) { toast('This image has no saved original'); return; }
+  mutate(() => {
+    for (const img of list) {
+      if (!img.originalBlobId || !canMutateObject(img)) continue;
+      img.blobId = img.originalBlobId;
+      if (img.originalName) img.name = img.originalName;
+      if (img.originalMime) img.mime = img.originalMime;
+      if (Number.isFinite(+img.originalByteSize)) img.byteSize = img.originalByteSize;
+      if (img.originalStoragePath) img.storagePath = img.originalStoragePath;
+      else delete img.storagePath;
+      delete img.originalBlobId;
+      delete img.originalName;
+      delete img.originalMime;
+      delete img.originalByteSize;
+      delete img.originalStoragePath;
+      const url = blobUrls.get(img.blobId);
+      if (url) { img.src = url; img.missing = false; }
+      else delete img.src;
+    }
+  });
+  hydrateBlobs();
+}
 function showMenu(x, y, hit) {
   const menu = $('menu');
   const items = [];
   if (hit) {
     if (selectedObjs().some(isPenInk)) items.push(['Convert to text', () => inkConvertFromSelection(), 'text']);
     items.push(['Convert last strokes', () => inkConvertLast(), 'pen']);
+    if (hit.type === 'image') {
+      items.push(['Remove background', () => removeImageBackground(hit), 'image']);
+      if (hit.originalBlobId) items.push(['Restore original', () => restoreImageOriginal(hit), 'undo']);
+    }
     items.push(['Link to...', () => openLinkDialog(), 'link']);
     if (selectedObjs().some(o => o.link)) {
       items.push(['Edit link', () => openLinkDialog(), 'link']);
@@ -6084,7 +6497,7 @@ function showMenu(x, y, hit) {
   }
   menu.innerHTML = items.map((it, i) => '<button type="button" data-i="' + i + '">' + (it[2] ? icon(it[2], 16) : '') + '<span>' + it[0] + '</span></button>').join('');
   menu.classList.add('open');
-  menu.style.left = Math.min(x, window.innerWidth - 200) + 'px';
+  menu.style.left = Math.min(x, Math.max(8, window.innerWidth - 280)) + 'px';
   menu.style.top = Math.min(y, window.innerHeight - items.length * 40 - 12) + 'px';
   menu.onclick = (ev) => {
     const b = ev.target.closest('button');
@@ -7983,6 +8396,35 @@ function runSelfTest() {
     const san = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 10, h: 10, text: 'ok', fill: '#fff' });
     check(san && san.text === 'ok', 'sanitize sticky');
     check(!sanitizeObject({ type: 'nope' }), 'reject bad type');
+    const styled = sanitizeObject({ type: 'text', x: 0, y: 0, w: 200, h: 48, text: 'Hi', fontFamily: 'Caveat' });
+    check(styled && styled.fontFamily === 'Caveat', 'font family is kept');
+    const bogusFont = sanitizeObject({ type: 'text', x: 0, y: 0, w: 80, h: 40, text: 'Hi', fontFamily: 'Comic Sans MS' });
+    check(bogusFont && !bogusFont.fontFamily, 'unknown font is dropped');
+    const plainFont = sanitizeObject({ type: 'sticky', x: 0, y: 0, w: 40, h: 40, text: 'D' });
+    check(plainFont && !plainFont.fontFamily && fontStack(plainFont).indexOf('Segoe UI') >= 0, 'default font stays Segoe UI');
+    check(fontString(styled).indexOf('Caveat') > 0, 'export font uses the chosen face');
+    check(textSVG(styled).indexOf('Caveat') > 0, 'svg export names the font');
+    state.objects.push(styled);
+    state.selection = [styled.id];
+    buildContextBar();
+    const faceBtn = contextBar.querySelector('[data-font-id="Press Start 2P"]');
+    check(!!faceBtn && faceBtn.style.fontFamily.indexOf('Press Start 2P') >= 0, 'font picker previews each face');
+    check(contextBar.innerHTML.indexOf('VT323') > 0 && contextBar.innerHTML.indexOf('Indie Flower') > 0, 'font picker lists the catalog');
+    const imgCut = sanitizeObject({ type: 'image', x: 8, y: 8, w: 40, h: 40, blobId: 'b1', originalBlobId: 'b0', name: 'a.png', mime: 'image/png', byteSize: 10 });
+    check(imgCut && imgCut.originalBlobId === 'b0' && imgCut.blobId === 'b1', 'cutout keeps the original file id');
+    state.objects.push(imgCut);
+    check(referencedBlobIds().has('b0') && referencedBlobIds().has('b1'), 'gc keeps the original and the cutout');
+    const beforeImg = snapshot();
+    imgCut.blobId = 'b2';
+    undoStack.push(beforeImg);
+    undo();
+    check(obj(imgCut.id).blobId === 'b1', 'undo restores the image file');
+    state.selection = [imgCut.id];
+    buildContextBar();
+    check(contextBar.textContent.indexOf('Remove background') >= 0, 'selection toolbar offers background removal');
+    showMenu(12, 12, obj(imgCut.id));
+    check($('menu').textContent.indexOf('Remove background') >= 0 && $('menu').textContent.indexOf('Restore original') >= 0, 'image menu offers removal and restore');
+    $('menu').classList.remove('open');
     const penPts = normalizeDraw([{ x: 0, y: 0 }, { x: 30, y: 10 }, { x: 40, y: 40 }], 4);
     check(penPts.points.length === 3 && penPts.w > 10, 'normalize stroke');
     check(BACKGROUNDS.some(b => b.name === 'CRT GREEN' && b.color === '#305d1f'), 'crt green preset');
@@ -8021,6 +8463,7 @@ function runSelfTest() {
     commitInkText([stroke.id], 'Noted');
     const written = state.objects.find(o => o.type === 'text' && o.text === 'Noted');
     check(written && written.layer === inkLayer && !obj(stroke.id), 'converted text keeps the stroke layer');
+    check(written && !written.fontFamily, 'handwriting text keeps the default font');
     const bare = makeBase('draw', {
       x: 80, y: 400, w: 30, h: 20,
       points: [{ x: 0, y: 0, t: 0 }, { x: 12, y: 6, t: 10 }],
