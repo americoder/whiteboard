@@ -451,7 +451,7 @@ try {
   .tpl-preview { width: 72px; height: 52px; border-radius: 8px; flex: none; background: #f4f5f8; position: relative; overflow: hidden; }
   .tpl strong { display: block; font-size: 13px; }
   .tpl span { font-size: 12px; color: var(--muted); }
-  .pv i { position: absolute; border-radius: 2px; }
+  .tpl-preview i, .pv i { position: absolute; border-radius: 2px; }
   #presentBar {
     display: none; position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70;
     align-items: center; gap: 8px; padding: 6px 8px;
@@ -1214,6 +1214,7 @@ const TEXT_FONTS = [
   { id: 'Silkscreen', label: 'Silkscreen', family: 'Silkscreen', fallback: 'monospace', group: 'Retro', query: 'Silkscreen:wght@400;700' },
   { id: 'IBM Plex Mono', label: 'IBM Plex Mono', family: 'IBM Plex Mono', fallback: 'monospace', group: 'Retro', query: 'IBM+Plex+Mono:ital,wght@0,400;0,500;0,700;1,400;1,700' },
   { id: 'Space Mono', label: 'Space Mono', family: 'Space Mono', fallback: 'monospace', group: 'Retro', query: 'Space+Mono:ital,wght@0,400;0,700;1,400;1,700' },
+  { id: 'Special Elite', label: 'Special Elite', family: 'Special Elite', fallback: 'serif', group: 'Retro', query: 'Special+Elite' },
   { id: 'Caveat', label: 'Caveat', family: 'Caveat', fallback: 'cursive', group: 'Hand', query: 'Caveat:wght@400;700' },
   { id: 'Permanent Marker', label: 'Permanent Marker', family: 'Permanent Marker', fallback: 'cursive', group: 'Hand', query: 'Permanent+Marker' },
   { id: 'Patrick Hand', label: 'Patrick Hand', family: 'Patrick Hand', fallback: 'cursive', group: 'Hand', query: 'Patrick+Hand' },
@@ -3415,10 +3416,15 @@ function buildChrome() {
     ['kanban', 'Kanban', 'To do, in progress, done', '#FFF9B1', '#D6E4FF', '#D8F5D0'],
     ['mindmap', 'Mind map', 'Idea in the center, branches out', '#FFF9B1', '#D6E4FF', '#FFD6E8'],
     ['retro', 'Retrospective', 'Went well, improve, actions', '#D8F5D0', '#FFE0CC', '#D6E4FF'],
-    ['flow', 'Flowchart', 'Start, decision, and end', '#D8F5D0', '#FFFFFF', '#D6E4FF']
-  ].map(([id, name, desc, a, b, c]) =>
-    '<button type="button" class="tpl" data-tpl="' + id + '"><div class="tpl-preview"><i style="left:8px;top:10px;width:16px;height:28px;background:' + a + '"></i><i style="left:28px;top:8px;width:16px;height:16px;background:' + b + '"></i><i style="left:28px;top:28px;width:16px;height:14px;background:' + c + '"></i><i style="left:48px;top:14px;width:16px;height:22px;background:' + a + '"></i></div><div><strong>' + name + '</strong><span>' + desc + '</span></div></button>'
-  ).join('');
+    ['flow', 'Flowchart', 'Start, decision, and end', '#D8F5D0', '#FFFFFF', '#D6E4FF'],
+    ['casefile', 'Case File', 'Detective web']
+  ].map(row => {
+    const id = row[0], name = row[1], desc = row[2];
+    const preview = id === 'casefile'
+      ? caseFileTile()
+      : '<div class="tpl-preview"><i style="left:8px;top:10px;width:16px;height:28px;background:' + row[3] + '"></i><i style="left:28px;top:8px;width:16px;height:16px;background:' + row[4] + '"></i><i style="left:28px;top:28px;width:16px;height:14px;background:' + row[5] + '"></i><i style="left:48px;top:14px;width:16px;height:22px;background:' + row[3] + '"></i></div>';
+    return '<button type="button" class="tpl" data-tpl="' + id + '">' + preview + '<div><strong>' + name + '</strong><span>' + desc + '</span></div></button>';
+  }).join('');
   refreshFlyoutSwatches();
 }
 function miniShape(name) {
@@ -6913,7 +6919,112 @@ function viewportCenter() {
   const r = viewRect();
   return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
+function caseFileTile() {
+  return '<div class="tpl-preview" style="background:#C9956A"><i style="left:3px;top:3px;width:66px;height:8px;background:#24160F"></i><i style="left:6px;top:14px;width:12px;height:18px;background:#F7F4EE;transform:rotate(-8deg)"></i><i style="left:20px;top:13px;width:12px;height:18px;background:#F7F4EE;transform:rotate(6deg)"></i><i style="left:34px;top:16px;width:16px;height:12px;background:#F6E7C4;transform:rotate(-4deg)"></i><i style="left:52px;top:14px;width:12px;height:18px;background:#F7F4EE;transform:rotate(5deg)"></i><i style="left:8px;top:34px;width:14px;height:10px;background:#F6E27A;transform:rotate(-6deg)"></i><i style="left:28px;top:36px;width:18px;height:8px;background:#E7D3A1;transform:rotate(4deg)"></i><i style="left:16px;top:28px;width:30px;height:2px;background:#D32F2F;transform:rotate(16deg)"></i><i style="left:36px;top:30px;width:24px;height:2px;background:#146C2E;transform:rotate(-18deg)"></i></div>';
+}
+const CASE_FILE_LAYERS = [
+  { id: 'cf-cork', name: 'Cork' },
+  { id: 'cf-cards', name: 'Case cards' },
+  { id: 'cf-string', name: 'String' },
+  { id: 'cf-pins', name: 'Pushpins' }
+];
+let caseFileRows = null;
+let caseFileLoading = null;
+let caseFileBusy = false;
+function loadCaseFileTemplate() {
+  if (caseFileRows) return Promise.resolve(caseFileRows);
+  if (caseFileLoading) return caseFileLoading;
+  const url = new URL('templates/case-file.json', document.baseURI).href;
+  caseFileLoading = fetch(url).then(res => {
+    if (!res.ok) throw new Error('load');
+    return res.json();
+  }).then(data => {
+    if (!Array.isArray(data) || !data.length) throw new Error('shape');
+    caseFileRows = data;
+    caseFileLoading = null;
+    return data;
+  }).catch(err => {
+    caseFileLoading = null;
+    throw err;
+  });
+  return caseFileLoading;
+}
+function ensureCaseFileLayers() {
+  let order = (board.layers || []).reduce((m, l) => Math.max(m, Number(l.order) || 0), -1);
+  let added = false;
+  for (const spec of CASE_FILE_LAYERS) {
+    if (layerById(spec.id)) continue;
+    order += 1;
+    board.layers.push({ id: spec.id, name: spec.name, visible: true, locked: false, order });
+    added = true;
+  }
+  if (added) reindexLayers();
+}
+function remapCaseEnd(end, idMap, ox, oy) {
+  if (!end || typeof end !== 'object') return { type: 'point', x: ox, y: oy };
+  if (end.type === 'obj') {
+    const next = { type: 'obj', id: idMap[end.id] || end.id, anchor: end.anchor || 'r' };
+    if (Number.isFinite(+end.t)) next.t = +end.t;
+    return next;
+  }
+  return { type: 'point', x: num(end.x) + ox, y: num(end.y) + oy };
+}
+async function insertCaseFile() {
+  if (caseFileBusy || !activeLayerWritable()) return;
+  caseFileBusy = true;
+  try {
+    const rows = await loadCaseFileTemplate();
+    if (!activeLayerWritable()) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const d of rows) {
+      minX = Math.min(minX, d.x); minY = Math.min(minY, d.y);
+      maxX = Math.max(maxX, d.x + d.w); maxY = Math.max(maxY, d.y + d.h);
+    }
+    const c = viewportCenter();
+    let ox = c.x - (minX + maxX) / 2, oy = c.y - (minY + maxY) / 2;
+    if (state.objects.length) {
+      const existing = unionAabb(state.objects);
+      const placed = { x: minX + ox, y: minY + oy, w: maxX - minX, h: maxY - minY };
+      if (rectsOverlap(placed, { x: existing.x - 24, y: existing.y - 24, w: existing.w + 48, h: existing.h + 48 })) {
+        ox = existing.x + existing.w + 80 - minX;
+        oy = existing.y - minY;
+      }
+    }
+    mutate(() => {
+      ensureCaseFileLayers();
+      const idMap = {};
+      const created = [];
+      for (const raw of rows) {
+        const d = clone(raw);
+        const oldId = d.id;
+        delete d.id;
+        d.x = num(d.x) + ox;
+        d.y = num(d.y) + oy;
+        const o = makeBase(d.type, d);
+        idMap[oldId] = o.id;
+        created.push({ o, raw });
+        addObject(o);
+      }
+      for (const item of created) {
+        if (item.raw.parentId) item.o.parentId = idMap[item.raw.parentId] || null;
+        if (item.o.type === 'connector') {
+          item.o.from = remapCaseEnd(item.raw.from, idMap, ox, oy);
+          item.o.to = remapCaseEnd(item.raw.to, idMap, ox, oy);
+        }
+      }
+      ensureIds();
+      state.selection = created.map(item => item.o.id);
+    });
+    zoomToFit(selectedObjs(), 60);
+    $('templatesPanel').classList.remove('open');
+  } catch (err) {
+    toast('Could not load the Case File template.', 3600);
+  } finally {
+    caseFileBusy = false;
+  }
+}
 function insertTemplate(name) {
+  if (name === 'casefile') { insertCaseFile(); return; }
   const defs = TEMPLATES[name];
   if (!defs) return;
   if (!activeLayerWritable()) return;
