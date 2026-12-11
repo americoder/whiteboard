@@ -327,9 +327,13 @@ try {
   }
   #contextBar .mini-btn { width: 32px; height: 32px; }
   #contextBar .mini-btn.on { background: var(--blue-soft); color: var(--blue); }
-  #contextBar select {
+  #contextBar select, #contextBar input.font-size-field {
     height: 32px; border: 0; background: #f3f4f7; border-radius: 8px; padding: 0 6px; font-size: 13px; font-weight: 600;
   }
+  #contextBar input.font-size-field {
+    width: 68px; text-align: center; user-select: text; -webkit-user-select: text;
+  }
+  #contextBar select[data-act="font-size-preset"] { max-width: 88px; }
   #contextBar .font-btn, #contextBar .text-act {
     width: auto; max-width: 168px; height: 32px; padding: 0 8px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -557,7 +561,7 @@ try {
     .prompt { font-size: 16px; }
     #topLeft { gap: 4px; padding-left: 6px; padding-right: 4px; }
     .dos-toggle { height: 32px; padding: 0 6px; }
-    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act { min-height: 40px; height: 40px; }
+    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act, #contextBar input.font-size-field { min-height: 40px; height: 40px; }
     .font-pop button, .menu button { min-height: 44px; }
   }
   /* Terminal chrome. Layout rules above stay as they are. */
@@ -659,7 +663,7 @@ try {
   .gate-actions .ghost, .board-row .danger, .board-row .ghost { background: #000; color: var(--fg); }
   #authGate, #boardPicker, #importPrompt { background: rgba(0, 0, 0, 0.82); }
   .dos-switches { display: flex; gap: 8px; margin-top: 14px; }
-  #contextBar select, .seg, #commentPop textarea, #commentPop .cp-actions button, .ord button, .file-actions button {
+  #contextBar select, #contextBar input.font-size-field, .seg, #commentPop textarea, #commentPop .cp-actions button, .ord button, .file-actions button {
     background: #000; color: var(--fg); border-radius: 0; border: 1px solid var(--fg);
   }
   #zoomMenu button, .menu button, #shareMenu button, #moreMenu button {
@@ -1366,6 +1370,22 @@ let quotaWarned = false;
 const elMap = new Map();
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+const FONT_SIZE_MIN = 8;
+const FONT_SIZE_MAX = 1000;
+const FONT_SIZE_PRESETS = [10, 12, 14, 18, 24, 36, 48, 64, 80, 96, 128, 144, 200, 288];
+function clampFontSize(v, fallback) {
+  const fb = fallback == null ? 18 : fallback;
+  return clamp(num(v, fb), FONT_SIZE_MIN, FONT_SIZE_MAX);
+}
+function pendingFontSize(raw, commit) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text || text === '-' || text === '.') return null;
+  const n = Math.round(+text);
+  if (!Number.isFinite(n)) return null;
+  if (commit || n > FONT_SIZE_MAX) return clamp(n, FONT_SIZE_MIN, FONT_SIZE_MAX);
+  if (n < FONT_SIZE_MIN) return null;
+  return n;
+}
 function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
 function obj(id) { return state.objects.find(o => o.id === id); }
 function isBold(o) { return o.fontWeight === 'bold' || +o.fontWeight >= 600; }
@@ -2123,7 +2143,7 @@ function sanitizeObject(o) {
     opacity: clamp(num(o.opacity, 1), 0, 1),
     layer: (typeof o.layer === 'string' && /^[\w-]{1,40}$/.test(o.layer)) ? o.layer : undefined,
     text: typeof o.text === 'string' ? o.text.slice(0, 8000) : '',
-    fontSize: clamp(num(o.fontSize, 18), 8, 200),
+    fontSize: clampFontSize(o.fontSize, 18),
     fontWeight: (o.fontWeight === 'bold' || +o.fontWeight >= 600) ? 'bold' : (String(o.fontWeight) === '500' ? '500' : 'normal'),
     fontStyle: o.fontStyle === 'italic' ? 'italic' : 'normal',
     textDecoration: o.textDecoration === 'underline' ? 'underline' : 'none',
@@ -3643,10 +3663,7 @@ function buildContextBar() {
     const textFirst = sels.find(hasText) || first;
     html += fontPickerHtml(textFirst.fontFamily || '');
     const size = Math.round(textFirst.fontSize || 18);
-    const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80];
-    if (!sizes.includes(size)) sizes.push(size);
-    sizes.sort((a, b) => a - b);
-    html += '<select data-act="font-size" title="Font size">' + sizes.map(n => '<option' + (n === size ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+    html += fontSizeControlHtml(size);
     html += tog('bold', 'bold', isBold(textFirst)) + tog('italic', 'italic', textFirst.fontStyle === 'italic') + tog('underline', 'underline', textFirst.textDecoration === 'underline');
     html += tog('align-left', 'alignL', textFirst.textAlign === 'left') + tog('align-center', 'alignC', textFirst.textAlign === 'center') + tog('align-right', 'alignR', textFirst.textAlign === 'right');
   }
@@ -3677,6 +3694,35 @@ function buildContextBar() {
   html += iconBtn('delete', 'trash', 'Delete');
   contextBar.innerHTML = html;
   contextBar.style.display = 'flex';
+}
+function fontSizeControlHtml(size) {
+  const rounded = clamp(Math.round(size) || 18, FONT_SIZE_MIN, FONT_SIZE_MAX);
+  const sizes = FONT_SIZE_PRESETS.slice();
+  if (!sizes.includes(rounded)) sizes.push(rounded);
+  sizes.sort((a, b) => a - b);
+  const options = sizes.map(n => '<option value="' + n + '"' + (n === rounded ? ' selected' : '') + '>' + n + '</option>').join('');
+  return '<input data-act="font-size" class="font-size-field" type="number" inputmode="numeric" min="' + FONT_SIZE_MIN + '" max="' + FONT_SIZE_MAX + '" step="1" value="' + rounded + '" aria-label="Font size" title="Font size, up to ' + FONT_SIZE_MAX + '">' +
+    '<select data-act="font-size-preset" title="Font size presets" aria-label="Font size presets">' + options + '</select>';
+}
+function syncFontPresetSelect(size) {
+  const preset = contextBar.querySelector('select[data-act="font-size-preset"]');
+  if (!preset) return;
+  const rounded = clamp(Math.round(size) || 18, FONT_SIZE_MIN, FONT_SIZE_MAX);
+  let opt = [...preset.options].find(o => +o.value === rounded);
+  if (!opt) {
+    opt = document.createElement('option');
+    opt.value = String(rounded);
+    opt.textContent = String(rounded);
+    preset.appendChild(opt);
+  }
+  preset.value = String(rounded);
+}
+function writeFontSize(size) {
+  for (const o of selectedObjs()) {
+    if (!hasText(o) || !canMutateObject(o)) continue;
+    o.fontSize = size;
+    if (o.type === 'text') growTextBox(o);
+  }
 }
 function popBtn(kind, color, title) {
   const bg = !color || color === 'transparent' ? '' : 'background:' + color;
@@ -5741,20 +5787,46 @@ function fontString(o) {
 }
 function wrapLines(text, font, maxW) {
   measureCtx.font = font;
+  const limit = Math.max(8, maxW || 8);
+  const pieces = (word) => {
+    if (!word || measureCtx.measureText(word).width <= limit) return [word];
+    const parts = [];
+    let chunk = '';
+    for (const ch of word) {
+      const test = chunk + ch;
+      if (chunk && measureCtx.measureText(test).width > limit) { parts.push(chunk); chunk = ch; }
+      else chunk = test;
+    }
+    if (chunk) parts.push(chunk);
+    return parts.length ? parts : [word];
+  };
   const lines = [];
   const paras = String(text || '').split('\n');
   for (const para of paras) {
     const words = para.split(/\s+/);
     let line = '';
     for (const word of words) {
-      if (!word && !line) { continue; }
-      const test = line ? line + ' ' + word : word;
-      if (measureCtx.measureText(test).width > maxW && line) { lines.push(line); line = word; }
-      else line = test;
+      if (!word && !line) continue;
+      const bits = pieces(word);
+      for (let i = 0; i < bits.length; i++) {
+        const bit = bits[i];
+        const test = line ? (line + (i === 0 ? ' ' : '') + bit) : bit;
+        if (line && measureCtx.measureText(test).width > limit) { lines.push(line); line = bit; }
+        else line = test;
+      }
     }
     lines.push(line);
   }
   return lines.length ? lines : [''];
+}
+function growTextBox(o) {
+  if (!o || o.type !== 'text') return;
+  const pad = 12;
+  const font = o.fontSize || 18;
+  const sample = (o.text && String(o.text).trim()) ? o.text : 'Text';
+  const lines = wrapLines(sample, fontString(o), Math.max(8, o.w - pad * 2));
+  const need = Math.ceil(lines.length * font * 1.35 + pad * 2);
+  if (need > o.h) o.h = need;
 }
 function exportObjects() {
   return state.objects.filter(layerVisible);
@@ -6062,14 +6134,20 @@ function textSVG(o) {
   const lines = wrapLines(o.text, fontString(o), Math.max(8, o.w - 24));
   const anchor = o.textAlign === 'center' ? 'middle' : (o.textAlign === 'right' ? 'end' : 'start');
   const x = o.textAlign === 'center' ? o.x + o.w / 2 : (o.textAlign === 'right' ? o.x + o.w - 12 : o.x + 12);
-  let y = o.type === 'shape' ? o.y + Math.max(12, (o.h - lines.length * font * 1.35) / 2) : o.y + 16;
+  const lh = font * 1.35;
+  let y = o.type === 'shape' ? o.y + Math.max(12, (o.h - lines.length * lh) / 2) : o.y + 16;
+  const bottom = o.y + o.h;
   const weight = isBold(o) ? '700' : '400';
   const style = o.fontStyle === 'italic' ? 'italic' : 'normal';
   const deco = o.textDecoration === 'underline' ? 'underline' : 'none';
   const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
   const spin = o.rotation ? ' transform="rotate(' + o.rotation + ' ' + cx + ' ' + cy + ')"' : '';
   return '<text' + spin + ' font-family="' + fontFamilyAttr(o) + '" font-size="' + font + '" font-weight="' + weight + '" font-style="' + style + '" text-decoration="' + deco + '" fill="' + escapeHtml(o.color || '#1c1e24') + '" text-anchor="' + anchor + '">' +
-    lines.map((ln, i) => '<tspan x="' + x + '" y="' + (y + i * font * 1.35) + '">' + escapeHtml(ln) + '</tspan>').join('') + '</text>';
+    lines.map((ln, i) => {
+      const yy = y + i * lh;
+      if (yy > bottom) return '';
+      return '<tspan x="' + x + '" y="' + yy + '">' + escapeHtml(ln) + '</tspan>';
+    }).join('') + '</text>';
 }
 async function exportJSON() {
   const objects = [];
@@ -7088,14 +7166,42 @@ function wire() {
       placeBlockCaret();
       scheduleSave();
     }
-    const fs = e.target.closest('select[data-act="font-size"]');
-    if (fs) applyStyle(o => { if (hasText(o)) o.fontSize = +fs.value; });
+    const fsPreset = e.target.closest('select[data-act="font-size-preset"]');
+    if (fsPreset) {
+      const size = pendingFontSize(fsPreset.value, true);
+      if (size != null) applyStyle(() => writeFontSize(size));
+    }
+    const fsField = e.target.closest('input[data-act="font-size"]');
+    if (fsField) {
+      const size = pendingFontSize(fsField.value, false);
+      if (size == null) return;
+      if (String(fsField.value).trim() !== String(size)) fsField.value = String(size);
+      if (!historyBefore) beginGesture();
+      writeFontSize(size);
+      syncObjects();
+      renderSelection();
+      scheduleSave();
+      syncFontPresetSelect(size);
+    }
   });
   contextBar.addEventListener('mousedown', (e) => {
     if (e.target.closest('input, select, textarea')) return;
     e.preventDefault();
   });
   contextBar.addEventListener('focusout', (e) => {
+    if (e.target.dataset && e.target.dataset.act === 'font-size') {
+      const current = selectedObjs().find(hasText);
+      const fallback = current ? Math.round(clampFontSize(current.fontSize, 18)) : 18;
+      const size = pendingFontSize(e.target.value, true);
+      const next = size == null ? fallback : size;
+      if (e.target.isConnected) e.target.value = String(next);
+      if (!historyBefore && (!current || Math.round(current.fontSize) !== next)) beginGesture();
+      if (historyBefore) { writeFontSize(next); endGesture(); }
+      syncObjects();
+      renderSelection();
+      syncFontPresetSelect(next);
+      return;
+    }
     if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width')) {
       if (historyBefore) endGesture();
       syncAll();
@@ -7871,7 +7977,7 @@ function fitTextToInk(text, box) {
   const n = Math.max(1, lines.length);
   const padX = 12, padY = 8;
   const fontOf = (px) => '400 ' + px + 'px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-  let fontSize = clamp((box.h || 24) / (n * 1.35), 14, 140);
+  let fontSize = clamp((box.h || 24) / (n * 1.35), 14, FONT_SIZE_MAX);
   for (let pass = 0; pass < 6; pass++) {
     measureCtx.font = fontOf(fontSize);
     let maxW = 8;
@@ -7879,7 +7985,7 @@ function fitTextToInk(text, box) {
     const contentH = fontSize * 1.35 * n;
     const scale = Math.min(box.w / Math.max(8, maxW), box.h / Math.max(8, contentH));
     if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.06) break;
-    fontSize = clamp(fontSize * scale, 12, 160);
+    fontSize = clamp(fontSize * scale, 12, FONT_SIZE_MAX);
   }
   measureCtx.font = fontOf(fontSize);
   let maxW = 8;
@@ -8921,6 +9027,36 @@ function runSelfTest() {
     check(plainFont && !plainFont.fontFamily && fontStack(plainFont).indexOf('Segoe UI') >= 0, 'default font stays Segoe UI');
     check(fontString(styled).indexOf('Caveat') > 0, 'export font uses the chosen face');
     check(textSVG(styled).indexOf('Caveat') > 0, 'svg export names the font');
+    const bigType = sanitizeObject({ type: 'text', x: 0, y: 0, w: 800, h: 80, text: 'Huge', fontSize: 288, textAlign: 'left' });
+    check(bigType && bigType.fontSize === 288 && bigType.textAlign === 'left', 'a saved 288px size stays 288 and keeps its alignment');
+    const capped = sanitizeObject({ type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'A', fontSize: 5000 });
+    check(capped && capped.fontSize === FONT_SIZE_MAX, 'font size caps at 1000, not 80');
+    const tinyType = sanitizeObject({ type: 'text', x: 0, y: 0, w: 40, h: 40, text: 'x', fontSize: 1 });
+    check(tinyType && tinyType.fontSize === FONT_SIZE_MIN, 'font size still has a small floor');
+    state.objects.push(bigType);
+    state.selection = [bigType.id];
+    contextKey = '';
+    updateContextBar();
+    const sizeField = contextBar.querySelector('input[data-act="font-size"]');
+    const sizePreset = contextBar.querySelector('select[data-act="font-size-preset"]');
+    const presetValues = sizePreset ? [...sizePreset.options].map(o => +o.value) : [];
+    check(!!sizeField && +sizeField.max === FONT_SIZE_MAX && +sizeField.value === 288, 'the size field shows 288 and accepts a custom value up to 1000');
+    check(presetValues.indexOf(288) >= 0 && presetValues.indexOf(10) >= 0 && presetValues[presetValues.length - 1] >= 288, 'font size presets run from 10 through 288');
+    sizeField.value = '640';
+    sizeField.dispatchEvent(new Event('input', { bubbles: true }));
+    check(obj(bigType.id).fontSize === 640 && obj(bigType.id).h > 80, 'typing 640 applies it and the text box grows to fit');
+    sizeField.value = '4000';
+    sizeField.dispatchEvent(new Event('input', { bubbles: true }));
+    check(obj(bigType.id).fontSize === FONT_SIZE_MAX, 'a typed size above 1000 clamps to 1000');
+    const svgBig = textSVG(obj(bigType.id));
+    check(svgBig.indexOf('font-size="' + FONT_SIZE_MAX + '"') > 0, 'svg export keeps a 1000px font');
+    const paint = document.createElement('canvas');
+    paint.width = 32; paint.height = 32;
+    paintObject(paint.getContext('2d'), Object.assign({}, obj(bigType.id), { rotation: 30, textAlign: 'center' }));
+    check(paint.width === 32, 'large rotated text paints for export');
+    const fitted = fitTextToInk('Hello', { x: 0, y: 0, w: 2400, h: 900 });
+    check(fitted.fontSize > 160, 'handwriting-to-text can size past the old 160 cap');
+    if (historyBefore) endGesture();
     state.objects.push(styled);
     state.selection = [styled.id];
     buildContextBar();
