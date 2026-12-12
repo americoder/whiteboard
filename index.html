@@ -1086,7 +1086,7 @@ try {
   <button type="button" class="text-btn" id="layersBtn" title="Layers (Y)" aria-label="Layers">[ LAYER ]</button>
   <button type="button" class="text-btn" id="presentBtn" title="Present frames" aria-label="Present frames">[ PRESENT ]</button>
   <button type="button" class="text-btn" id="fullBtn" title="Full screen (Shift+F)" aria-pressed="false" aria-label="Full screen">[ FULL ]</button>
-  <button type="button" class="text-btn bar-fold" id="moreBtn" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">[ MORE ]</button>
+  <button type="button" class="text-btn" id="moreBtn" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">[ MORE ]</button>
   <div id="shareWrap">
     <button type="button" class="text-btn primary" id="shareBtn" title="Share" aria-label="Share" aria-haspopup="menu" aria-expanded="false" aria-controls="shareMenu">[ SHARE ]</button>
   </div>
@@ -3713,19 +3713,32 @@ function swatchRow(kind, colors, current) {
     '<input type="color" data-kind="' + kind + '" value="' + (isColor(current) && current !== 'transparent' ? (current.length === 7 ? current : '#4262ff') : '#4262ff') + '"></label>';
 }
 const FOLD_IDS = ['focusBtn', 'framesBtn', 'layersBtn', 'fullBtn'];
+const MORE_FOLDED = [
+  ['focus', 'focus', 'Focus mode'],
+  ['frames', 'frames', 'Frames'],
+  ['layers', 'layers', 'Layers'],
+  ['full', 'fullscreen', 'Full screen']
+];
+function fillMoreMenu() {
+  const menu = $('moreMenu');
+  if (!menu) return;
+  const folded = FOLD_IDS.some(id => {
+    const el = $(id);
+    return el && el.classList.contains('bar-fold');
+  });
+  const items = (folded ? MORE_FOLDED : []).concat([['defaults', 'panels', 'Defaults']]);
+  menu.innerHTML = items.map(([id, glyph, label]) => '<button type="button" data-more="' + id + '">' + icon(glyph, 16) + '<span>' + label + '</span></button>').join('');
+}
 function layoutTopRight() {
   const bar = $('topRight');
   const more = $('moreBtn');
   if (!bar || !more) return;
   FOLD_IDS.forEach(id => { const el = $(id); if (el) el.classList.remove('bar-fold'); });
-  more.classList.add('bar-fold');
-  const overflow = bar.scrollWidth > bar.clientWidth + 1;
-  if (overflow) {
+  more.classList.remove('bar-fold');
+  if (bar.scrollWidth > bar.clientWidth + 1) {
     FOLD_IDS.forEach(id => { const el = $(id); if (el) el.classList.add('bar-fold'); });
-    more.classList.remove('bar-fold');
-  } else if ($('moreMenu') && $('moreMenu').classList.contains('open')) {
-    setPop($('moreMenu'), more, false);
   }
+  fillMoreMenu();
   if ($('shareMenu') && $('shareMenu').classList.contains('open')) placePop($('shareMenu'), $('shareBtn'));
   if ($('moreMenu') && $('moreMenu').classList.contains('open')) placePop($('moreMenu'), more);
 }
@@ -3880,13 +3893,6 @@ function buildChrome() {
     const spec = { png: ['image', 'Export PNG'], svg: ['shape', 'Export SVG'], json: ['text', 'Export JSON'], import: ['upload', 'Import JSON'], new: ['plus', 'New board'], boards: ['layers', 'Boards'], signout: ['out', 'Sign out'] }[b.dataset.share];
     if (spec) b.innerHTML = icon(spec[0], 16) + '<span>' + spec[1] + '</span>';
   });
-  $('moreMenu').innerHTML = [
-    ['focus', 'focus', 'Focus mode'],
-    ['frames', 'frames', 'Frames'],
-    ['layers', 'layers', 'Layers'],
-    ['full', 'fullscreen', 'Full screen'],
-    ['defaults', 'panels', 'Defaults']
-  ].map(([id, glyph, label]) => '<button type="button" data-more="' + id + '">' + icon(glyph, 16) + '<span>' + label + '</span></button>').join('');
   layoutTopRight();
   $('flySticky').innerHTML = flyHead('<h4>STICKY COLOR</h4>') + '<div class="swatches" id="stickySwatches"></div>';
   $('flyShape').innerHTML = flyHead('<h4>SHAPES</h4>') + '<div class="shape-grid" id="shapeGrid"></div>';
@@ -10125,6 +10131,25 @@ function runSelfTest() {
     const copy = obj(copied[0]);
     check(copy && copy.link && copy.link.targetId !== b.id && obj(copy.link.targetId), 'a copied link follows the copied target');
     check(VIDEO_IDB_MAX <= 12 * 1024 * 1024, 'large videos are not all cached in IndexedDB');
+    layoutTopRight();
+    const moreBtnEl = $('moreBtn');
+    const moreBox = moreBtnEl.getBoundingClientRect();
+    check(!moreBtnEl.classList.contains('bar-fold') && getComputedStyle(moreBtnEl).display !== 'none' && moreBox.width > 8 && moreBox.left >= -1 && moreBox.right <= window.innerWidth + 1, 'more stays on screen');
+    toggleMore(true);
+    check($('moreMenu').classList.contains('open') && $('moreMenu').textContent.indexOf('Defaults') >= 0, 'more menu lists Defaults');
+    const wideFolded = $('focusBtn').classList.contains('bar-fold');
+    check(wideFolded === ($('moreMenu').textContent.indexOf('Focus mode') >= 0), 'more menu lists focus only when that button is folded');
+    toggleMore(false);
+    const topBar = $('topRight');
+    const prevBarMax = topBar.style.maxWidth;
+    topBar.style.maxWidth = '220px';
+    layoutTopRight();
+    check(!$('moreBtn').classList.contains('bar-fold') && getComputedStyle($('moreBtn')).display !== 'none', 'more stays visible when the bar overflows');
+    check(FOLD_IDS.every(id => $(id).classList.contains('bar-fold')), 'overflow folds focus, frames, layers, and full screen');
+    toggleMore(true);
+    check($('moreMenu').textContent.indexOf('Defaults') >= 0 && $('moreMenu').textContent.indexOf('Focus mode') >= 0 && $('moreMenu').textContent.indexOf('Full screen') >= 0, 'overflow menu keeps Defaults and the folded commands');
+    toggleMore(false);
+    topBar.style.maxWidth = prevBarMax;
     layoutTopRight();
     const gate = $('authGate');
     const gateWasHidden = !gate || gate.classList.contains('hidden');
