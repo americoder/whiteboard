@@ -19,6 +19,14 @@ try {
     var saved = JSON.parse(savedBoard);
     if (saved && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(saved.background))
       document.documentElement.style.setProperty('--canvas', saved.background);
+  } else {
+    var prefsRaw = localStorage.getItem('whiteboard.userDefaults.v1');
+    if (prefsRaw) {
+      var prefsBlob = JSON.parse(prefsRaw);
+      var prefs = prefsBlob && (prefsBlob.prefs || prefsBlob);
+      if (prefs && /^#[0-9a-fA-F]{6}$/.test(prefs.background))
+        document.documentElement.style.setProperty('--canvas', prefs.background);
+    }
   }
 } catch (e) {}
 </script>
@@ -460,7 +468,7 @@ try {
   body.is-presenting #toolbar, body.is-presenting #topLeft, body.is-presenting #topRight,
   body.is-presenting #zoomCluster, body.is-presenting #minimapWrap, body.is-presenting #framesPanel,
   body.is-presenting #layersPanel,
-  body.is-presenting #templatesPanel, body.is-presenting #contextBar, body.is-presenting #emptyHint,
+  body.is-presenting #templatesPanel, body.is-presenting #defaultsPanel, body.is-presenting #contextBar, body.is-presenting #emptyHint,
   body.is-presenting .flyout { display: none !important; }
   #presentShade { display: none; position: fixed; pointer-events: none; z-index: 30; box-shadow: 0 0 0 9999px rgba(18, 20, 28, 0.55); border-radius: 2px; }
   body.is-presenting #presentShade { display: block; }
@@ -765,6 +773,61 @@ try {
     .dos-toggle { font-size: 16px; padding: 0 6px; }
     #emptyHint h2 { font-size: 24px; }
     .gate-card h1 { font-size: 26px; }
+  }
+</style>
+<style id="defaultsStyles">
+  #defaultsPanel {
+    position: fixed; top: 72px; right: 16px; bottom: 16px; z-index: 45;
+    width: min(360px, calc(100vw - 32px)); display: none; flex-direction: column;
+    padding: 12px; overflow: hidden;
+  }
+  #defaultsPanel.open { display: flex; }
+  #defaultsPanel .def-sheet {
+    display: none; width: 42px; height: 4px; margin: 2px auto 8px; background: var(--fg); opacity: 0.7;
+  }
+  #defaultsBody { overflow: auto; flex: 1; min-height: 0; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  #defaultsPanel h4 {
+    margin: 12px 0 6px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--fg-dim); font-weight: 400;
+  }
+  #defaultsPanel .def-hint, #defaultsStatus { color: var(--fg-dim); font-size: 15px; margin: 0 0 8px; line-height: 1.3; }
+  #defaultsPanel .def-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px;
+  }
+  #defaultsPanel .def-lab { font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; }
+  #defaultsPanel .def-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #defaultsPanel select, #defaultsPanel input[type="number"] {
+    background: #000; color: var(--fg); border: 1px solid var(--fg); height: 32px; font-size: 16px; max-width: 180px;
+  }
+  #defaultsPanel input[type="number"] { width: 76px; text-align: center; }
+  #defaultsPanel input[type="color"] {
+    width: 44px; height: 28px; padding: 0; border: 1px solid var(--fg); background: #000; cursor: pointer;
+  }
+  #defaultsPanel input[type="range"] { width: 110px; }
+  #defaultsPanel .def-mini, #defaultsPanel .def-seg button, #defaultsPanel .def-reset {
+    background: #000; color: var(--fg); border: 1px solid var(--fg); min-height: 32px; padding: 4px 8px; font-size: 16px;
+    touch-action: manipulation;
+  }
+  #defaultsPanel .def-seg { display: flex; }
+  #defaultsPanel .def-mini.on, #defaultsPanel .def-seg button.on { background: var(--fg); color: #000; }
+  #defaultsPanel .def-reset { display: block; width: 100%; margin-top: 10px; }
+  #bgMenu .bg-use {
+    display: block; width: 100%; margin-top: 8px; min-height: 36px; text-align: left;
+    background: #000; color: var(--fg); border: 1px solid var(--fg); font-size: 16px; padding: 6px 8px;
+    touch-action: manipulation;
+  }
+  #bgMenu .bg-use:hover { background: var(--fg); color: #000; }
+  @media (max-width: 760px) {
+    #defaultsPanel {
+      left: 0; right: 0; top: auto; width: auto; z-index: 78;
+      bottom: 0; max-height: min(78dvh, 720px);
+      padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--fg);
+    }
+    #defaultsPanel .def-sheet { display: block; }
+    #defaultsPanel .def-row { min-height: 44px; }
+    #defaultsPanel .def-mini, #defaultsPanel .def-seg button, #defaultsPanel select,
+    #defaultsPanel input[type="number"], #defaultsPanel .def-reset { min-height: 44px; }
   }
 </style>
 <style id="inkStyles">
@@ -1074,6 +1137,11 @@ try {
 <aside id="templatesPanel" class="float wb-chrome">
   <div class="panel-h"><h3>[ Templates ]</h3><button type="button" class="icon-btn" id="tplClose" title="Close">✕</button></div>
   <div class="panel-scroll" id="tplList"></div>
+</aside>
+<aside id="defaultsPanel" class="float wb-chrome" aria-label="Defaults">
+  <div class="def-sheet" aria-hidden="true"></div>
+  <div class="panel-h"><h3>[ Defaults ]</h3><button type="button" class="icon-btn" id="defaultsClose" title="Close">✕</button></div>
+  <div class="panel-scroll" id="defaultsBody"></div>
 </aside>
 <div id="presentBar" class="float wb-chrome">
   <button type="button" class="icon-btn" id="presentPrev" title="Previous frame">‹</button>
@@ -1925,6 +1993,7 @@ async function importLocalBoard() {
 async function afterSignIn() {
   $('authGate').classList.add('hidden');
   cloud.ready = true;
+  try { await pullUserDefaults(); } catch (err) { /* keep the local cache */ }
   await refreshBoards();
   const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
   const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
@@ -1944,6 +2013,9 @@ async function signOut() {
   cloud.boardId = null;
   cloud.user = null;
   cloud.ready = false;
+  userDefaults = builtinUserDefaults();
+  loadUserDefaultsLocal();
+  applyUserDefaultsToUi();
   if (cloud.client) await cloud.client.auth.signOut();
   $('boardPicker').classList.add('hidden');
   $('importPrompt').classList.add('hidden');
@@ -2053,6 +2125,435 @@ function syncDefaultInk() {
   if (penAuto) ui.penColor = defaultInk();
   if (lineAuto) ui.lineColor = defaultInk();
 }
+
+const USER_DEFAULTS_LS = 'whiteboard.userDefaults.v1';
+let userDefaults = null;
+let userDefaultsPersist = true;
+let userDefaultsRemoteOk = true;
+let userDefaultsTimer = 0;
+let boardUsesDefaultChrome = false;
+function builtinUserDefaults() {
+  return {
+    fontFamily: '',
+    textColor: '',
+    fontSizeMode: 'auto',
+    fontSize: 18,
+    fontWeight: '',
+    fontStyle: 'normal',
+    textDecoration: 'none',
+    stickyColor: '#FFF9B1',
+    shapeFill: '#ffffff',
+    shapeStroke: '#1c1e24',
+    shapeStrokeWidth: 2,
+    connectorColor: '',
+    connectorWidth: 2,
+    connectorLineType: 'elbow',
+    connectorDashed: false,
+    connectorArrowStart: false,
+    connectorArrowEnd: true,
+    penColor: '',
+    penWidth: 3,
+    hlColor: '#FFE566',
+    hlWidth: 22,
+    background: '#000000',
+    grid: true
+  };
+}
+userDefaults = builtinUserDefaults();
+function sanitizeUserDefaults(src) {
+  const d = builtinUserDefaults();
+  if (!src || typeof src !== 'object') return d;
+  if (src.fontFamily && FONT_BY_ID[src.fontFamily]) d.fontFamily = src.fontFamily;
+  if (isColor(src.textColor)) d.textColor = src.textColor;
+  d.fontSizeMode = src.fontSizeMode === 'fixed' ? 'fixed' : 'auto';
+  d.fontSize = clampFontSize(src.fontSize, 18);
+  const weight = String(src.fontWeight || '');
+  if (weight === 'normal' || weight === 'bold' || weight === '500' || weight === '600' || weight === '700') d.fontWeight = weight;
+  d.fontStyle = src.fontStyle === 'italic' ? 'italic' : 'normal';
+  d.textDecoration = src.textDecoration === 'underline' ? 'underline' : 'none';
+  if (isColor(src.stickyColor) && src.stickyColor !== 'transparent') d.stickyColor = src.stickyColor;
+  if (src.shapeFill === 'transparent' || isColor(src.shapeFill)) d.shapeFill = src.shapeFill;
+  if (src.shapeStroke === 'transparent' || isColor(src.shapeStroke)) d.shapeStroke = src.shapeStroke;
+  d.shapeStrokeWidth = clamp(num(src.shapeStrokeWidth, 2), 1, 24);
+  if (isColor(src.connectorColor)) d.connectorColor = src.connectorColor;
+  d.connectorWidth = clamp(num(src.connectorWidth, 2), 1, 12);
+  if (src.connectorLineType === 'straight' || src.connectorLineType === 'elbow' || src.connectorLineType === 'curved') d.connectorLineType = src.connectorLineType;
+  if (typeof src.connectorDashed === 'boolean') d.connectorDashed = src.connectorDashed;
+  if (typeof src.connectorArrowStart === 'boolean') d.connectorArrowStart = src.connectorArrowStart;
+  if (typeof src.connectorArrowEnd === 'boolean') d.connectorArrowEnd = src.connectorArrowEnd;
+  if (isColor(src.penColor)) d.penColor = src.penColor;
+  d.penWidth = clamp(num(src.penWidth, 3), 1, 24);
+  if (isColor(src.hlColor)) d.hlColor = src.hlColor;
+  d.hlWidth = clamp(num(src.hlWidth, 22), 1, 48);
+  if (isColor(src.background)) d.background = src.background;
+  if (typeof src.grid === 'boolean') d.grid = src.grid;
+  return d;
+}
+function exportUserDefaults() { return sanitizeUserDefaults(userDefaults); }
+function readDefaultsBlob(key) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const prefs = raw.prefs && typeof raw.prefs === 'object' ? raw.prefs : raw;
+    return { prefs: prefs, updatedAt: raw.updatedAt || raw.updated_at || '', dirty: !!raw.dirty };
+  } catch (err) { return null; }
+}
+function loadUserDefaultsLocal() {
+  const key = cloud.user ? (USER_DEFAULTS_LS + '.' + cloud.user.id) : USER_DEFAULTS_LS;
+  const blob = readDefaultsBlob(key) || (cloud.user ? readDefaultsBlob(USER_DEFAULTS_LS) : null);
+  if (!blob) return false;
+  userDefaults = sanitizeUserDefaults(blob.prefs);
+  userDefaults.updatedAt = blob.updatedAt || '';
+  userDefaults.dirty = !!blob.dirty;
+  return true;
+}
+function writeUserDefaultsCache() {
+  const blob = JSON.stringify({
+    prefs: exportUserDefaults(),
+    updatedAt: userDefaults.updatedAt || '',
+    dirty: !!userDefaults.dirty
+  });
+  try { localStorage.setItem(USER_DEFAULTS_LS, blob); } catch (err) {}
+  if (cloud.user) {
+    try { localStorage.setItem(USER_DEFAULTS_LS + '.' + cloud.user.id, blob); } catch (err) {}
+  }
+}
+function isMissingPrefsTable(error) {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '') + ' ' + String(error.details || '');
+  if (code === 'PGRST205' || code === '42P01' || code === 'PGRST204') return true;
+  if (/user_prefs/i.test(msg) && /schema cache|does not exist|could not find the table/i.test(msg)) return true;
+  return false;
+}
+function defaultsStatusText() {
+  if (!cloud.user) return 'Saved in this browser. Sign in to match your other devices.';
+  if (!userDefaultsRemoteOk) return 'Saved in this browser. Account sync is not set up yet.';
+  if (userDefaults.dirty) return 'Saved in this browser. Waiting to sync.';
+  return 'Synced to your account.';
+}
+function paintDefaultsStatus() {
+  const el = $('defaultsStatus');
+  if (el) el.textContent = defaultsStatusText();
+  const panel = $('defaultsPanel');
+  if (!panel) return;
+  panel.querySelectorAll('[data-def-act="font-auto"]').forEach(b => b.classList.toggle('on', userDefaults.fontSizeMode !== 'fixed'));
+  panel.querySelectorAll('[data-def-act="font-fixed"]').forEach(b => b.classList.toggle('on', userDefaults.fontSizeMode === 'fixed'));
+  panel.querySelectorAll('[data-def-act="text-auto"]').forEach(b => b.classList.toggle('on', !isColor(userDefaults.textColor)));
+  panel.querySelectorAll('[data-def-act="pen-auto"]').forEach(b => b.classList.toggle('on', !isColor(userDefaults.penColor)));
+  panel.querySelectorAll('[data-def-act="line-auto"]').forEach(b => b.classList.toggle('on', !isColor(userDefaults.connectorColor)));
+}
+function applyUserDefaultsToUi() {
+  if (!isColor(userDefaults.stickyColor) || userDefaults.stickyColor === 'transparent') userDefaults.stickyColor = '#FFF9B1';
+  ui.stickyColor = userDefaults.stickyColor;
+  ui.penWidth = clamp(num(userDefaults.penWidth, 3), 1, 24);
+  ui.hlColor = isColor(userDefaults.hlColor) ? userDefaults.hlColor : '#FFE566';
+  ui.hlWidth = clamp(num(userDefaults.hlWidth, 22), 1, 48);
+  ui.lineType = userDefaults.connectorLineType || 'elbow';
+  ui.lineWidth = clamp(num(userDefaults.connectorWidth, 2), 1, 12);
+  ui.dashed = !!userDefaults.connectorDashed;
+  ui.arrowStart = !!userDefaults.connectorArrowStart;
+  ui.arrowEnd = userDefaults.connectorArrowEnd !== false;
+  if (isColor(userDefaults.penColor)) { ui.penColor = userDefaults.penColor; penAuto = false; }
+  else penAuto = true;
+  if (isColor(userDefaults.connectorColor)) { ui.lineColor = userDefaults.connectorColor; lineAuto = false; }
+  else lineAuto = true;
+  syncDefaultInk();
+  if ($('stickySwatches')) refreshFlyoutSwatches();
+}
+function commitUserDefaults(opts) {
+  userDefaults.updatedAt = new Date().toISOString();
+  userDefaults.dirty = true;
+  applyUserDefaultsToUi();
+  if (userDefaultsPersist) {
+    writeUserDefaultsCache();
+    clearTimeout(userDefaultsTimer);
+    userDefaultsTimer = setTimeout(() => { pushUserDefaults(); }, 450);
+  }
+  const panel = $('defaultsPanel');
+  if ((!opts || opts.rerender !== false) && panel && panel.classList.contains('open')) renderDefaultsPanel();
+  else paintDefaultsStatus();
+}
+async function pushUserDefaults() {
+  writeUserDefaultsCache();
+  if (!userDefaultsPersist || !userDefaultsRemoteOk || !cloud.client || !cloud.user) return;
+  const updatedAt = userDefaults.updatedAt || new Date().toISOString();
+  userDefaults.updatedAt = updatedAt;
+  const { error } = await cloud.client.from('user_prefs').upsert({
+    user_id: cloud.user.id,
+    prefs: exportUserDefaults(),
+    updated_at: updatedAt
+  }, { onConflict: 'user_id' });
+  if (error) {
+    if (isMissingPrefsTable(error)) userDefaultsRemoteOk = false;
+    userDefaults.dirty = true;
+    writeUserDefaultsCache();
+    paintDefaultsStatus();
+    return;
+  }
+  userDefaults.dirty = false;
+  writeUserDefaultsCache();
+  paintDefaultsStatus();
+}
+async function pullUserDefaults() {
+  if (!cloud.client || !cloud.user) return;
+  const userBlob = readDefaultsBlob(USER_DEFAULTS_LS + '.' + cloud.user.id);
+  const deviceBlob = readDefaultsBlob(USER_DEFAULTS_LS);
+  let local = userBlob;
+  if (deviceBlob && (!local || (deviceBlob.dirty && isNewer(deviceBlob.updatedAt, local.updatedAt || '')))) local = deviceBlob;
+  if (local && local.prefs) {
+    userDefaults = sanitizeUserDefaults(local.prefs);
+    userDefaults.updatedAt = local.updatedAt || '';
+    userDefaults.dirty = !!local.dirty;
+  }
+  let remote = null;
+  try {
+    const res = await cloud.client.from('user_prefs').select('prefs, updated_at').eq('user_id', cloud.user.id).maybeSingle();
+    if (res.error) {
+      if (isMissingPrefsTable(res.error)) userDefaultsRemoteOk = false;
+    } else {
+      userDefaultsRemoteOk = true;
+      remote = res.data;
+    }
+  } catch (err) {
+    if (isMissingPrefsTable(err)) userDefaultsRemoteOk = false;
+  }
+  if (userDefaultsRemoteOk && remote && remote.prefs && typeof remote.prefs === 'object') {
+    const remoteAt = remote.updated_at || '';
+    const localWins = !!(userDefaults.dirty && userDefaults.updatedAt && (!remoteAt || isNewer(userDefaults.updatedAt, remoteAt)));
+    if (!localWins) {
+      userDefaults = sanitizeUserDefaults(remote.prefs);
+      userDefaults.updatedAt = remoteAt;
+      userDefaults.dirty = false;
+    }
+  }
+  const differ = userDefaultsDifferFromBuiltin();
+  const shouldPush = userDefaultsRemoteOk && (userDefaults.dirty || (!remote && differ));
+  applyUserDefaultsToUi();
+  if (boardUsesDefaultChrome && !state.objects.length) applyDefaultBoardChrome();
+  writeUserDefaultsCache();
+  if ($('defaultsPanel') && $('defaultsPanel').classList.contains('open')) renderDefaultsPanel();
+  if (shouldPush) pushUserDefaults();
+}
+function userDefaultsDifferFromBuiltin() {
+  return JSON.stringify(exportUserDefaults()) !== JSON.stringify(builtinUserDefaults());
+}
+function applyDefaultBoardChrome() {
+  board.background = isColor(userDefaults.background) ? userDefaults.background : '#000000';
+  board.grid = userDefaults.grid !== false;
+  boardUsesDefaultChrome = true;
+  applyBoardChrome();
+}
+function newBoardSettings() {
+  return {
+    background: isColor(userDefaults.background) ? userDefaults.background : '#000000',
+    grid: userDefaults.grid !== false,
+    layers: defaultLayers(),
+    activeLayer: 'ly1'
+  };
+}
+function resolvedTextColor(type) {
+  if (isColor(userDefaults.textColor)) return userDefaults.textColor;
+  if (type === 'text') return defaultInk();
+  return '#1C1E24';
+}
+function freshTextFields(type) {
+  const mode = userDefaults.fontSizeMode === 'fixed' ? 'fixed' : 'auto';
+  const builtin = type === 'text' ? 22 : type === 'sticky' ? 20 : 16;
+  const fields = {
+    text: '',
+    textAlign: 'left',
+    fontSizeMode: mode,
+    fontSize: mode === 'fixed' ? clampFontSize(userDefaults.fontSize, builtin) : builtin,
+    color: resolvedTextColor(type),
+    fontWeight: userDefaults.fontWeight || (type === 'sticky' ? '500' : 'normal'),
+    fontStyle: userDefaults.fontStyle === 'italic' ? 'italic' : 'normal',
+    textDecoration: userDefaults.textDecoration === 'underline' ? 'underline' : 'none'
+  };
+  if (type === 'shape') fields.vAlign = 'top';
+  if (userDefaults.fontFamily && FONT_BY_ID[userDefaults.fontFamily]) fields.fontFamily = userDefaults.fontFamily;
+  return fields;
+}
+function colorInputValue(c, fallback) {
+  if (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)) return c.toLowerCase();
+  if (typeof c === 'string' && /^#[0-9a-fA-F]{3}$/.test(c)) {
+    return '#' + c.slice(1).split('').map(ch => ch + ch).join('').toLowerCase();
+  }
+  return fallback;
+}
+function absorbObjectStyle(o) {
+  if (!o) return false;
+  if (o.type === 'sticky' || o.type === 'text' || o.type === 'shape') {
+    userDefaults.fontFamily = (o.fontFamily && FONT_BY_ID[o.fontFamily]) ? o.fontFamily : '';
+    userDefaults.textColor = isColor(o.color) ? o.color : '';
+    userDefaults.fontSizeMode = o.fontSizeMode === 'auto' ? 'auto' : 'fixed';
+    userDefaults.fontSize = clampFontSize(o.fontSize, 18);
+    const weight = String(o.fontWeight || '');
+    userDefaults.fontWeight = (weight === 'normal' || weight === 'bold' || weight === '500' || weight === '600' || weight === '700') ? weight : '';
+    userDefaults.fontStyle = o.fontStyle === 'italic' ? 'italic' : 'normal';
+    userDefaults.textDecoration = o.textDecoration === 'underline' ? 'underline' : 'none';
+  }
+  if (o.type === 'sticky' && isColor(o.fill) && o.fill !== 'transparent') userDefaults.stickyColor = o.fill;
+  if (o.type === 'shape') {
+    if (o.fill === 'transparent' || isColor(o.fill)) userDefaults.shapeFill = o.fill;
+    if (o.stroke === 'transparent' || isColor(o.stroke)) userDefaults.shapeStroke = o.stroke;
+    userDefaults.shapeStrokeWidth = clamp(num(o.strokeWidth, 2), 1, 24);
+  }
+  if (o.type === 'connector') {
+    if (isColor(o.stroke)) userDefaults.connectorColor = o.stroke;
+    userDefaults.connectorWidth = clamp(num(o.strokeWidth, 2), 1, 12);
+    if (o.lineType === 'straight' || o.lineType === 'elbow' || o.lineType === 'curved') userDefaults.connectorLineType = o.lineType;
+    userDefaults.connectorDashed = !!o.dashed;
+    userDefaults.connectorArrowStart = !!o.arrowStart;
+    userDefaults.connectorArrowEnd = o.arrowEnd !== false;
+  }
+  if (o.type === 'draw') {
+    if (o.drawMode === 'highlighter') {
+      if (isColor(o.stroke)) userDefaults.hlColor = o.stroke;
+      userDefaults.hlWidth = clamp(num(o.strokeWidth, 22), 1, 48);
+    } else {
+      if (isColor(o.stroke)) userDefaults.penColor = o.stroke;
+      userDefaults.penWidth = clamp(num(o.strokeWidth, 3), 1, 24);
+    }
+  }
+  return o.type === 'sticky' || o.type === 'text' || o.type === 'shape' || o.type === 'connector' || o.type === 'draw';
+}
+function styleDefaultName(o) {
+  if (!o) return 'objects';
+  if (o.type === 'sticky') return 'stickies';
+  if (o.type === 'text') return 'text';
+  if (o.type === 'shape') return 'shapes';
+  if (o.type === 'connector') return 'connectors';
+  if (o.type === 'draw' && o.drawMode === 'highlighter') return 'highlighter strokes';
+  if (o.type === 'draw') return 'pen strokes';
+  return 'objects';
+}
+function captureDefaultsFromSelection() {
+  const sels = selectedObjs().filter(o => ['sticky', 'text', 'shape', 'connector', 'draw'].includes(o.type));
+  if (!sels.length) { toast('Select a sticky, text, shape, line, or stroke'); return; }
+  for (const o of sels) absorbObjectStyle(o);
+  commitUserDefaults();
+  toast(sels.length === 1 ? ('Saved as the default for new ' + styleDefaultName(sels[0])) : 'Saved as the default for new objects');
+}
+function useBackgroundForNewBoards() {
+  if (!isColor(board.background)) return;
+  userDefaults.background = board.background;
+  userDefaults.grid = !!board.grid;
+  commitUserDefaults();
+  toast('New boards will use this background');
+}
+function resetUserDefaults(opts) {
+  userDefaults = builtinUserDefaults();
+  if (opts && opts.silent) { applyUserDefaultsToUi(); return; }
+  commitUserDefaults();
+  toast('Defaults reset');
+}
+function defRow(label, control) {
+  return '<div class="def-row"><span class="def-lab">' + label + '</span><span class="def-ctl">' + control + '</span></div>';
+}
+function defSelect(key, value, options, label) {
+  return '<select data-def="' + key + '" aria-label="' + label + '">' + options.map(pair =>
+    '<option value="' + escapeHtml(pair[0]) + '"' + (pair[0] === value ? ' selected' : '') + '>' + escapeHtml(pair[1]) + '</option>'
+  ).join('') + '</select>';
+}
+function renderDefaultsPanel() {
+  const body = $('defaultsBody');
+  if (!body) return;
+  const mode = userDefaults.fontSizeMode === 'fixed' ? 'fixed' : 'auto';
+  const fontOptions = [['', 'Default']].concat(TEXT_FONTS.map(f => [f.id, f.label]));
+  const sizeSeg = '<div class="def-seg"><button type="button" data-def-act="font-auto" class="' + (mode === 'auto' ? 'on' : '') + '">Auto</button><button type="button" data-def-act="font-fixed" class="' + (mode === 'fixed' ? 'on' : '') + '">Size</button></div>' +
+    '<input data-def="font-size" type="number" inputmode="numeric" min="' + FONT_SIZE_MIN + '" max="' + FONT_SIZE_MAX + '" step="1" value="' + clampFontSize(userDefaults.fontSize, 18) + '" aria-label="Default font size">';
+  body.innerHTML =
+    '<p class="def-hint">New objects and new boards use these. Anything already on a board stays as it is.</p>' +
+    '<h4>Text</h4>' +
+    defRow('Font', defSelect('font', userDefaults.fontFamily || '', fontOptions, 'Default font')) +
+    defRow('Color', '<input type="color" data-def="text-color" value="' + colorInputValue(userDefaults.textColor, '#1c1e24') + '" aria-label="Default text color"><button type="button" class="def-mini' + (isColor(userDefaults.textColor) ? '' : ' on') + '" data-def-act="text-auto">Auto</button>') +
+    defRow('Size', sizeSeg) +
+    '<h4>Sticky</h4>' +
+    defRow('Color', '<input type="color" data-def="sticky-color" value="' + colorInputValue(userDefaults.stickyColor, '#fff9b1') + '" aria-label="Default sticky color">') +
+    '<h4>Shape</h4>' +
+    defRow('Fill', '<input type="color" data-def="shape-fill" value="' + colorInputValue(userDefaults.shapeFill, '#ffffff') + '" aria-label="Default shape fill"><button type="button" class="def-mini' + (userDefaults.shapeFill === 'transparent' ? ' on' : '') + '" data-def-act="shape-fill-none">None</button>') +
+    defRow('Stroke', '<input type="color" data-def="shape-stroke" value="' + colorInputValue(userDefaults.shapeStroke, '#1c1e24') + '" aria-label="Default shape stroke">') +
+    defRow('Width', '<input data-def="shape-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.shapeStrokeWidth, 2), 1, 24) + '" aria-label="Default shape stroke width">') +
+    '<h4>Connector</h4>' +
+    defRow('Color', '<input type="color" data-def="line-color" value="' + colorInputValue(userDefaults.connectorColor, defaultInk()) + '" aria-label="Default connector color"><button type="button" class="def-mini' + (isColor(userDefaults.connectorColor) ? '' : ' on') + '" data-def-act="line-auto">Auto</button>') +
+    defRow('Line', defSelect('line-type', userDefaults.connectorLineType || 'elbow', [['straight', 'Straight'], ['elbow', 'Elbow'], ['curved', 'Curve']], 'Default connector style')) +
+    defRow('Style', '<button type="button" class="def-mini' + (userDefaults.connectorDashed ? '' : ' on') + '" data-def-act="dash-solid">Solid</button><button type="button" class="def-mini' + (userDefaults.connectorDashed ? ' on' : '') + '" data-def-act="dash-dash">Dash</button>') +
+    defRow('Arrows', '<button type="button" class="def-mini' + (userDefaults.connectorArrowEnd !== false ? ' on' : '') + '" data-def-act="arrow-end">End</button><button type="button" class="def-mini' + (userDefaults.connectorArrowStart ? ' on' : '') + '" data-def-act="arrow-start">Start</button>') +
+    defRow('Width', '<input data-def="line-width" type="range" min="1" max="12" value="' + clamp(num(userDefaults.connectorWidth, 2), 1, 12) + '" aria-label="Default connector width">') +
+    '<h4>Pen</h4>' +
+    defRow('Color', '<input type="color" data-def="pen-color" value="' + colorInputValue(userDefaults.penColor, defaultInk()) + '" aria-label="Default pen color"><button type="button" class="def-mini' + (isColor(userDefaults.penColor) ? '' : ' on') + '" data-def-act="pen-auto">Auto</button>') +
+    defRow('Width', '<input data-def="pen-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.penWidth, 3), 1, 24) + '" aria-label="Default pen width">') +
+    '<h4>Highlighter</h4>' +
+    defRow('Color', '<input type="color" data-def="hl-color" value="' + colorInputValue(userDefaults.hlColor, '#ffe566') + '" aria-label="Default highlighter color">') +
+    '<h4>New boards</h4>' +
+    defRow('Background', '<input type="color" data-def="bg-color" value="' + colorInputValue(userDefaults.background, '#000000') + '" aria-label="Default background">') +
+    defRow('Grid', '<button type="button" class="def-mini' + (userDefaults.grid !== false ? ' on' : '') + '" data-def-act="grid">' + (userDefaults.grid !== false ? 'Grid on' : 'Grid off') + '</button>') +
+    '<button type="button" class="def-reset" data-def-act="reset">Reset to built-in defaults</button>' +
+    '<p id="defaultsStatus"></p>';
+  paintDefaultsStatus();
+}
+function onDefaultsField(e) {
+  const el = e.target.closest('[data-def]');
+  if (!el || !el.dataset) return;
+  const key = el.dataset.def;
+  if (key === 'font') {
+    userDefaults.fontFamily = FONT_BY_ID[el.value] ? el.value : '';
+    if (userDefaults.fontFamily) ensureFont(userDefaults.fontFamily);
+  } else if (key === 'font-size') {
+    const n = pendingFontSize(el.value, e.type === 'change');
+    if (n == null) return;
+    userDefaults.fontSize = n;
+    userDefaults.fontSizeMode = 'fixed';
+  } else if (key === 'text-color') userDefaults.textColor = el.value;
+  else if (key === 'sticky-color') userDefaults.stickyColor = el.value;
+  else if (key === 'shape-fill') userDefaults.shapeFill = el.value;
+  else if (key === 'shape-stroke') userDefaults.shapeStroke = el.value;
+  else if (key === 'shape-width') userDefaults.shapeStrokeWidth = clamp(+el.value || 2, 1, 24);
+  else if (key === 'line-color') userDefaults.connectorColor = el.value;
+  else if (key === 'line-type') {
+    if (el.value === 'straight' || el.value === 'elbow' || el.value === 'curved') userDefaults.connectorLineType = el.value;
+  } else if (key === 'line-width') userDefaults.connectorWidth = clamp(+el.value || 2, 1, 12);
+  else if (key === 'pen-color') userDefaults.penColor = el.value;
+  else if (key === 'pen-width') userDefaults.penWidth = clamp(+el.value || 3, 1, 24);
+  else if (key === 'hl-color') userDefaults.hlColor = el.value;
+  else if (key === 'bg-color') userDefaults.background = el.value;
+  else return;
+  commitUserDefaults({ rerender: false });
+}
+function onDefaultsClick(e) {
+  const btn = e.target.closest('[data-def-act]');
+  if (!btn) return;
+  const act = btn.dataset.defAct;
+  if (act === 'reset') { resetUserDefaults(); return; }
+  if (act === 'font-auto') userDefaults.fontSizeMode = 'auto';
+  else if (act === 'font-fixed') userDefaults.fontSizeMode = 'fixed';
+  else if (act === 'text-auto') userDefaults.textColor = '';
+  else if (act === 'pen-auto') userDefaults.penColor = '';
+  else if (act === 'line-auto') userDefaults.connectorColor = '';
+  else if (act === 'shape-fill-none') userDefaults.shapeFill = userDefaults.shapeFill === 'transparent' ? '#ffffff' : 'transparent';
+  else if (act === 'dash-solid') userDefaults.connectorDashed = false;
+  else if (act === 'dash-dash') userDefaults.connectorDashed = true;
+  else if (act === 'arrow-end') userDefaults.connectorArrowEnd = userDefaults.connectorArrowEnd === false;
+  else if (act === 'arrow-start') userDefaults.connectorArrowStart = !userDefaults.connectorArrowStart;
+  else if (act === 'grid') userDefaults.grid = userDefaults.grid === false;
+  else return;
+  commitUserDefaults({ rerender: true });
+}
+function openDefaultsPanel(open) {
+  const panel = $('defaultsPanel');
+  if (!panel) return;
+  const next = open == null ? !panel.classList.contains('open') : !!open;
+  if (next) {
+    $('templatesPanel').classList.remove('open');
+    $('framesPanel').classList.remove('open');
+    $('layersPanel').classList.remove('open');
+    if (userDefaults.fontFamily) ensureFont(userDefaults.fontFamily);
+    ensureCatalogFonts();
+    renderDefaultsPanel();
+  }
+  panel.classList.toggle('open', next);
+}
 function applyBoardChrome() {
   const bg = isColor(board.background) ? board.background : '#000000';
   board.background = bg;
@@ -2079,6 +2580,7 @@ function applyBoardChrome() {
   syncDefaultInk();
 }
 function readBoardChrome(data) {
+  boardUsesDefaultChrome = false;
   if (data && isColor(data.background)) board.background = data.background;
   if (data && typeof data.grid === 'boolean') board.grid = data.grid;
   if (data && Array.isArray(data.layers)) board.layers = normalizeLayers(data.layers);
@@ -2089,6 +2591,7 @@ function readBoardChrome(data) {
 }
 function setBackground(color) {
   if (!isColor(color)) return;
+  boardUsesDefaultChrome = false;
   beginGesture();
   board.background = color;
   applyBoardChrome();
@@ -2096,6 +2599,7 @@ function setBackground(color) {
   if (typeof refreshFlyoutSwatches === 'function') refreshFlyoutSwatches();
 }
 function toggleGrid() {
+  boardUsesDefaultChrome = false;
   beginGesture();
   board.grid = !board.grid;
   applyBoardChrome();
@@ -3354,7 +3858,7 @@ function buildChrome() {
   $('penModeBtn').innerHTML = icon('pen', 16);
   $('bgMenu').innerHTML = '<h4>BACKGROUND</h4><div class="bg-presets">' + BACKGROUNDS.map(b =>
     '<button type="button" data-bg="' + b.color + '" title="' + b.name + '" aria-label="' + b.name + '" class="' + (b.wide ? 'bg-wide' : '') + '" style="background:' + b.color + '">' + (b.wide ? b.name : '') + '</button>'
-  ).join('') + '</div><label class="bg-custom">Custom<input id="bgCustom" type="color" value="' + board.background + '"></label>';
+  ).join('') + '</div><label class="bg-custom">Custom<input id="bgCustom" type="color" value="' + board.background + '"></label><button type="button" class="bg-use" id="bgUseDefault">Use for new boards</button>';
   const lab = (glyph, text) => icon(glyph, 14) + '<span class="btn-lab">' + text + '</span>';
   $('focusBtn').innerHTML = lab('focus', '[ FOCUS ]');
   $('framesBtn').innerHTML = lab('frames', '[ FRAME ]');
@@ -3363,7 +3867,7 @@ function buildChrome() {
   $('moreBtn').innerHTML = lab('more', '[ MORE ]');
   $('shareBtn').innerHTML = lab('share', '[ SHARE ]');
   syncFullscreenButton();
-  ['framesClose', 'layersClose', 'tplClose'].forEach(id => { const el = $(id); if (el) el.innerHTML = icon('close', 16); });
+  ['framesClose', 'layersClose', 'tplClose', 'defaultsClose'].forEach(id => { const el = $(id); if (el) el.innerHTML = icon('close', 16); });
   $('presentPrev').innerHTML = icon('chevL', 16);
   $('presentNext').innerHTML = icon('chevR', 16);
   $('layerAdd').innerHTML = icon('plus', 16);
@@ -3380,7 +3884,8 @@ function buildChrome() {
     ['focus', 'focus', 'Focus mode'],
     ['frames', 'frames', 'Frames'],
     ['layers', 'layers', 'Layers'],
-    ['full', 'fullscreen', 'Full screen']
+    ['full', 'fullscreen', 'Full screen'],
+    ['defaults', 'panels', 'Defaults']
   ].map(([id, glyph, label]) => '<button type="button" data-more="' + id + '">' + icon(glyph, 16) + '<span>' + label + '</span></button>').join('');
   layoutTopRight();
   $('flySticky').innerHTML = flyHead('<h4>STICKY COLOR</h4>') + '<div class="swatches" id="stickySwatches"></div>';
@@ -3537,7 +4042,7 @@ function setHideWhileDraw(on) {
 }
 function closePanelsOnSmallScreen() {
   if (window.innerWidth > 760) return;
-  ['framesPanel', 'layersPanel', 'templatesPanel'].forEach(id => {
+  ['framesPanel', 'layersPanel', 'templatesPanel', 'defaultsPanel'].forEach(id => {
     const el = $(id);
     if (el) el.classList.remove('open');
   });
@@ -3642,7 +4147,7 @@ function wireFocusChrome() {
 }
 function setTool(tool) {
   if (tool === 'image') { $('fileImage').click(); return; }
-  if (tool === 'template') { $('templatesPanel').classList.toggle('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return; }
+  if (tool === 'template') { $('templatesPanel').classList.toggle('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); $('defaultsPanel').classList.remove('open'); return; }
   if (tool === 'help') { $('shortcuts').classList.toggle('open'); return; }
   ui.tool = tool;
   if (state.editingId) finishEdit();
@@ -3732,6 +4237,7 @@ function buildContextBar() {
   if (multi) html += iconBtn('group', 'group', 'Group (Ctrl+G)');
   if (grouped) html += iconBtn('ungroup', 'ungroup', 'Ungroup');
   if (pdfTargetFromSelection()) html += segBtn('open-pdf', 'Open PDF', false);
+  if (sels.some(o => ['sticky', 'text', 'shape', 'connector', 'draw'].includes(o.type))) html += labelBtn('make-default', 'Make default');
   html += iconBtn('dup', 'copy', 'Duplicate');
   html += iconBtn(sels.every(o => o.locked) ? 'unlock' : 'lock', 'lock', 'Lock');
   html += iconBtn('front', 'front', 'Bring to front');
@@ -3903,6 +4409,7 @@ function onContextClick(e) {
   if (!btn) return;
   const act = btn.dataset.act;
   if (act === 'ink-text') { inkConvertFromSelection(); return; }
+  if (act === 'make-default') { captureDefaultsFromSelection(); return; }
   if (act === 'bold') applyStyle(o => { if (hasText(o)) o.fontWeight = isBold(o) ? 'normal' : 'bold'; });
   else if (act === 'italic') applyStyle(o => { if (hasText(o)) o.fontStyle = o.fontStyle === 'italic' ? 'normal' : 'italic'; });
   else if (act === 'underline') applyStyle(o => { if (hasText(o)) o.textDecoration = o.textDecoration === 'underline' ? 'none' : 'underline'; });
@@ -4143,23 +4650,28 @@ function penSample(ev, base) {
   return { x: wpt.x, y: wpt.y, w, t };
 }
 function placeSticky(x, y, w, h) {
-  const o = makeBase('sticky', {
+  const o = makeBase('sticky', Object.assign(freshTextFields('sticky'), {
     x: x - (w || 200) / 2, y: y - (h || 200) / 2, w: w || 200, h: h || 200,
-    fill: ui.stickyColor, textAlign: 'left', fontSizeMode: 'auto', fontSize: 20, fontWeight: '500', text: ''
-  });
+    fill: ui.stickyColor
+  }));
   refitAuto(o);
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
 function placeTextAt(x, y, w, h) {
-  const o = makeBase('text', { x, y, w: w || 200, h: h || 44, fontSize: 22, textAlign: 'left', fontSizeMode: 'auto', fill: 'transparent', color: defaultInk(), text: '' });
-  refitAuto(o);
+  const o = makeBase('text', Object.assign(freshTextFields('text'), {
+    x, y, w: w || 200, h: h || 44, fill: 'transparent'
+  }));
+  if (o.fontSizeMode === 'auto') refitAuto(o);
+  else growTextBox(o);
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
 function placeShape(x, y, w, h) {
-  const o = makeBase('shape', {
+  const fill = (userDefaults.shapeFill === 'transparent' || isColor(userDefaults.shapeFill)) ? userDefaults.shapeFill : '#ffffff';
+  const stroke = (userDefaults.shapeStroke === 'transparent' || isColor(userDefaults.shapeStroke)) ? userDefaults.shapeStroke : '#1c1e24';
+  const o = makeBase('shape', Object.assign(freshTextFields('shape'), {
     x, y, w: Math.max(16, w), h: Math.max(16, h), shape: ui.shape,
-    fill: '#ffffff', stroke: '#1c1e24', strokeWidth: 2, textAlign: 'left', vAlign: 'top', fontSizeMode: 'auto', fontSize: 16, text: ''
-  });
+    fill, stroke, strokeWidth: clamp(num(userDefaults.shapeStrokeWidth, 2), 1, 24)
+  }));
   refitAuto(o);
   parentNew(o); addObject(o); state.selection = [o.id]; return o;
 }
@@ -4580,7 +5092,7 @@ function resizeFrame(pointer, start, handle, shift) {
 }
 function onPointerDown(e) {
   if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
-  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
@@ -4898,13 +5410,16 @@ function onPointerMove(e) {
     if (w < 2 && h < 2) { clearDraft(); return; }
     const kind = interaction.kind;
     if (kind === 'sticky') {
-      const draft = previewBase('sticky', { x, y, w: Math.max(8, w), h: Math.max(8, h), fill: ui.stickyColor, fontWeight: '500', textAlign: 'left', fontSizeMode: 'auto' });
+      const draft = previewBase('sticky', Object.assign(freshTextFields('sticky'), { x, y, w: Math.max(8, w), h: Math.max(8, h), fill: ui.stickyColor }));
       refitAuto(draft); setDraft(draft);
     } else if (kind === 'text') {
-      const draft = previewBase('text', { x, y, w: Math.max(8, w), h: Math.max(8, h), fontSize: 22, textAlign: 'left', fontSizeMode: 'auto' });
+      const draft = previewBase('text', Object.assign(freshTextFields('text'), { x, y, w: Math.max(8, w), h: Math.max(8, h), fill: 'transparent' }));
       refitAuto(draft); setDraft(draft);
     } else if (kind === 'shape') {
-      const draft = previewBase('shape', { x, y, w: Math.max(8, w), h: Math.max(8, h), shape: ui.shape, fill: '#fff', stroke: '#1c1e24', strokeWidth: 2, textAlign: 'left', vAlign: 'top', fontSizeMode: 'auto' });
+      const draft = previewBase('shape', Object.assign(freshTextFields('shape'), {
+        x, y, w: Math.max(8, w), h: Math.max(8, h), shape: ui.shape,
+        fill: userDefaults.shapeFill, stroke: userDefaults.shapeStroke, strokeWidth: userDefaults.shapeStrokeWidth
+      }));
       refitAuto(draft); setDraft(draft);
     }
     else if (kind === 'frame') setDraft(previewBase('frame', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Frame', stroke: frameStroke(), strokeWidth: 2, fill: 'transparent' }));
@@ -5627,8 +6142,9 @@ function wireLayersPanel() {
 function toggleLayersPanel() {
   const panel = $('layersPanel');
   const open = panel.classList.toggle('open');
-  if (open) {
+    if (open) {
     $('templatesPanel').classList.remove('open');
+    $('defaultsPanel').classList.remove('open');
     if (window.innerWidth < 760) $('framesPanel').classList.remove('open');
     renderLayersPanel();
   }
@@ -5778,8 +6294,8 @@ function onKeyDown(e) {
     if ($('shortcuts').classList.contains('open')) { $('shortcuts').classList.remove('open'); return; }
     if (state.editingId || (typingTarget(e.target) && e.target.classList.contains('text-edit'))) { finishEdit(); return; }
     if (toolFlyoutOpen()) { closeToolFlyout(); return; }
-    if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open') || $('layersPanel').classList.contains('open')) {
-      $('templatesPanel').classList.remove('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); return;
+    if ($('templatesPanel').classList.contains('open') || $('framesPanel').classList.contains('open') || $('layersPanel').classList.contains('open') || $('defaultsPanel').classList.contains('open')) {
+      $('templatesPanel').classList.remove('open'); $('framesPanel').classList.remove('open'); $('layersPanel').classList.remove('open'); $('defaultsPanel').classList.remove('open'); return;
     }
     if (interaction) {
       const hid = interaction.hidChrome;
@@ -7301,6 +7817,8 @@ function showMenu(x, y, hit) {
       items.push(['Remove background', () => removeImageBackground(hit), 'image']);
       if (hit.originalBlobId) items.push(['Restore original', () => restoreImageOriginal(hit), 'undo']);
     }
+    if (['sticky', 'text', 'shape', 'connector', 'draw'].includes(hit.type))
+      items.push(['Make default', () => captureDefaultsFromSelection(), 'panels']);
     items.push(['Link to...', () => openLinkDialog(), 'link']);
     if (selectedObjs().some(o => o.link)) {
       items.push(['Edit link', () => openLinkDialog(), 'link']);
@@ -7542,12 +8060,18 @@ function wire() {
     placeClusterMenu($('bgMenu'), $('bgBtn'));
   });
   $('bgMenu').addEventListener('click', (e) => {
+    if (e.target.closest('#bgUseDefault')) {
+      useBackgroundForNewBoards();
+      $('bgMenu').classList.remove('open');
+      return;
+    }
     const b = e.target.closest('[data-bg]');
     if (!b) return;
     setBackground(b.dataset.bg);
   });
   $('bgCustom').addEventListener('focus', () => beginGesture());
   $('bgCustom').addEventListener('input', (e) => {
+    boardUsesDefaultChrome = false;
     board.background = e.target.value;
     applyBoardChrome();
     scheduleSave();
@@ -7569,6 +8093,7 @@ function wire() {
     const b = e.target.closest('[data-more]');
     if (!b) return;
     toggleMore(false);
+    if (b.dataset.more === 'defaults') { openDefaultsPanel(true); return; }
     const target = { focus: 'focusBtn', frames: 'framesBtn', layers: 'layersBtn', full: 'fullBtn' }[b.dataset.more];
     if (target && $(target)) $(target).click();
   });
@@ -7644,7 +8169,7 @@ function wire() {
     if (!cloud.client || !cloud.user) return;
     const name = $('newBoardName').value.trim() || 'Untitled board';
     const { data, error } = await cloud.client.from('boards').insert({
-      name, settings: { background: board.background, grid: !!board.grid, layers: defaultLayers(), activeLayer: 'ly1' }
+      name, settings: newBoardSettings()
     }).select().single();
     if (error) { toast(error.message || 'Could not create the board'); return; }
     $('newBoardName').value = '';
@@ -7653,6 +8178,7 @@ function wire() {
   $('framesBtn').addEventListener('click', () => {
     $('framesPanel').classList.toggle('open');
     $('templatesPanel').classList.remove('open');
+    $('defaultsPanel').classList.remove('open');
     if (window.innerWidth < 760) $('layersPanel').classList.remove('open');
     renderFramesPanel();
   });
@@ -7665,6 +8191,10 @@ function wire() {
   document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
   wireLayersPanel();
   $('tplClose').addEventListener('click', () => $('templatesPanel').classList.remove('open'));
+  $('defaultsClose').addEventListener('click', () => openDefaultsPanel(false));
+  $('defaultsPanel').addEventListener('input', onDefaultsField);
+  $('defaultsPanel').addEventListener('change', onDefaultsField);
+  $('defaultsPanel').addEventListener('click', onDefaultsClick);
   $('framesList').addEventListener('click', (e) => {
     const ord = e.target.closest('[data-ord]');
     if (ord) { moveFrameOrder(ord.dataset.id, +ord.dataset.ord); return; }
@@ -9260,10 +9790,13 @@ function syncMediaChrome() {
 
 function init() {
   loadChromePrefs();
+  loadUserDefaultsLocal();
+  applyUserDefaultsToUi();
   wire();
   applyFocusMode(focusMode, false);
   closePanelsOnSmallScreen();
   const loaded = loadNow();
+  if (!loaded) applyDefaultBoardChrome();
   if (!ui.camLoaded) centerOrigin();
   applyBoardChrome();
   updateCamera();
@@ -9279,6 +9812,8 @@ function runSelfTest() {
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   try {
     saveEnabled = false;
+    userDefaultsPersist = false;
+    resetUserDefaults({ silent: true });
     state.objects = []; state.selection = []; undoStack = []; redoStack = []; historyBefore = null;
     const a = placeShape(0, 0, 120, 80); a.id = a.id;
     const b = placeShape(300, 40, 120, 80);
@@ -9735,6 +10270,57 @@ function runSelfTest() {
       localStorage.removeItem('whiteboard.focus');
       localStorage.removeItem('whiteboard.flyoutsClosed');
     } catch (err) {}
+    const beforeSticky = placeSticky(8000, 8000);
+    check(beforeSticky.fill === '#FFF9B1' && beforeSticky.fontSizeMode === 'auto' && !beforeSticky.fontFamily && beforeSticky.textAlign === 'left', 'builtin defaults still make a yellow auto sticky');
+    userDefaults.stickyColor = '#FF6B9A';
+    userDefaults.textColor = '#4C6FFF';
+    userDefaults.fontFamily = 'VT323';
+    userDefaults.fontSizeMode = 'fixed';
+    userDefaults.fontSize = 36;
+    userDefaults.shapeFill = '#D6E4FF';
+    userDefaults.shapeStroke = '#1e3a8a';
+    userDefaults.background = '#0000aa';
+    userDefaults.grid = false;
+    applyUserDefaultsToUi();
+    const customSticky = placeSticky(8400, 8000);
+    const customText = placeTextAt(8400, 8400);
+    const customShape = placeShape(8800, 8000, 120, 80);
+    check(customSticky.fill === '#FF6B9A' && customSticky.color === '#4C6FFF' && customSticky.fontFamily === 'VT323' && customSticky.fontSizeMode === 'fixed' && customSticky.fontSize === 36, 'new sticky uses custom defaults');
+    check(customText.color === '#4C6FFF' && customText.fontFamily === 'VT323' && customText.fontSizeMode === 'fixed' && customText.fontSize === 36, 'new text uses custom defaults');
+    check(customShape.fill === '#D6E4FF' && customShape.stroke === '#1e3a8a' && customShape.fontFamily === 'VT323', 'new shape uses custom defaults');
+    check(beforeSticky.fill === '#FFF9B1' && beforeSticky.fontSizeMode === 'auto' && !beforeSticky.fontFamily, 'an existing sticky is left alone');
+    const boardBefore = board.background;
+    const settings = newBoardSettings();
+    check(settings.background === '#0000aa' && settings.grid === false && board.background === boardBefore, 'new boards take the background default without editing this board');
+    state.selection = [customSticky.id];
+    customSticky.fill = '#86EFAC';
+    customSticky.fontSizeMode = 'auto';
+    captureDefaultsFromSelection();
+    const made = placeSticky(9000, 8000);
+    check(made.fill === '#86EFAC' && made.fontSizeMode === 'auto' && ui.stickyColor === '#86EFAC', 'make default feeds the next sticky');
+    check(beforeSticky.fill === '#FFF9B1', 'make default does not restyle existing stickies');
+    openDefaultsPanel(true);
+    check($('defaultsPanel').classList.contains('open') && $('defaultsBody').textContent.indexOf('Reset to built-in defaults') >= 0 && $('defaultsBody').textContent.indexOf('VT323') >= 0, 'defaults panel lists fonts and reset');
+    check($('moreMenu').textContent.indexOf('Defaults') >= 0, 'more menu includes defaults');
+    check($('bgMenu').textContent.indexOf('Use for new boards') >= 0, 'background menu can save the board look');
+    check(isMissingPrefsTable({ code: 'PGRST205', message: 'Could not find the table public.user_prefs in the schema cache' }), 'a missing prefs table is detected');
+    check(!isMissingPrefsTable({ code: '42501', message: 'permission denied for table user_prefs' }), 'a permission error is not treated as a missing table');
+    const keptDefaults = localStorage.getItem(USER_DEFAULTS_LS);
+    userDefaultsPersist = true;
+    userDefaults.stickyColor = '#F5D90A';
+    userDefaults.dirty = true;
+    userDefaults.updatedAt = '2026-01-01T00:00:00.000Z';
+    writeUserDefaultsCache();
+    userDefaults.stickyColor = '#FFF9B1';
+    loadUserDefaultsLocal();
+    check(userDefaults.stickyColor === '#F5D90A', 'defaults round-trip through localStorage');
+    if (keptDefaults == null) localStorage.removeItem(USER_DEFAULTS_LS);
+    else localStorage.setItem(USER_DEFAULTS_LS, keptDefaults);
+    userDefaultsPersist = false;
+    resetUserDefaults({ silent: true });
+    const resetSticky = placeSticky(9200, 8000);
+    check(resetSticky.fill === '#FFF9B1' && resetSticky.fontSizeMode === 'auto' && !resetSticky.fontFamily, 'reset restores builtin sticky defaults');
+    openDefaultsPanel(false);
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
