@@ -796,6 +796,9 @@ try {
   }
   #defaultsPanel .def-lab { font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; }
   #defaultsPanel .def-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #defaultsPanel .def-colors { align-items: flex-start; flex-direction: column; }
+  #defaultsPanel .def-swatches { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+  #defaultsPanel .def-swatches .swatch { width: 24px; height: 24px; flex: none; }
   #defaultsPanel select, #defaultsPanel input[type="number"] {
     background: #000; color: var(--fg); border: 1px solid var(--fg); height: 32px; font-size: 16px; max-width: 180px;
   }
@@ -1270,8 +1273,8 @@ const BACKGROUNDS = [
   { name: 'Charcoal', color: '#2b2e35', dot: '#5c6370' },
   { name: 'Black', color: '#121316', dot: '#3c414c' }
 ];
-const PALETTE = ['#FFF9B1','#F5D90A','#FF9F1C','#F24726','#FF6B9A','#E07BE0','#A78BFA','#4C6FFF','#38BDF8','#2DD4BF','#86EFAC','#FFFFFF','#E5E7EB','#1F2937','transparent'];
 const PEN_COLORS = ['#33FF66','#FFB000','#1C1E24','#F24726','#FF9F1C','#16A34A','#4C6FFF','#A78BFA','#FFFFFF'];
+const PALETTE = PEN_COLORS.slice();
 const HL_COLORS = ['#FFE566','#86EFAC','#FF9AD5','#7DD3FC','#FDBA74'];
 const EMOJIS = ['😀','😁','😂','😊','😍','🤔','😎','😢','👍','👏','🙏','🔥','⭐','❤️','✅','❌','💡','📌','🎯','🚀','🎉','✨','💬','🧠','👀','💪','⚠️','📝','📊','🏁','🧩','💯'];
 const SHAPE_NAMES = ['rect','roundRect','ellipse','triangle','diamond','star','arrow','parallelogram','hexagon','pentagon','chevron','cloud'];
@@ -2448,6 +2451,34 @@ function resetUserDefaults(opts) {
   commitUserDefaults();
   toast('Defaults reset');
 }
+function defColorRow(label, control) {
+  return '<div class="def-row def-colors"><span class="def-lab">' + label + '</span><span class="def-ctl def-swatches">' + control + '</span></div>';
+}
+function defSwatches(key, colors, current) {
+  const cur = String(current || '').toLowerCase();
+  const buttons = colors.map(c => {
+    const on = String(c).toLowerCase() === cur;
+    const cls = 'swatch' + (on ? ' active' : '') + (c === 'transparent' ? ' checker' : '');
+    const bg = c === 'transparent' ? '' : 'background:' + c;
+    const title = c === 'transparent' ? 'None' : c;
+    return '<button type="button" class="' + cls + '" data-def="' + key + '" data-color="' + c + '" style="' + bg + '" title="' + title + '" aria-label="' + title + '"></button>';
+  }).join('');
+  const fallback = colors.find(c => c !== 'transparent') || '#33ff66';
+  const customVal = colorInputValue(current, fallback);
+  return buttons + '<label class="swatch custom" title="Custom color">+<input type="color" data-def="' + key + '" value="' + customVal + '" aria-label="Custom ' + key + '"></label>';
+}
+function setDefaultsColor(key, color) {
+  if (key === 'text-color') userDefaults.textColor = color === 'transparent' ? '' : color;
+  else if (key === 'sticky-color' && color !== 'transparent') userDefaults.stickyColor = color;
+  else if (key === 'shape-fill') userDefaults.shapeFill = color;
+  else if (key === 'shape-stroke') userDefaults.shapeStroke = color;
+  else if (key === 'line-color') userDefaults.connectorColor = color === 'transparent' ? '' : color;
+  else if (key === 'pen-color') userDefaults.penColor = color === 'transparent' ? '' : color;
+  else if (key === 'hl-color' && color !== 'transparent') userDefaults.hlColor = color;
+  else if (key === 'bg-color' && isColor(color)) userDefaults.background = color;
+  else return false;
+  return true;
+}
 function defRow(label, control) {
   return '<div class="def-row"><span class="def-lab">' + label + '</span><span class="def-ctl">' + control + '</span></div>';
 }
@@ -2467,27 +2498,27 @@ function renderDefaultsPanel() {
     '<p class="def-hint">New objects and new boards use these. Anything already on a board stays as it is.</p>' +
     '<h4>Text</h4>' +
     defRow('Font', defSelect('font', userDefaults.fontFamily || '', fontOptions, 'Default font')) +
-    defRow('Color', '<input type="color" data-def="text-color" value="' + colorInputValue(userDefaults.textColor, '#1c1e24') + '" aria-label="Default text color"><button type="button" class="def-mini' + (isColor(userDefaults.textColor) ? '' : ' on') + '" data-def-act="text-auto">Auto</button>') +
+    defColorRow('Color', defSwatches('text-color', PEN_COLORS, userDefaults.textColor) + '<button type="button" class="def-mini' + (isColor(userDefaults.textColor) ? '' : ' on') + '" data-def-act="text-auto">Auto</button>') +
     defRow('Size', sizeSeg) +
     '<h4>Sticky</h4>' +
-    defRow('Color', '<input type="color" data-def="sticky-color" value="' + colorInputValue(userDefaults.stickyColor, '#fff9b1') + '" aria-label="Default sticky color">') +
+    defColorRow('Color', defSwatches('sticky-color', PEN_COLORS, userDefaults.stickyColor)) +
     '<h4>Shape</h4>' +
-    defRow('Fill', '<input type="color" data-def="shape-fill" value="' + colorInputValue(userDefaults.shapeFill, '#ffffff') + '" aria-label="Default shape fill"><button type="button" class="def-mini' + (userDefaults.shapeFill === 'transparent' ? ' on' : '') + '" data-def-act="shape-fill-none">None</button>') +
-    defRow('Stroke', '<input type="color" data-def="shape-stroke" value="' + colorInputValue(userDefaults.shapeStroke, '#1c1e24') + '" aria-label="Default shape stroke">') +
+    defColorRow('Fill', defSwatches('shape-fill', PEN_COLORS.concat(['transparent']), userDefaults.shapeFill)) +
+    defColorRow('Stroke', defSwatches('shape-stroke', PEN_COLORS.concat(['transparent']), userDefaults.shapeStroke)) +
     defRow('Width', '<input data-def="shape-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.shapeStrokeWidth, 2), 1, 24) + '" aria-label="Default shape stroke width">') +
     '<h4>Connector</h4>' +
-    defRow('Color', '<input type="color" data-def="line-color" value="' + colorInputValue(userDefaults.connectorColor, defaultInk()) + '" aria-label="Default connector color"><button type="button" class="def-mini' + (isColor(userDefaults.connectorColor) ? '' : ' on') + '" data-def-act="line-auto">Auto</button>') +
+    defColorRow('Color', defSwatches('line-color', PEN_COLORS, userDefaults.connectorColor) + '<button type="button" class="def-mini' + (isColor(userDefaults.connectorColor) ? '' : ' on') + '" data-def-act="line-auto">Auto</button>') +
     defRow('Line', defSelect('line-type', userDefaults.connectorLineType || 'elbow', [['straight', 'Straight'], ['elbow', 'Elbow'], ['curved', 'Curve']], 'Default connector style')) +
     defRow('Style', '<button type="button" class="def-mini' + (userDefaults.connectorDashed ? '' : ' on') + '" data-def-act="dash-solid">Solid</button><button type="button" class="def-mini' + (userDefaults.connectorDashed ? ' on' : '') + '" data-def-act="dash-dash">Dash</button>') +
     defRow('Arrows', '<button type="button" class="def-mini' + (userDefaults.connectorArrowEnd !== false ? ' on' : '') + '" data-def-act="arrow-end">End</button><button type="button" class="def-mini' + (userDefaults.connectorArrowStart ? ' on' : '') + '" data-def-act="arrow-start">Start</button>') +
     defRow('Width', '<input data-def="line-width" type="range" min="1" max="12" value="' + clamp(num(userDefaults.connectorWidth, 2), 1, 12) + '" aria-label="Default connector width">') +
     '<h4>Pen</h4>' +
-    defRow('Color', '<input type="color" data-def="pen-color" value="' + colorInputValue(userDefaults.penColor, defaultInk()) + '" aria-label="Default pen color"><button type="button" class="def-mini' + (isColor(userDefaults.penColor) ? '' : ' on') + '" data-def-act="pen-auto">Auto</button>') +
+    defColorRow('Color', defSwatches('pen-color', PEN_COLORS, userDefaults.penColor) + '<button type="button" class="def-mini' + (isColor(userDefaults.penColor) ? '' : ' on') + '" data-def-act="pen-auto">Auto</button>') +
     defRow('Width', '<input data-def="pen-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.penWidth, 3), 1, 24) + '" aria-label="Default pen width">') +
     '<h4>Highlighter</h4>' +
-    defRow('Color', '<input type="color" data-def="hl-color" value="' + colorInputValue(userDefaults.hlColor, '#ffe566') + '" aria-label="Default highlighter color">') +
+    defColorRow('Color', defSwatches('hl-color', HL_COLORS, userDefaults.hlColor)) +
     '<h4>New boards</h4>' +
-    defRow('Background', '<input type="color" data-def="bg-color" value="' + colorInputValue(userDefaults.background, '#000000') + '" aria-label="Default background">') +
+    defColorRow('Background', defSwatches('bg-color', PEN_COLORS, userDefaults.background)) +
     defRow('Grid', '<button type="button" class="def-mini' + (userDefaults.grid !== false ? ' on' : '') + '" data-def-act="grid">' + (userDefaults.grid !== false ? 'Grid on' : 'Grid off') + '</button>') +
     '<button type="button" class="def-reset" data-def-act="reset">Reset to built-in defaults</button>' +
     '<p id="defaultsStatus"></p>';
@@ -2519,9 +2550,15 @@ function onDefaultsField(e) {
   else if (key === 'hl-color') userDefaults.hlColor = el.value;
   else if (key === 'bg-color') userDefaults.background = el.value;
   else return;
-  commitUserDefaults({ rerender: false });
+  const isColorField = key === 'text-color' || key === 'sticky-color' || key === 'shape-fill' || key === 'shape-stroke' || key === 'line-color' || key === 'pen-color' || key === 'hl-color' || key === 'bg-color';
+  commitUserDefaults({ rerender: isColorField && e.type === 'change' });
 }
 function onDefaultsClick(e) {
+  const sw = e.target.closest('#defaultsPanel .swatch[data-color]');
+  if (sw && sw.dataset.def && setDefaultsColor(sw.dataset.def, sw.dataset.color)) {
+    commitUserDefaults({ rerender: true });
+    return;
+  }
   const btn = e.target.closest('[data-def-act]');
   if (!btn) return;
   const act = btn.dataset.defAct;
@@ -3943,7 +3980,7 @@ function miniShape(name) {
   return '<svg width="20" height="20" viewBox="-1 -1 24 24"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 }
 function refreshFlyoutSwatches() {
-  $('stickySwatches').innerHTML = swatchRow('sticky', PALETTE.filter(c => c !== 'transparent'), ui.stickyColor);
+  $('stickySwatches').innerHTML = swatchRow('sticky', PEN_COLORS, ui.stickyColor);
   $('stickyDot').style.background = ui.stickyColor;
   const colors = ui.tool === 'highlighter' ? HL_COLORS : PEN_COLORS;
   const cur = ui.tool === 'highlighter' ? ui.hlColor : ui.penColor;
@@ -4302,10 +4339,14 @@ function writeFontSize(size) {
     if (o.type === 'text' && o.fontSizeMode !== 'auto') growTextBox(o);
   }
 }
+function pickerColors(kind) {
+  if (kind === 'fill' || kind === 'stroke') return PEN_COLORS.concat(['transparent']);
+  return PEN_COLORS;
+}
 function popBtn(kind, color, title) {
   const bg = !color || color === 'transparent' ? '' : 'background:' + color;
   const cls = (!color || color === 'transparent') ? 'swatch checker' : 'swatch';
-  return '<div class="pop-anchor"><button type="button" class="mini-btn" data-act="pop" data-pop="' + kind + '" title="' + title + '"><i class="' + cls + '" style="' + bg + ';width:16px;height:16px;display:block;border:1px solid rgba(255,255,255,.35)"></i></button><div class="popover float" data-pop="' + kind + '"><div class="swatches">' + swatchRow(kind, PALETTE, color) + '</div></div></div>';
+  return '<div class="pop-anchor"><button type="button" class="mini-btn" data-act="pop" data-pop="' + kind + '" title="' + title + '"><i class="' + cls + '" style="' + bg + ';width:16px;height:16px;display:block;border:1px solid rgba(255,255,255,.35)"></i></button><div class="popover float" data-pop="' + kind + '"><div class="swatches">' + swatchRow(kind, pickerColors(kind), color) + '</div></div></div>';
 }
 function tog(act, ic, on, title) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + (title || act) + '">' + icon(ic, 16) + '</button>'; }
 function segBtn(act, label, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + label + '" style="width:auto;padding:0 8px;font-size:12px;font-weight:700">' + label + '</button>'; }
@@ -9854,7 +9895,36 @@ function runSelfTest() {
     const svg = objectSVG(a);
     check(svg.includes('path') || svg.includes('rect') || svg.includes('<path'), 'svg export emits shape');
     check(shapePath('star', 100, 100).indexOf('M') === 0, 'star path');
-    check(PALETTE.length >= 12, 'palette');
+    check(PEN_COLORS.length === 9, 'pen palette has nine colors');
+    check(PALETTE.length === PEN_COLORS.length && PALETTE.every((c, i) => c === PEN_COLORS[i]), 'shared palette matches the pen colors');
+    check(HL_COLORS.length === 5, 'highlighter keeps its own colors');
+    const stickyCols = [...$('stickySwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color);
+    check(stickyCols.length === 9 && stickyCols.every((c, i) => c === PEN_COLORS[i]), 'sticky swatches match the pen colors');
+    const lineCols = [...$('lineSwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color);
+    check(lineCols.length === 9 && lineCols.every((c, i) => c === PEN_COLORS[i]), 'connector swatches match the pen colors');
+    const prevInkTool = ui.tool;
+    ui.tool = 'highlighter';
+    refreshFlyoutSwatches();
+    const hlCols = [...$('penSwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color);
+    check(hlCols.length === HL_COLORS.length && hlCols.every((c, i) => c === HL_COLORS[i]), 'highlighter swatches stay on their own colors');
+    ui.tool = prevInkTool;
+    refreshFlyoutSwatches();
+    state.selection = [a.id];
+    contextKey = '';
+    buildContextBar();
+    const fillCols = [...contextBar.querySelectorAll('.popover[data-pop="fill"] [data-color]')].map(el => el.dataset.color);
+    const strokeCols = [...contextBar.querySelectorAll('.popover[data-pop="stroke"] [data-color]')].map(el => el.dataset.color);
+    const textCols = [...contextBar.querySelectorAll('.popover[data-pop="color"] [data-color]')].map(el => el.dataset.color);
+    check(fillCols.length === 10 && PEN_COLORS.every(c => fillCols.indexOf(c) >= 0) && fillCols.indexOf('transparent') >= 0, 'fill picker is the pen colors plus none');
+    check(strokeCols.length === 10 && strokeCols.indexOf('transparent') >= 0, 'stroke picker is the pen colors plus none');
+    check(textCols.length === 9 && textCols.indexOf('transparent') < 0 && PEN_COLORS.every(c => textCols.indexOf(c) >= 0), 'text color picker is the nine pen colors');
+    check(!!contextBar.querySelector('.popover[data-pop="fill"] .swatch.custom input'), 'fill picker keeps a custom color');
+    const keptColor = placeSticky(7000, 7000);
+    keptColor.fill = '#FF6B9A';
+    state.selection = [keptColor.id];
+    contextKey = '';
+    buildContextBar();
+    check(obj(keptColor.id).fill === '#FF6B9A', 'the color menu does not recolor an existing object');
     zoomToFit(state.objects, 40);
     check(camera.zoom > 0, 'zoom to fit');
     const san = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 10, h: 10, text: 'ok', fill: '#fff' });
@@ -10326,6 +10396,13 @@ function runSelfTest() {
     check(beforeSticky.fill === '#FFF9B1', 'make default does not restyle existing stickies');
     openDefaultsPanel(true);
     check($('defaultsPanel').classList.contains('open') && $('defaultsBody').textContent.indexOf('Reset to built-in defaults') >= 0 && $('defaultsBody').textContent.indexOf('VT323') >= 0, 'defaults panel lists fonts and reset');
+    const defSticky = [...$('defaultsBody').querySelectorAll('[data-def="sticky-color"][data-color]')].map(el => el.dataset.color);
+    const defFill = [...$('defaultsBody').querySelectorAll('[data-def="shape-fill"][data-color]')].map(el => el.dataset.color);
+    const defHl = [...$('defaultsBody').querySelectorAll('[data-def="hl-color"][data-color]')].map(el => el.dataset.color);
+    check(defSticky.length === 9 && defSticky.every((c, i) => c === PEN_COLORS[i]), 'defaults sticky colors match the pen');
+    check(defFill.length === 10 && defFill.indexOf('transparent') === 9, 'defaults shape fill adds none');
+    check(defHl.length === HL_COLORS.length && defHl.every((c, i) => c === HL_COLORS[i]), 'defaults highlighter keeps its own colors');
+    check(!!$('defaultsBody').querySelector('[data-def="sticky-color"][type="color"]'), 'defaults keeps a custom color picker');
     check($('moreMenu').textContent.indexOf('Defaults') >= 0, 'more menu includes defaults');
     check($('bgMenu').textContent.indexOf('Use for new boards') >= 0, 'background menu can save the board look');
     check(isMissingPrefsTable({ code: 'PGRST205', message: 'Could not find the table public.user_prefs in the schema cache' }), 'a missing prefs table is detected');
