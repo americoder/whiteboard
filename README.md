@@ -17,12 +17,12 @@ The only Supabase credential in the page is the publishable key. Do not put the 
 The project is already provisioned. The page talks to it directly:
 
 - URL: `https://envpotcffcocnwhqzyio.supabase.co`
-- Tables: `public.boards`, `public.board_objects` (soft deletes, realtime, owner-only RLS)
+- Tables: `public.boards`, `public.board_objects` (soft deletes, realtime, owner-only RLS), `public.user_prefs` (one row per user for Defaults; owner-only RLS)
 - Storage: private bucket `board-files`, 50 MB, path `<user id>/<board id>/<file id>-<filename>`
 
 Sign-in is email and password. Turn **email confirmation off** in the Supabase Auth settings so a new account can sign in immediately. While confirmation is on, sign-up creates the user but the password sign-in waits until the address is confirmed.
 
-No schema changes are required.
+Defaults sync through `public.user_prefs`. The migration is `supabase/migrations/20261211190500_user_prefs.sql`. Until that table exists, Defaults stay in this browser’s localStorage.
 
 ## Pages
 
