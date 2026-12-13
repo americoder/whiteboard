@@ -803,6 +803,8 @@ try {
   #defaultsPanel input[type="color"] {
     width: 44px; height: 28px; padding: 0; border: 1px solid var(--fg); background: #000; cursor: pointer;
   }
+  #defaultsPanel .def-swatches { margin: -2px 0 10px; }
+  #defaultsPanel .def-swatches .swatch { width: 22px; height: 22px; }
   #defaultsPanel input[type="range"] { width: 110px; }
   #defaultsPanel .def-mini, #defaultsPanel .def-seg button, #defaultsPanel .def-reset {
     background: #000; color: var(--fg); border: 1px solid var(--fg); min-height: 32px; padding: 4px 8px; font-size: 16px;
@@ -1270,7 +1272,6 @@ const BACKGROUNDS = [
   { name: 'Charcoal', color: '#2b2e35', dot: '#5c6370' },
   { name: 'Black', color: '#121316', dot: '#3c414c' }
 ];
-const PALETTE = ['#FFF9B1','#F5D90A','#FF9F1C','#F24726','#FF6B9A','#E07BE0','#A78BFA','#4C6FFF','#38BDF8','#2DD4BF','#86EFAC','#FFFFFF','#E5E7EB','#1F2937','transparent'];
 const PEN_COLORS = ['#33FF66','#FFB000','#1C1E24','#F24726','#FF9F1C','#16A34A','#4C6FFF','#A78BFA','#FFFFFF'];
 const HL_COLORS = ['#FFE566','#86EFAC','#FF9AD5','#7DD3FC','#FDBA74'];
 const EMOJIS = ['😀','😁','😂','😊','😍','🤔','😎','😢','👍','👏','🙏','🔥','⭐','❤️','✅','❌','💡','📌','🎯','🚀','🎉','✨','💬','🧠','👀','💪','⚠️','📝','📊','🏁','🧩','💯'];
@@ -2451,6 +2452,31 @@ function resetUserDefaults(opts) {
 function defRow(label, control) {
   return '<div class="def-row"><span class="def-lab">' + label + '</span><span class="def-ctl">' + control + '</span></div>';
 }
+function defPalette(label, kind, colors, current, extra) {
+  return defRow(label, extra || '') + '<div class="swatches def-swatches">' + swatchRow(kind, colors, current) + '</div>';
+}
+function applyDefaultSwatch(kind, color, opts) {
+  if (kind === 'def-text') userDefaults.textColor = color;
+  else if (kind === 'def-sticky') userDefaults.stickyColor = color;
+  else if (kind === 'def-fill') userDefaults.shapeFill = color;
+  else if (kind === 'def-stroke') userDefaults.shapeStroke = color;
+  else if (kind === 'def-line') userDefaults.connectorColor = color;
+  else if (kind === 'def-pen') userDefaults.penColor = color;
+  else if (kind === 'def-hl') userDefaults.hlColor = color;
+  else return false;
+  const rerender = !opts || opts.rerender !== false;
+  commitUserDefaults({ rerender: rerender });
+  if (!rerender) paintDefSwatches(kind, color);
+  return true;
+}
+function paintDefSwatches(kind, color) {
+  const root = $('defaultsBody');
+  if (!root) return;
+  root.querySelectorAll('.swatch[data-kind="' + kind + '"]').forEach(btn => {
+    if (!btn.dataset.color) return;
+    btn.classList.toggle('active', sameColor(btn.dataset.color, color));
+  });
+}
 function defSelect(key, value, options, label) {
   return '<select data-def="' + key + '" aria-label="' + label + '">' + options.map(pair =>
     '<option value="' + escapeHtml(pair[0]) + '"' + (pair[0] === value ? ' selected' : '') + '>' + escapeHtml(pair[1]) + '</option>'
@@ -2467,25 +2493,25 @@ function renderDefaultsPanel() {
     '<p class="def-hint">New objects and new boards use these. Anything already on a board stays as it is.</p>' +
     '<h4>Text</h4>' +
     defRow('Font', defSelect('font', userDefaults.fontFamily || '', fontOptions, 'Default font')) +
-    defRow('Color', '<input type="color" data-def="text-color" value="' + colorInputValue(userDefaults.textColor, '#1c1e24') + '" aria-label="Default text color"><button type="button" class="def-mini' + (isColor(userDefaults.textColor) ? '' : ' on') + '" data-def-act="text-auto">Auto</button>') +
+    defPalette('Color', 'def-text', PEN_COLORS, userDefaults.textColor, '<button type="button" class="def-mini' + (isColor(userDefaults.textColor) ? '' : ' on') + '" data-def-act="text-auto">Auto</button>') +
     defRow('Size', sizeSeg) +
     '<h4>Sticky</h4>' +
-    defRow('Color', '<input type="color" data-def="sticky-color" value="' + colorInputValue(userDefaults.stickyColor, '#fff9b1') + '" aria-label="Default sticky color">') +
+    defPalette('Color', 'def-sticky', PEN_COLORS, userDefaults.stickyColor, '') +
     '<h4>Shape</h4>' +
-    defRow('Fill', '<input type="color" data-def="shape-fill" value="' + colorInputValue(userDefaults.shapeFill, '#ffffff') + '" aria-label="Default shape fill"><button type="button" class="def-mini' + (userDefaults.shapeFill === 'transparent' ? ' on' : '') + '" data-def-act="shape-fill-none">None</button>') +
-    defRow('Stroke', '<input type="color" data-def="shape-stroke" value="' + colorInputValue(userDefaults.shapeStroke, '#1c1e24') + '" aria-label="Default shape stroke">') +
+    defPalette('Fill', 'def-fill', colorsForPicker('def-fill'), userDefaults.shapeFill, '<button type="button" class="def-mini' + (userDefaults.shapeFill === 'transparent' ? ' on' : '') + '" data-def-act="shape-fill-none">None</button>') +
+    defPalette('Stroke', 'def-stroke', colorsForPicker('def-stroke'), userDefaults.shapeStroke, '') +
     defRow('Width', '<input data-def="shape-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.shapeStrokeWidth, 2), 1, 24) + '" aria-label="Default shape stroke width">') +
     '<h4>Connector</h4>' +
-    defRow('Color', '<input type="color" data-def="line-color" value="' + colorInputValue(userDefaults.connectorColor, defaultInk()) + '" aria-label="Default connector color"><button type="button" class="def-mini' + (isColor(userDefaults.connectorColor) ? '' : ' on') + '" data-def-act="line-auto">Auto</button>') +
+    defPalette('Color', 'def-line', PEN_COLORS, userDefaults.connectorColor, '<button type="button" class="def-mini' + (isColor(userDefaults.connectorColor) ? '' : ' on') + '" data-def-act="line-auto">Auto</button>') +
     defRow('Line', defSelect('line-type', userDefaults.connectorLineType || 'elbow', [['straight', 'Straight'], ['elbow', 'Elbow'], ['curved', 'Curve']], 'Default connector style')) +
     defRow('Style', '<button type="button" class="def-mini' + (userDefaults.connectorDashed ? '' : ' on') + '" data-def-act="dash-solid">Solid</button><button type="button" class="def-mini' + (userDefaults.connectorDashed ? ' on' : '') + '" data-def-act="dash-dash">Dash</button>') +
     defRow('Arrows', '<button type="button" class="def-mini' + (userDefaults.connectorArrowEnd !== false ? ' on' : '') + '" data-def-act="arrow-end">End</button><button type="button" class="def-mini' + (userDefaults.connectorArrowStart ? ' on' : '') + '" data-def-act="arrow-start">Start</button>') +
     defRow('Width', '<input data-def="line-width" type="range" min="1" max="12" value="' + clamp(num(userDefaults.connectorWidth, 2), 1, 12) + '" aria-label="Default connector width">') +
     '<h4>Pen</h4>' +
-    defRow('Color', '<input type="color" data-def="pen-color" value="' + colorInputValue(userDefaults.penColor, defaultInk()) + '" aria-label="Default pen color"><button type="button" class="def-mini' + (isColor(userDefaults.penColor) ? '' : ' on') + '" data-def-act="pen-auto">Auto</button>') +
+    defPalette('Color', 'def-pen', PEN_COLORS, userDefaults.penColor, '<button type="button" class="def-mini' + (isColor(userDefaults.penColor) ? '' : ' on') + '" data-def-act="pen-auto">Auto</button>') +
     defRow('Width', '<input data-def="pen-width" type="range" min="1" max="24" value="' + clamp(num(userDefaults.penWidth, 3), 1, 24) + '" aria-label="Default pen width">') +
     '<h4>Highlighter</h4>' +
-    defRow('Color', '<input type="color" data-def="hl-color" value="' + colorInputValue(userDefaults.hlColor, '#ffe566') + '" aria-label="Default highlighter color">') +
+    defPalette('Color', 'def-hl', HL_COLORS, userDefaults.hlColor, '') +
     '<h4>New boards</h4>' +
     defRow('Background', '<input type="color" data-def="bg-color" value="' + colorInputValue(userDefaults.background, '#000000') + '" aria-label="Default background">') +
     defRow('Grid', '<button type="button" class="def-mini' + (userDefaults.grid !== false ? ' on' : '') + '" data-def-act="grid">' + (userDefaults.grid !== false ? 'Grid on' : 'Grid off') + '</button>') +
@@ -2522,6 +2548,11 @@ function onDefaultsField(e) {
   commitUserDefaults({ rerender: false });
 }
 function onDefaultsClick(e) {
+  const sw = e.target.closest('#defaultsPanel .swatch[data-color]');
+  if (sw && sw.dataset.kind) {
+    applyDefaultSwatch(sw.dataset.kind, sw.dataset.color);
+    return;
+  }
   const btn = e.target.closest('[data-def-act]');
   if (!btn) return;
   const act = btn.dataset.defAct;
@@ -3704,13 +3735,22 @@ function applyCrt(on) {
   });
 }
 
+function sameColor(a, b) {
+  return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+}
+function colorsForPicker(kind) {
+  const colors = PEN_COLORS.slice();
+  if (kind === 'fill' || kind === 'stroke' || kind === 'def-fill' || kind === 'def-stroke') colors.push('transparent');
+  return colors;
+}
 function swatchRow(kind, colors, current) {
+  const cur = current || '';
   return colors.map(c => {
-    const cls = 'swatch' + (c === current ? ' active' : '') + (c === 'transparent' ? ' checker' : '');
+    const cls = 'swatch' + (sameColor(c, cur) ? ' active' : '') + (c === 'transparent' ? ' checker' : '');
     const bg = c === 'transparent' ? '' : 'background:' + c;
     return '<button type="button" class="' + cls + '" data-kind="' + kind + '" data-color="' + c + '" style="' + bg + '" title="' + (c === 'transparent' ? 'None' : c) + '"></button>';
   }).join('') + '<label class="swatch custom" title="Custom color">+' +
-    '<input type="color" data-kind="' + kind + '" value="' + (isColor(current) && current !== 'transparent' ? (current.length === 7 ? current : '#4262ff') : '#4262ff') + '"></label>';
+    '<input type="color" data-kind="' + kind + '" value="' + colorInputValue(cur, '#4262ff') + '"></label>';
 }
 const FOLD_IDS = ['focusBtn', 'framesBtn', 'layersBtn', 'fullBtn'];
 const MORE_FOLDED = [
@@ -3943,7 +3983,7 @@ function miniShape(name) {
   return '<svg width="20" height="20" viewBox="-1 -1 24 24"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 }
 function refreshFlyoutSwatches() {
-  $('stickySwatches').innerHTML = swatchRow('sticky', PALETTE.filter(c => c !== 'transparent'), ui.stickyColor);
+  $('stickySwatches').innerHTML = swatchRow('sticky', PEN_COLORS, ui.stickyColor);
   $('stickyDot').style.background = ui.stickyColor;
   const colors = ui.tool === 'highlighter' ? HL_COLORS : PEN_COLORS;
   const cur = ui.tool === 'highlighter' ? ui.hlColor : ui.penColor;
@@ -4305,7 +4345,7 @@ function writeFontSize(size) {
 function popBtn(kind, color, title) {
   const bg = !color || color === 'transparent' ? '' : 'background:' + color;
   const cls = (!color || color === 'transparent') ? 'swatch checker' : 'swatch';
-  return '<div class="pop-anchor"><button type="button" class="mini-btn" data-act="pop" data-pop="' + kind + '" title="' + title + '"><i class="' + cls + '" style="' + bg + ';width:16px;height:16px;display:block;border:1px solid rgba(255,255,255,.35)"></i></button><div class="popover float" data-pop="' + kind + '"><div class="swatches">' + swatchRow(kind, PALETTE, color) + '</div></div></div>';
+  return '<div class="pop-anchor"><button type="button" class="mini-btn" data-act="pop" data-pop="' + kind + '" title="' + title + '"><i class="' + cls + '" style="' + bg + ';width:16px;height:16px;display:block;border:1px solid rgba(255,255,255,.35)"></i></button><div class="popover float" data-pop="' + kind + '"><div class="swatches">' + swatchRow(kind, colorsForPicker(kind), color) + '</div></div></div>';
 }
 function tog(act, ic, on, title) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + (title || act) + '">' + icon(ic, 16) + '</button>'; }
 function segBtn(act, label, on) { return '<button type="button" class="mini-btn' + (on ? ' on' : '') + '" data-act="' + act + '" title="' + label + '" style="width:auto;padding:0 8px;font-size:12px;font-weight:700">' + label + '</button>'; }
@@ -7928,6 +7968,10 @@ function wire() {
     if (e.target.id === 'lineWidth') ui.lineWidth = +e.target.value;
     if (e.target.dataset && e.target.dataset.kind && e.target.type === 'color') {
       const kind = e.target.dataset.kind, color = e.target.value;
+      if (String(kind).indexOf('def-') === 0) {
+        applyDefaultSwatch(kind, color, { rerender: false });
+        return;
+      }
       if (kind === 'sticky') ui.stickyColor = color;
       else if (kind === 'ink') { if (ui.tool === 'highlighter') ui.hlColor = color; else { ui.penColor = color; penAuto = false; } }
       else if (kind === 'line') { ui.lineColor = color; lineAuto = false; }
@@ -9854,7 +9898,29 @@ function runSelfTest() {
     const svg = objectSVG(a);
     check(svg.includes('path') || svg.includes('rect') || svg.includes('<path'), 'svg export emits shape');
     check(shapePath('star', 100, 100).indexOf('M') === 0, 'star path');
-    check(PALETTE.length >= 12, 'palette');
+    const penList = PEN_COLORS.join(',');
+    check(PEN_COLORS.length === 9, 'palette');
+    check(colorsForPicker('color').join(',') === penList, 'text color picker uses the pen colors');
+    check(colorsForPicker('fill').join(',') === penList + ',transparent' && colorsForPicker('stroke').join(',') === penList + ',transparent', 'fill and stroke keep none');
+    refreshFlyoutSwatches();
+    const stickyNow = [...$('stickySwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color).join(',');
+    const lineNow = [...$('lineSwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color).join(',');
+    check(stickyNow === penList && lineNow === penList, 'sticky and connector swatches match the pen colors');
+    const prevTool = ui.tool;
+    ui.tool = 'highlighter';
+    refreshFlyoutSwatches();
+    const hlNow = [...$('penSwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color).join(',');
+    check(hlNow === HL_COLORS.join(','), 'highlighter keeps its own colors');
+    ui.tool = 'pen';
+    refreshFlyoutSwatches();
+    const penNow = [...$('penSwatches').querySelectorAll('[data-color]')].map(el => el.dataset.color).join(',');
+    check(penNow === penList && !!$('penSwatches').querySelector('.swatch.custom'), 'pen swatches stay the nine colors plus custom');
+    ui.tool = prevTool;
+    refreshFlyoutSwatches();
+    const fillPop = popBtn('fill', '#ffffff', 'Fill');
+    const textPop = popBtn('color', '#1C1E24', 'Text color');
+    check(fillPop.split('data-color=').length - 1 === PEN_COLORS.length + 1 && fillPop.indexOf('data-color="transparent"') > 0, 'fill popover is the pen colors plus none');
+    check(textPop.split('data-color=').length - 1 === PEN_COLORS.length && textPop.indexOf('>+<') > 0, 'text popover matches the pen colors and keeps custom');
     zoomToFit(state.objects, 40);
     check(camera.zoom > 0, 'zoom to fit');
     const san = sanitizeObject({ type: 'sticky', x: 1, y: 2, w: 10, h: 10, text: 'ok', fill: '#fff' });
@@ -10326,6 +10392,11 @@ function runSelfTest() {
     check(beforeSticky.fill === '#FFF9B1', 'make default does not restyle existing stickies');
     openDefaultsPanel(true);
     check($('defaultsPanel').classList.contains('open') && $('defaultsBody').textContent.indexOf('Reset to built-in defaults') >= 0 && $('defaultsBody').textContent.indexOf('VT323') >= 0, 'defaults panel lists fonts and reset');
+    const defSticky = [...$('defaultsBody').querySelectorAll('[data-kind="def-sticky"][data-color]')].map(el => el.dataset.color).join(',');
+    const defFill = [...$('defaultsBody').querySelectorAll('[data-kind="def-fill"][data-color]')].map(el => el.dataset.color);
+    const defHl = [...$('defaultsBody').querySelectorAll('[data-kind="def-hl"][data-color]')].map(el => el.dataset.color).join(',');
+    check(defSticky === PEN_COLORS.join(',') && defFill.length === PEN_COLORS.length + 1 && defFill[defFill.length - 1] === 'transparent', 'defaults swatches use the pen colors and shape fill keeps none');
+    check(defHl === HL_COLORS.join(',') && !!$('defaultsBody').querySelector('.swatch.custom input[type="color"]'), 'defaults highlighter keeps its colors and the custom picker');
     check($('moreMenu').textContent.indexOf('Defaults') >= 0, 'more menu includes defaults');
     check($('bgMenu').textContent.indexOf('Use for new boards') >= 0, 'background menu can save the board look');
     check(isMissingPrefsTable({ code: 'PGRST205', message: 'Could not find the table public.user_prefs in the schema cache' }), 'a missing prefs table is detected');
