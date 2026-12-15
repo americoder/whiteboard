@@ -79,7 +79,8 @@ try {
   #viewport.panning { cursor: grabbing !important; }
   #viewport[data-tool="pen"], #viewport[data-tool="highlighter"], #viewport[data-tool="connector"],
   #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="text"],
-  #viewport[data-tool="sticky"], #viewport[data-tool="comment"], #viewport[data-tool="emoji"] { cursor: crosshair; }
+  #viewport[data-tool="sticky"], #viewport[data-tool="comment"], #viewport[data-tool="emoji"],
+  #viewport[data-tool="timeline"] { cursor: crosshair; }
   #viewport[data-tool="eraser"] { cursor: none; }
   #world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; overflow: visible; --z: 1; }
   #draft, #selLayer, #labelLayer { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -569,7 +570,8 @@ try {
     .prompt { font-size: 16px; }
     #topLeft { gap: 4px; padding-left: 6px; padding-right: 4px; }
     .dos-toggle { height: 32px; padding: 0 6px; }
-    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act, #contextBar input.font-size-field { min-height: 40px; height: 40px; }
+    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act, #contextBar input.font-size-field,
+    #contextBar input.tl-field, #contextBar input.tl-pick { min-height: 40px; height: 40px; }
     .font-pop button, .menu button { min-height: 44px; }
   }
   /* Terminal chrome. Layout rules above stay as they are. */
@@ -731,6 +733,15 @@ try {
   #contextBar input.conn-label-field {
     width: 112px; height: 32px; background: #000; color: var(--fg); border: 1px solid var(--fg);
     font-size: 16px; padding: 0 6px; user-select: text; -webkit-user-select: text;
+  }
+  #contextBar .tl-bar { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; letter-spacing: 0.04em; padding: 0 2px; }
+  #contextBar input.tl-field {
+    width: 112px; height: 32px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-size: 16px; padding: 0 6px; user-select: text; -webkit-user-select: text;
+  }
+  #contextBar input.tl-pick {
+    width: 38px; height: 32px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    color-scheme: dark; padding: 0 2px;
   }
   #contextBar input[data-act="conn-width"] { width: 72px; height: 28px; }
   #connQuick {
@@ -1054,6 +1065,35 @@ try {
   #linkBox .ink-actions { display: flex; gap: 8px; margin-top: 10px; }
   #linkBox .ink-actions button { flex: 1; text-align: center; }
   body.is-presenting #linkBox { display: none !important; }
+  #tlBox {
+    position: fixed; z-index: 120; left: 50%; top: 10%; transform: translateX(-50%);
+    touch-action: auto;
+    width: min(420px, calc(100vw - 16px)); max-height: min(86dvh, 640px); overflow: auto;
+    padding: 14px; background: #000;
+  }
+  #tlBox[hidden] { display: none !important; }
+  #tlBox h3 { margin: 0 0 8px; font-size: 26px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; }
+  #tlBox p { margin: 0 0 8px; color: var(--fg-dim); font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; }
+  #tlBox .tl-lab { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 16px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-dim); }
+  #tlBox .tl-date { display: flex; gap: 8px; }
+  #tlBox input[type="text"] {
+    flex: 1; width: 100%; height: 48px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-size: 20px; padding: 0 10px; user-select: text; -webkit-user-select: text; caret-color: var(--fg);
+  }
+  #tlBox input[type="date"] {
+    width: 58px; height: 48px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    color-scheme: dark; font-size: 16px; padding: 0 4px;
+  }
+  #tlError { color: #F24726; min-height: 0; text-transform: uppercase; }
+  #tlError:empty { display: none; }
+  #tlBox .ink-actions { display: flex; gap: 8px; margin-top: 10px; }
+  #tlBox .ink-actions button {
+    flex: 1; min-height: 48px; background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-size: 20px; text-align: center; padding: 8px 10px; touch-action: manipulation;
+  }
+  #tlBox .ink-actions button:hover { background: var(--fg); color: #000; }
+  #tlBox #tlOk { background: var(--fg); color: #000; }
+  body.is-presenting #tlBox { display: none !important; }
 </style>
 </head>
 <body>
@@ -1168,6 +1208,31 @@ try {
   <div id="linkSteps"></div>
   <div class="ink-actions">
     <button type="button" id="linkCancel">[ CANCEL ]</button>
+  </div>
+</div>
+<div id="tlBox" class="float" hidden role="dialog" aria-modal="true" aria-labelledby="tlTitle">
+  <h3 id="tlTitle">Timeline</h3>
+  <p id="tlHint">Year, YYYY-MM, or a full date.</p>
+  <label class="tl-lab" id="tlStartLab"><span class="tl-name" id="tlStartName">Start</span>
+    <span class="tl-date">
+      <input id="tlStart" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="2020" aria-label="Start date">
+      <input id="tlStartPick" type="date" aria-label="Pick start date" title="Pick a date">
+    </span>
+  </label>
+  <label class="tl-lab" id="tlEndLab"><span class="tl-name">End</span>
+    <span class="tl-date">
+      <input id="tlEnd" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="2025" aria-label="End date">
+      <input id="tlEndPick" type="date" aria-label="Pick end date" title="Pick a date">
+    </span>
+  </label>
+  <label class="tl-lab" id="tlTextLab"><span class="tl-name">Label</span>
+    <input id="tlText" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Event" aria-label="Event label">
+  </label>
+  <p id="tlError"></p>
+  <div class="ink-actions">
+    <button type="button" id="tlDelete" hidden>[ DELETE ]</button>
+    <button type="button" id="tlCancel">[ CANCEL ]</button>
+    <button type="button" id="tlOk">[ OK ]</button>
   </div>
 </div>
 <div id="inkConfirm" class="float" hidden role="dialog" aria-modal="true" aria-labelledby="inkTitle">
@@ -1310,6 +1375,7 @@ const GLYPH = {
   marker: 'M3.4 12.2 8.2 7.4M5.6 13.4 10.4 8.6M8.2 7.4 10.4 8.6M3.4 12.2 5.6 13.4M10.4 8.6 13 6 11.2 4.2 8.6 6.8',
   eraser: 'M5.2 11.5 9.3 3.8 12.7 6.1 8.6 13.8ZM7.7 7.2 11.1 9.6',
   frame: 'M3.4 6.2V3.4H6.2M9.8 3.4H12.6V6.2M12.6 9.8V12.6H9.8M6.2 12.6H3.4V9.8',
+  timeline: 'M2 10.8H14M4 10.8V7.6M7.2 10.8V6.2M10.4 10.8V7.6M13 10.8V8.2',
   comment: 'M3.4 3.4H12.6V9.4H7.2L5 11.8V9.4H3.4Z',
   image: 'M3.2 3.6H12.8V12.4H3.2ZM3.2 9.5 6.2 7.1 8.4 8.9 10.5 7.4 12.8 9.7',
   emoji: 'M8 3.2a4.8 4.8 0 1 0 .01 0M6.2 7.1h.2M9.6 7.1h.2M6.2 9.2c.6 1.2 1.2 1.7 1.8 1.7s1.2-.5 1.8-1.7',
@@ -2661,13 +2727,14 @@ function sanitizeEnd(e) {
       const t = clamp(+e.t, 0, 1);
       if (Math.abs(t - 0.5) > 0.02) end.t = Math.round(t * 1000) / 1000;
     }
+    if (typeof e.event === 'string' && /^[\w-]{1,40}$/.test(e.event)) end.event = e.event;
     return end;
   }
   return { type: 'point', x: num(e.x), y: num(e.y) };
 }
 function sanitizeObject(o) {
   if (!o || typeof o !== 'object') return null;
-  const types = ['sticky','text','shape','draw','connector','frame','image','file','pdfpage','comment','emoji','video','embed'];
+  const types = ['sticky','text','shape','draw','connector','frame','image','file','pdfpage','comment','emoji','video','embed','timeline'];
   const type = types.includes(o.type) ? o.type : null;
   if (!type) return null;
   const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : ('o' + (state.nextId++));
@@ -2757,6 +2824,20 @@ function sanitizeObject(o) {
     const poster = sanitizePoster(o.poster);
     if (poster) base.poster = poster;
   }
+  if (type === 'timeline') {
+    const start = sanitizeTimelineDate(o.start, 'start');
+    const end = sanitizeTimelineDate(o.end, 'end');
+    base.start = start || '2020';
+    base.end = end || '2025';
+    if (!timelineRange(base)) { base.start = '2020'; base.end = '2025'; }
+    base.unit = ['auto','day','week','month','year','decade'].includes(o.unit) ? o.unit : 'auto';
+    base.orient = o.orient === 'v' ? 'v' : 'h';
+    base.events = sanitizeTimelineEvents(o.events);
+    if (!isColor(base.stroke) || base.stroke === 'transparent') base.stroke = defaultInk();
+    base.fill = 'transparent';
+    base.w = Math.max(120, base.w);
+    base.h = Math.max(80, base.h);
+  }
   const link = sanitizeLink(o.link);
   if (link) base.link = link;
   if (base.fontSizeMode === 'auto') refitAuto(base);
@@ -2805,7 +2886,11 @@ const ANCH = {
   t: { lx: 0.5, ly: 0, dx: 0, dy: -1 }, r: { lx: 1, ly: 0.5, dx: 1, dy: 0 },
   b: { lx: 0.5, ly: 1, dx: 0, dy: 1 }, l: { lx: 0, ly: 0.5, dx: -1, dy: 0 }
 };
-function anchorInfo(o, name, t) {
+function anchorInfo(o, name, t, eventId) {
+  if (o && o.type === 'timeline' && eventId) {
+    const marker = timelineMarkerAnchor(o, eventId);
+    if (marker) return marker;
+  }
   const a = ANCH[name] || ANCH.r;
   const side = ANCH[name] ? name : 'r';
   const u = Number.isFinite(+t) ? clamp(+t, 0, 1) : 0.5;
@@ -2822,7 +2907,7 @@ function endInfo(conn, which) {
   const other = conn[which === 'from' ? 'to' : 'from'];
   if (e && e.type === 'obj') {
     const o = obj(e.id);
-    if (o) return anchorInfo(o, e.anchor || 'r', e.t);
+    if (o) return anchorInfo(o, e.anchor || 'r', e.t, e.event);
   }
   const pt = (e && e.type === 'point') ? { x: e.x, y: e.y } : { x: conn.x || 0, y: conn.y || 0 };
   let op = { x: pt.x + 80, y: pt.y };
@@ -3039,6 +3124,14 @@ function nearestAnchor(o, pt) {
   return nearestAttach(o, pt).anchor;
 }
 function nearestAttach(o, pt) {
+  if (o && o.type === 'timeline') {
+    const ev = timelineEventAt(o, pt.x, pt.y, Math.max(20, 28 / (camera.zoom || 1)));
+    if (ev) {
+      const ms = parseTimelineDate(ev.date, 'point');
+      const side = o.orient === 'v' ? 'r' : 'b';
+      return { anchor: side, event: ev.id, t: ms == null ? 0.5 : timelineFraction(o, ms), snapped: true };
+    }
+  }
   let best = null;
   for (const side of ['t', 'r', 'b', 'l']) {
     const local = worldToLocal(o, pt.x, pt.y);
@@ -3061,6 +3154,7 @@ function attachEnd(o, pt) {
   const a = nearestAttach(o, pt);
   const end = { type: 'obj', id: o.id, anchor: a.anchor };
   if (a.t != null) end.t = a.t;
+  if (a.event) end.event = a.event;
   return end;
 }
 function localToWorld(o, lx, ly) {
@@ -3301,6 +3395,8 @@ function buildObjEl(o) {
     el.appendChild(pin);
   } else if (o.type === 'frame') {
     /* frame body only; label is portaled */
+  } else if (o.type === 'timeline') {
+    el.appendChild(svgEl('svg'));
   }
   const badge = document.createElement('div');
   badge.className = 'lockbadge';
@@ -3483,6 +3579,8 @@ function patchObjEl(o, el) {
     const pin = el.querySelector('.pin');
     pin.style.background = o.resolved ? '#9aa1ad' : '#ffd02f';
     pin.style.color = '#1c1e24';
+  } else if (o.type === 'timeline') {
+    paintTimelineEl(o, el);
   }
   syncLinkGlyph(o, el);
 }
@@ -3618,8 +3716,24 @@ function renderPorts() {
       dot.style.left = (info.x + info.dx * gap) + 'px';
       dot.style.top = (info.y + info.dy * gap) + 'px';
       dot.title = 'Connect';
-      if (snap && snap.id === id && snap.anchor === side && snap.t == null) dot.classList.add('is-snap');
+      if (snap && snap.id === id && snap.anchor === side && snap.t == null && !snap.event) dot.classList.add('is-snap');
       portLayer.appendChild(dot);
+    }
+    if (o.type === 'timeline' && Array.isArray(o.events)) {
+      for (const ev of o.events) {
+        const info = timelineMarkerAnchor(o, ev.id);
+        if (!info) continue;
+        const dot = document.createElement('div');
+        dot.className = 'conn-dot';
+        dot.dataset.anchor = info.anchor;
+        dot.dataset.id = id;
+        dot.dataset.event = ev.id;
+        dot.style.left = info.x + 'px';
+        dot.style.top = info.y + 'px';
+        dot.title = (ev.text || ev.date || 'Event') + ' — connect';
+        if (snap && snap.id === id && snap.event === ev.id) dot.classList.add('is-snap');
+        portLayer.appendChild(dot);
+      }
     }
   }
 }
@@ -3893,7 +4007,7 @@ function buildChrome() {
     ['sticky', 'Sticky note', 'N'], ['text', 'Text', 'T'], ['shape', 'Shapes', 'S'],
     ['connector', 'Connector', 'L'], ['pen', 'Pen', 'P'], ['highlighter', 'Highlighter', ''],
     ['eraser', 'Eraser', 'E'], ['sep'],
-    ['frame', 'Frame', 'F'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
+    ['frame', 'Frame', 'F'], ['timeline', 'Timeline', 'I'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
     ['emoji', 'Emoji', ''], ['template', 'Templates', ''], ['sep'], ['help', 'Shortcuts', '?']
   ];
   toolbar.innerHTML = tools.map(t => {
@@ -3947,7 +4061,7 @@ function buildChrome() {
   $('zoomMenu').innerHTML = zoomItems.map(([z, l]) => '<button type="button" data-zoom="' + z + '">' + l + '</button>').join('') + '<button type="button" data-zoom="fit">Zoom to fit</button><button type="button" data-zoom="sel">Zoom to selection</button>';
   $('shortcutCard').innerHTML = '<h3>Keyboard shortcuts</h3><table>' + [
     ['V', 'Select'], ['H or Space', 'Pan (hand)'], ['N', 'Sticky note'], ['T', 'Text'], ['S', 'Shapes'],
-    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['Y', 'Layers panel'], ['C', 'Comment'],
+    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['I', 'Timeline'], ['Y', 'Layers panel'], ['C', 'Comment'],
     ['Shift+F', 'Full screen'], ['M', 'Focus mode'],
     ['Same tool button', 'Hide or show that tool’s options'],
     ['Scroll wheel', 'Zoom at cursor'], ['Pinch', 'Zoom'], ['Shift + scroll', 'Pan sideways'],
@@ -3960,7 +4074,8 @@ function buildChrome() {
     ['Shift + 1', 'Zoom to fit'], ['Ctrl/Cmd + 0', 'Zoom to 100%'],
     ['Alt while dragging', 'Disable snapping'], ['Shift while drawing', 'Constrain'],
     ['Shift while rotating', 'Snap to 15°'], ['Right-click', 'Rotate 90° or reset rotation'],
-    ['Double-click', 'Edit text, or add a sticky'], ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
+    ['Double-click', 'Edit text, add a sticky, or add a timeline event'], ['Double-click a timeline', 'Add an event, or edit the marker you hit'],
+    ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
   $('tplList').innerHTML = [
@@ -4242,7 +4357,7 @@ function buildContextBar() {
   const sels = selectedObjs();
   if (!sels.length || ui.presenting) { contextBar.style.display = 'none'; contextBar.innerHTML = ''; return; }
   const hasFill = sels.some(o => ['sticky', 'shape', 'text', 'frame'].includes(o.type));
-  const hasStroke = sels.some(o => ['shape', 'frame', 'connector', 'draw', 'image'].includes(o.type));
+  const hasStroke = sels.some(o => ['shape', 'frame', 'connector', 'draw', 'image', 'timeline'].includes(o.type));
   const texty = sels.some(hasText);
   const conn = sels.some(o => o.type === 'connector');
   const multi = sels.length >= 2;
@@ -4267,6 +4382,7 @@ function buildContextBar() {
     html += labelBtn('remove-bg', 'Remove background');
     if (sels.some(o => o.type === 'image' && o.originalBlobId)) html += labelBtn('restore-bg', 'Restore original');
   }
+  if (sels.length === 1 && first.type === 'timeline') html += timelineContextHtml(first);
   if (conn) {
     html += '<span class="vsep"></span>';
     html += segBtn('line-straight', 'Straight', first.lineType === 'straight') + segBtn('line-elbow', 'Elbow', (first.lineType || 'elbow') === 'elbow') + segBtn('line-curved', 'Curve', first.lineType === 'curved');
@@ -4422,7 +4538,7 @@ function onContextClick(e) {
     applyStyle(o => {
       if (kind === 'fill' && ['sticky', 'shape', 'text', 'frame'].includes(o.type)) o.fill = color;
       if (kind === 'stroke') {
-        if (o.type === 'draw' || o.type === 'connector' || o.type === 'shape' || o.type === 'frame' || o.type === 'image') o.stroke = color;
+        if (o.type === 'draw' || o.type === 'connector' || o.type === 'shape' || o.type === 'frame' || o.type === 'image' || o.type === 'timeline') o.stroke = color;
       }
       if (kind === 'color' && hasText(o)) o.color = color;
     });
@@ -4476,6 +4592,17 @@ function onContextClick(e) {
   else if (act === 'group') groupSelection();
   else if (act === 'ungroup') ungroupSelection();
   else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
+  else if (act === 'tl-orient') applyStyle(o => {
+    if (o.type !== 'timeline') return;
+    o.orient = o.orient === 'v' ? 'h' : 'v';
+    const w = o.w;
+    o.w = Math.max(80, o.h);
+    o.h = Math.max(80, w);
+  });
+  else if (act === 'tl-add') {
+    const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
+    if (o && o.type === 'timeline') openTimelineEvent(o, null, null);
+  }
 }
 function alignObjects(mode) {
   const items = selectedObjs().filter(o => o.type !== 'connector');
@@ -4508,7 +4635,7 @@ function deleteIds(ids) {
     for (const end of ['from', 'to']) {
       if (o[end] && o[end].type === 'obj' && set.has(o[end].id)) {
         const target = obj(o[end].id);
-        const p = target ? anchorInfo(target, o[end].anchor || 'r') : { x: o.x, y: o.y };
+        const p = target ? anchorInfo(target, o[end].anchor || 'r', o[end].t, o[end].event) : { x: o.x, y: o.y };
         o[end] = { type: 'point', x: p.x, y: p.y };
       }
     }
@@ -5138,7 +5265,7 @@ function resizeFrame(pointer, start, handle, shift) {
 }
 function onPointerDown(e) {
   if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
-  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #tlBox, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
@@ -5174,7 +5301,7 @@ function onPointerDown(e) {
     startHandle(handle.dataset.h, wpt, e); return;
   }
   if (ui.presenting) return;
-  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
+  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji', 'timeline'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
@@ -5183,8 +5310,9 @@ function onPointerDown(e) {
   else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame') {
     interaction = { type: 'create', pid: e.pointerId, kind: ui.tool, x0: wpt.x, y0: wpt.y, shift: e.shiftKey };
     if (ui.tool === 'shape') interaction.hidChrome = armDrawHide(e);
-  } else if (ui.tool === 'comment') placeComment(wpt);
+  }   else if (ui.tool === 'comment') placeComment(wpt);
   else if (ui.tool === 'emoji') placeEmoji(wpt);
+  else if (ui.tool === 'timeline') interaction = { type: 'timeline-place', pid: e.pointerId, x0: wpt.x, y0: wpt.y };
 }
 function startSelect(wpt, e) {
   if (state.editingId) finishEdit();
@@ -5294,7 +5422,9 @@ function startPortConnect(dot, e) {
   if (!o || !showPortsOn(o)) return;
   const anchor = ['t', 'r', 'b', 'l'].includes(dot.dataset.anchor) ? dot.dataset.anchor : 'r';
   if (!activeLayerWritable()) return;
-  interaction = { type: 'connect', pid: e.pointerId, from: { type: 'obj', id, anchor }, fromPort: true, shift: !!e.shiftKey };
+  const from = { type: 'obj', id, anchor };
+  if (dot.dataset.event && /^[\w-]{1,40}$/.test(dot.dataset.event)) from.event = dot.dataset.event;
+  interaction = { type: 'connect', pid: e.pointerId, from, fromPort: true, shift: !!e.shiftKey };
   updateConnectDraft(eventWorld(e));
 }
 function startConnect(wpt, e) {
@@ -5583,6 +5713,10 @@ function onPointerUp(e) {
   if (it.type === 'create') {
     finishCreate(it.kind, it.x0, it.y0, wpt.x, wpt.y, e.shiftKey || it.shift);
   }
+  if (it.type === 'timeline-place') {
+    const moved = Math.hypot(wpt.x - it.x0, wpt.y - it.y0);
+    if (moved <= Math.max(8, 14 / (camera.zoom || 1))) openTimelineDialog({ mode: 'create', x: it.x0, y: it.y0 });
+  }
 }
 function showConnQuick(clientX, clientY, id, end) {
   pendingConn = { id, end };
@@ -5648,7 +5782,7 @@ function endXY(end) {
   if (end.type === 'point') return { x: end.x, y: end.y };
   const o = obj(end.id);
   if (!o) return { x: 0, y: 0 };
-  const a = anchorInfo(o, end.anchor || 'r');
+  const a = anchorInfo(o, end.anchor || 'r', end.t, end.event);
   return { x: a.x, y: a.y };
 }
 function eraseAt(wx, wy) {
@@ -6319,6 +6453,7 @@ function closeTransient() {
   $('menu').classList.remove('open');
   document.querySelectorAll('.popover.open').forEach(p => p.classList.remove('open'));
   if (typeof linkDialogOpen === 'function' && linkDialogOpen()) closeLinkDialog();
+  if (typeof tlDialogOpen === 'function' && tlDialogOpen()) tlCloseDialog();
 }
 function typingTarget(el) {
   if (!el) return false;
@@ -6328,6 +6463,7 @@ function typingTarget(el) {
 function onKeyDown(e) {
   if (e.key === 'Escape') {
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
+    if (typeof tlDialogOpen === 'function' && tlDialogOpen()) { tlCloseDialog(); return; }
     if (linkDialogOpen()) { closeLinkDialog(); return; }
     if (linkPick) { cancelLinkPick(); toast('Link cancelled'); return; }
     if ($('shareMenu').classList.contains('open') || $('moreMenu').classList.contains('open')) {
@@ -6403,7 +6539,7 @@ function onKeyDown(e) {
   if (!meta && !e.altKey && !e.shiftKey && key === 'y') { e.preventDefault(); toggleLayersPanel(); return; }
   if (!meta && !e.altKey && !e.shiftKey && key === 'm') { e.preventDefault(); applyFocusMode(!focusMode); return; }
   if (meta || e.altKey) return;
-  const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment' };
+  const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', i: 'timeline', c: 'comment' };
   if (tools[key]) { e.preventDefault(); setTool(tools[key]); }
   else if (key === '?' || (e.shiftKey && key === '/')) $('shortcuts').classList.add('open');
 }
@@ -6737,6 +6873,8 @@ function paintObject(ctx, o, image) {
       let y = 72;
       for (const line of lines) { ctx.fillText(line, 12, y, Math.max(8, o.w - 24)); y += 16; }
     }
+  } else if (o.type === 'timeline') {
+    paintTimelineCanvas(ctx, o);
   } else if (o.type === 'emoji') {
     ctx.font = Math.min(o.w, o.h) * 0.72 + 'px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -6859,6 +6997,7 @@ function objectSVG(o) {
   }
   if (o.type === 'emoji') return '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" dominant-baseline="central" font-size="' + (Math.min(o.w, o.h) * 0.72) + '"' + tr + '>' + escapeHtml(o.emoji || '⭐') + '</text>';
   if (o.type === 'comment') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + (Math.min(o.w, o.h) / 2) + '" fill="' + (o.resolved ? '#9aa1ad' : '#ffd02f') + '"' + op + '/>';
+  if (o.type === 'timeline') return timelineSVG(o);
   return '';
 }
 function textSVG(o) {
@@ -7859,6 +7998,7 @@ function showMenu(x, y, hit) {
   if (hit) {
     if (selectedObjs().some(isPenInk)) items.push(['Convert to text', () => inkConvertFromSelection(), 'text']);
     items.push(['Convert last strokes', () => inkConvertLast(), 'pen']);
+    if (hit.type === 'timeline') items.push(['Add event', () => openTimelineEvent(hit, null, null), 'plus']);
     if (hit.type === 'image') {
       items.push(['Remove background', () => removeImageBackground(hit), 'image']);
       if (hit.originalBlobId) items.push(['Restore original', () => restoreImageOriginal(hit), 'undo']);
@@ -7905,6 +8045,7 @@ function showMenu(x, y, hit) {
 
 function wire() {
   buildChrome();
+  wireTimeline();
   mountInkChrome();
   applyChromeTheme(document.documentElement.classList.contains('theme-amber') ? 'amber' : 'green');
   applyCrt(!document.documentElement.classList.contains('crt-off'));
@@ -8000,6 +8141,23 @@ function wire() {
       renderSelection();
       scheduleSave();
     }
+    if (e.target.dataset && (e.target.dataset.act === 'tl-start' || e.target.dataset.act === 'tl-end')) {
+      const dates = timelineBarDates();
+      if (dates) applyTimelineDates(dates.start, dates.end, false);
+    }
+    if (e.target.dataset && (e.target.dataset.act === 'tl-start-pick' || e.target.dataset.act === 'tl-end-pick')) {
+      const which = e.target.dataset.act === 'tl-start-pick' ? 'tl-start' : 'tl-end';
+      const field = contextBar.querySelector('[data-act="' + which + '"]');
+      if (field && e.target.value) field.value = e.target.value;
+      const dates = timelineBarDates();
+      if (dates) applyTimelineDates(dates.start, dates.end, true);
+    }
+    if (e.target.dataset && e.target.dataset.act === 'tl-unit') {
+      const unit = e.target.value;
+      applyStyle(item => {
+        if (item.type === 'timeline' && ['auto', 'day', 'week', 'month', 'year', 'decade'].includes(unit)) item.unit = unit;
+      });
+    }
     if (e.target.classList && e.target.classList.contains('text-edit')) {
       const host = e.target.closest('.obj');
       const o = host && obj(host.dataset.id);
@@ -8069,6 +8227,12 @@ function wire() {
       return;
     }
     if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width')) {
+      if (historyBefore) endGesture();
+      syncAll();
+    }
+    if (e.target.dataset && (e.target.dataset.act === 'tl-start' || e.target.dataset.act === 'tl-end')) {
+      const dates = timelineBarDates();
+      if (dates) applyTimelineDates(dates.start, dates.end, true);
       if (historyBefore) endGesture();
       syncAll();
     }
@@ -8294,6 +8458,12 @@ function wire() {
       renderSelection();
       const field = contextBar.querySelector('[data-act="conn-label"]');
       if (field) { field.focus(); field.select(); }
+      return;
+    }
+    if (hit.type === 'timeline') {
+      const ev = timelineEventAt(hit, wpt.x, wpt.y);
+      if (ev) openTimelineEvent(hit, ev, null);
+      else openTimelineEvent(hit, null, timelineDateAt(hit, wpt.x, wpt.y));
       return;
     }
     if (hasText(hit) || hit.type === 'frame') startEdit(hit);
@@ -9857,6 +10027,504 @@ function init() {
   bootCloud();
 }
 
+/* Timeline: one synced object. data holds start, end, unit, orient, and events[].
+   A year is January 1, so 2020 to 2025 puts those labels on the two ends.
+   YYYY-MM uses the first day as a start and the last day as an end.
+   Markers store a date, so they stay put when the line is resized. */
+const TL_DAY = 86400000;
+const TL_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+let tlSession = null;
+
+function parseTimelineDate(raw, role) {
+  const s = String(raw == null ? '' : raw).trim();
+  let m = /^(\d{4})$/.exec(s);
+  if (m) {
+    const y = +m[1];
+    if (y < 1 || y > 9999) return null;
+    return Date.UTC(y, 0, 1);
+  }
+  m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m) {
+    const y = +m[1], mo = +m[2] - 1;
+    if (mo < 0 || mo > 11) return null;
+    if (role === 'end') return Date.UTC(y, mo + 1, 0);
+    return Date.UTC(y, mo, 1);
+  }
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) {
+    const y = +m[1], mo = +m[2] - 1, d = +m[3];
+    const t = Date.UTC(y, mo, d);
+    const dt = new Date(t);
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo || dt.getUTCDate() !== d) return null;
+    return t;
+  }
+  return null;
+}
+function sanitizeTimelineDate(raw, role) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!/^(\d{4}|\d{4}-\d{2}|\d{4}-\d{2}-\d{2})$/.test(s)) return '';
+  if (parseTimelineDate(s, role || 'point') == null) return '';
+  return s;
+}
+function sanitizeTimelineEvents(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const ev of list.slice(0, 200)) {
+    if (!ev || typeof ev !== 'object') continue;
+    const date = sanitizeTimelineDate(ev.date, 'point');
+    if (!date) continue;
+    let id = (typeof ev.id === 'string' && /^[\w-]{1,40}$/.test(ev.id)) ? ev.id : ('e' + (state.nextId++));
+    if (seen.has(id)) id = 'e' + (state.nextId++);
+    seen.add(id);
+    out.push({ id, date, text: typeof ev.text === 'string' ? ev.text.slice(0, 80) : '' });
+  }
+  return out;
+}
+function timelineRange(o) {
+  if (!o) return null;
+  const start = parseTimelineDate(o.start, 'start');
+  const end = parseTimelineDate(o.end, 'end');
+  if (start == null || end == null || !(end > start)) return null;
+  return { start, end };
+}
+function timelineUnit(startMs, endMs, unit) {
+  if (unit === 'day' || unit === 'week' || unit === 'month' || unit === 'year' || unit === 'decade') return unit;
+  const days = Math.abs(endMs - startMs) / TL_DAY;
+  if (days <= 21) return 'day';
+  if (days <= 120) return 'week';
+  if (days <= 800) return 'month';
+  if (days <= 20 * 365.25) return 'year';
+  return 'decade';
+}
+function floorUnit(ms, unit) {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+  if (unit === 'day') return Date.UTC(y, m, day);
+  if (unit === 'week') {
+    const back = (d.getUTCDay() + 6) % 7;
+    return Date.UTC(y, m, day - back);
+  }
+  if (unit === 'month') return Date.UTC(y, m, 1);
+  if (unit === 'year') return Date.UTC(y, 0, 1);
+  return Date.UTC(y - (y % 10), 0, 1);
+}
+function addUnit(ms, unit, n) {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+  if (unit === 'day') return Date.UTC(y, m, day + n);
+  if (unit === 'week') return Date.UTC(y, m, day + 7 * n);
+  if (unit === 'month') return Date.UTC(y, m + n, 1);
+  if (unit === 'year') return Date.UTC(y + n, 0, 1);
+  return Date.UTC((y - (y % 10)) + 10 * n, 0, 1);
+}
+function timelineTicks(startMs, endMs, unit, maxN) {
+  const u = timelineUnit(startMs, endMs, unit);
+  const cap = clamp(maxN || 12, 2, 24);
+  let t = floorUnit(startMs, u);
+  if (t < startMs) t = addUnit(t, u, 1);
+  const all = [];
+  let guard = 0;
+  while (t <= endMs + 1 && guard++ < 800) {
+    all.push(t);
+    const next = addUnit(t, u, 1);
+    if (!(next > t)) break;
+    t = next;
+  }
+  if (!all.length) all.push(startMs);
+  let ticks = all;
+  if (ticks.length > cap) {
+    const step = Math.max(1, Math.ceil((ticks.length - 1) / (cap - 1)));
+    const slim = [];
+    for (let i = 0; i < ticks.length; i += step) slim.push(ticks[i]);
+    const last = ticks[ticks.length - 1];
+    if (slim[slim.length - 1] !== last) slim.push(last);
+    ticks = slim;
+  }
+  return { unit: u, ticks };
+}
+function formatTick(ms, unit) {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  if (unit === 'year' || unit === 'decade') return String(y);
+  if (unit === 'month') return TL_MONTHS[d.getUTCMonth()] + ' ' + String(y).slice(2);
+  return TL_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+function formatTimelineDay(ms) {
+  const d = new Date(ms);
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return d.getUTCFullYear() + '-' + m + '-' + day;
+}
+function timelineGeom(o) {
+  const range = timelineRange(o);
+  if (!range) return null;
+  const vertical = o.orient === 'v';
+  const span = Math.max(8, vertical ? o.h : o.w);
+  const pad = clamp(span * 0.04, 18, 42);
+  const axis = vertical
+    ? clamp(o.w * 0.34, 56, Math.max(56, o.w - 36))
+    : clamp(o.h * 0.36, 36, Math.max(36, o.h - 44));
+  return { vertical, pad, axis, length: Math.max(8, span - pad * 2), start: range.start, end: range.end };
+}
+function timelineTickCap(o) {
+  const g = timelineGeom(o);
+  if (!g) return 8;
+  const room = g.vertical ? 32 : 58;
+  return clamp(Math.floor(g.length / room), 2, 14);
+}
+function timelinePoint(g, ms) {
+  const f = clamp((ms - g.start) / (g.end - g.start || 1), 0, 1);
+  if (g.vertical) return { x: g.axis, y: g.pad + f * g.length, f };
+  return { x: g.pad + f * g.length, y: g.axis, f };
+}
+function timelineFraction(o, ms) {
+  const g = timelineGeom(o);
+  if (!g) return 0;
+  return timelinePoint(g, ms).f;
+}
+function timelineDateAt(o, wx, wy) {
+  const g = timelineGeom(o);
+  if (!g) return '';
+  const loc = worldToLocal(o, wx, wy);
+  const f = g.vertical ? (loc.y - g.pad) / g.length : (loc.x - g.pad) / g.length;
+  return formatTimelineDay(g.start + clamp(f, 0, 1) * (g.end - g.start));
+}
+function timelineEventAt(o, wx, wy, radius) {
+  if (!o || o.type !== 'timeline') return null;
+  const g = timelineGeom(o);
+  if (!g) return null;
+  const limit = radius == null ? Math.max(16, 22 / (camera.zoom || 1)) : radius;
+  let best = null, bestD = limit;
+  for (const ev of o.events || []) {
+    const ms = parseTimelineDate(ev.date, 'point');
+    if (ms == null) continue;
+    const p = timelinePoint(g, ms);
+    const world = localToWorld(o, p.x, p.y);
+    const d = Math.hypot(world.x - wx, world.y - wy);
+    if (d <= bestD) { bestD = d; best = ev; }
+  }
+  return best;
+}
+function timelineMarkerAnchor(o, eventId) {
+  const ev = (o.events || []).find(item => item && item.id === eventId);
+  if (!ev) return null;
+  const ms = parseTimelineDate(ev.date, 'point');
+  if (ms == null) return null;
+  const g = timelineGeom(o);
+  if (!g) return null;
+  const p = timelinePoint(g, ms);
+  const world = localToWorld(o, p.x, p.y);
+  const anchor = g.vertical ? 'r' : 'b';
+  const a = ANCH[anchor];
+  const rad = (o.rotation || 0) * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return { x: world.x, y: world.y, dx: a.dx * c - a.dy * s, dy: a.dx * s + a.dy * c, anchor, t: p.f };
+}
+function tlTextWidth(text, size) {
+  measureCtx.font = size + 'px VT323, ui-monospace, monospace';
+  return measureCtx.measureText(String(text || '')).width;
+}
+function tlChipBox(x, y, text, size, anchor) {
+  const label = String(text || '');
+  if (!label) return null;
+  const tw = Math.ceil(tlTextWidth(label, size));
+  const padX = 4;
+  const width = Math.max(8, tw + padX * 2);
+  const height = size + 4;
+  let left = x;
+  if (anchor === 'middle') left = x - width / 2;
+  else if (anchor === 'end') left = x - width;
+  return { x: left, y, w: width, h: height, tx: left + padX, ty: y + 2, text: label, size };
+}
+function timelineCaption(ev) {
+  const date = String(ev.date || '');
+  const text = String(ev.text || '').trim();
+  if (text && date) return date + '  ' + text;
+  return text || date;
+}
+function timelineModel(o) {
+  const g = timelineGeom(o);
+  if (!g) return null;
+  const color = (o.stroke && o.stroke !== 'transparent') ? o.stroke : defaultInk();
+  const spec = timelineTicks(g.start, g.end, o.unit, timelineTickCap(o));
+  const ticks = spec.ticks.map(ms => {
+    const p = timelinePoint(g, ms);
+    const label = formatTick(ms, spec.unit);
+    const chip = g.vertical ? tlChipBox(g.axis - 10, p.y - 10, label, 16, 'end') : tlChipBox(p.x, g.axis - 28, label, 16, 'middle');
+    if (g.vertical) return { x1: g.axis - 7, y1: p.y, x2: g.axis + 7, y2: p.y, chip };
+    return { x1: p.x, y1: g.axis - 7, x2: p.x, y2: g.axis + 7, chip };
+  });
+  const events = [];
+  (o.events || []).forEach((ev, i) => {
+    const ms = parseTimelineDate(ev.date, 'point');
+    if (ms == null) return;
+    const p = timelinePoint(g, ms);
+    const chip = g.vertical
+      ? tlChipBox(g.axis + 12, p.y - 10 + (i % 2) * 18, timelineCaption(ev), 15, 'start')
+      : tlChipBox(p.x, g.axis + 14 + (i % 2) * 24, timelineCaption(ev), 15, 'middle');
+    events.push({ id: ev.id, x: p.x, y: p.y, chip });
+  });
+  const line = g.vertical
+    ? { x1: g.axis, y1: g.pad, x2: g.axis, y2: g.pad + g.length }
+    : { x1: g.pad, y1: g.axis, x2: g.pad + g.length, y2: g.axis };
+  return { color, unit: spec.unit, ticks, events, x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2 };
+}
+function tlChipSvg(box, color) {
+  if (!box) return '';
+  return '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w + '" height="' + box.h + '" fill="#000" stroke="' + escapeHtml(color) + '" stroke-width="1"/>' +
+    '<text x="' + box.tx + '" y="' + box.ty + '" fill="' + escapeHtml(color) + '" font-family="VT323, ui-monospace, monospace" font-size="' + box.size + '" dominant-baseline="hanging">' + escapeHtml(box.text) + '</text>';
+}
+function timelineMarkup(o) {
+  const model = timelineModel(o);
+  if (!model) return '';
+  const color = escapeHtml(model.color);
+  const sw = Math.max(1.5, o.strokeWidth || 2);
+  let s = '<line x1="' + model.x1 + '" y1="' + model.y1 + '" x2="' + model.x2 + '" y2="' + model.y2 + '" stroke="' + color + '" stroke-width="' + sw + '"/>';
+  for (const t of model.ticks) {
+    s += '<line x1="' + t.x1 + '" y1="' + t.y1 + '" x2="' + t.x2 + '" y2="' + t.y2 + '" stroke="' + color + '" stroke-width="1.5"/>';
+    s += tlChipSvg(t.chip, model.color);
+  }
+  for (const ev of model.events) {
+    s += '<circle cx="' + ev.x + '" cy="' + ev.y + '" r="5" fill="' + color + '" stroke="#000" stroke-width="1"/>';
+    s += tlChipSvg(ev.chip, model.color);
+  }
+  return s;
+}
+function timelineSVG(o) {
+  const spin = o.rotation ? ' rotate(' + o.rotation + ' ' + (o.w / 2) + ' ' + (o.h / 2) + ')' : '';
+  return '<g transform="translate(' + o.x + ' ' + o.y + ')' + spin + '">' + timelineMarkup(o) + '</g>';
+}
+function paintTlChip(ctx, box, color) {
+  if (!box) return;
+  ctx.save();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(box.x + 0.5, box.y + 0.5, Math.max(0, box.w - 1), Math.max(0, box.h - 1));
+  ctx.font = box.size + 'px VT323, ui-monospace, monospace';
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(box.text, box.tx, box.ty);
+  ctx.restore();
+}
+function paintTimelineCanvas(ctx, o) {
+  const model = timelineModel(o);
+  if (!model) return;
+  ctx.save();
+  ctx.strokeStyle = model.color;
+  ctx.fillStyle = model.color;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.lineWidth = Math.max(1.5, o.strokeWidth || 2);
+  ctx.moveTo(model.x1, model.y1);
+  ctx.lineTo(model.x2, model.y2);
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  for (const t of model.ticks) {
+    ctx.beginPath();
+    ctx.moveTo(t.x1, t.y1);
+    ctx.lineTo(t.x2, t.y2);
+    ctx.stroke();
+    paintTlChip(ctx, t.chip, model.color);
+  }
+  for (const ev of model.events) {
+    ctx.beginPath();
+    ctx.arc(ev.x, ev.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = model.color;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#000';
+    ctx.stroke();
+    paintTlChip(ctx, ev.chip, model.color);
+  }
+  ctx.restore();
+}
+function paintTimelineEl(o, el) {
+  const svg = el.querySelector('svg');
+  if (!svg) return;
+  svg.setAttribute('viewBox', '0 0 ' + Math.max(1, o.w) + ' ' + Math.max(1, o.h));
+  svg.style.position = 'absolute';
+  svg.style.left = '0';
+  svg.style.top = '0';
+  svg.style.width = '100%';
+  svg.style.height = '100%';
+  svg.style.overflow = 'visible';
+  svg.innerHTML = timelineMarkup(o);
+}
+function placeTimeline(x, y, start, end) {
+  const w = 720, h = 180;
+  const pad = clamp(w * 0.04, 18, 42);
+  const axis = clamp(h * 0.36, 36, h - 44);
+  const o = makeBase('timeline', {
+    x: x - pad, y: y - axis, w, h,
+    start, end, unit: 'auto', orient: 'h', events: [],
+    fill: 'transparent',
+    stroke: (isColor(ui.penColor) && ui.penColor !== 'transparent') ? ui.penColor : defaultInk(),
+    strokeWidth: 2, text: ''
+  });
+  parentNew(o);
+  addObject(o);
+  state.selection = [o.id];
+  return o;
+}
+function timelineContextHtml(o) {
+  const units = [['auto', 'Auto'], ['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['year', 'Years'], ['decade', 'Decades']];
+  const opts = units.map(([v, label]) => '<option value="' + v + '"' + ((o.unit || 'auto') === v ? ' selected' : '') + '>' + label + '</option>').join('');
+  const vert = o.orient === 'v';
+  return '<span class="tl-bar"><span>START</span><input data-act="tl-start" class="tl-field" value="' + escapeHtml(o.start || '') + '" aria-label="Start date" spellcheck="false" autocomplete="off"><input data-act="tl-start-pick" class="tl-pick" type="date" aria-label="Pick start date"></span>' +
+    '<span class="tl-bar"><span>END</span><input data-act="tl-end" class="tl-field" value="' + escapeHtml(o.end || '') + '" aria-label="End date" spellcheck="false" autocomplete="off"><input data-act="tl-end-pick" class="tl-pick" type="date" aria-label="Pick end date"></span>' +
+    '<select data-act="tl-unit" class="tl-unit" aria-label="Tick unit" title="Tick unit">' + opts + '</select>' +
+    segBtn('tl-orient', vert ? 'Vertical' : 'Horizontal', vert) +
+    labelBtn('tl-add', 'Add event');
+}
+function timelineBarDates() {
+  const startEl = contextBar.querySelector('[data-act="tl-start"]');
+  const endEl = contextBar.querySelector('[data-act="tl-end"]');
+  if (!startEl || !endEl) return null;
+  return { start: startEl.value, end: endEl.value };
+}
+function applyTimelineDates(rawStart, rawEnd, revert) {
+  const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
+  if (!o || o.type !== 'timeline' || !canMutateObject(o)) return;
+  const start = sanitizeTimelineDate(rawStart, 'start');
+  const end = sanitizeTimelineDate(rawEnd, 'end');
+  if (!start || !end || !timelineRange({ start, end })) {
+    if (revert) {
+      const startEl = contextBar.querySelector('[data-act="tl-start"]');
+      const endEl = contextBar.querySelector('[data-act="tl-end"]');
+      if (startEl) startEl.value = o.start || '';
+      if (endEl) endEl.value = o.end || '';
+      toast('End must be after the start');
+    }
+    return;
+  }
+  if (start === o.start && end === o.end) return;
+  if (!historyBefore) beginGesture();
+  o.start = start;
+  o.end = end;
+  syncObjects();
+  renderSelection();
+  scheduleSave();
+}
+function tlDialogOpen() {
+  const box = $('tlBox');
+  return !!(box && !box.hidden);
+}
+function tlCloseDialog() {
+  const box = $('tlBox');
+  if (box) box.hidden = true;
+  tlSession = null;
+  const err = $('tlError');
+  if (err) err.textContent = '';
+}
+function fillTlPicker(textId, pickId) {
+  const value = $(textId).value.trim();
+  $(pickId).value = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+}
+function openTimelineDialog(session) {
+  tlSession = session;
+  const box = $('tlBox');
+  if (!box) return;
+  const eventMode = session.mode === 'event';
+  $('tlTitle').textContent = eventMode ? (session.eventId ? 'Edit event' : 'Add event') : 'Timeline';
+  $('tlStartName').textContent = eventMode ? 'Date' : 'Start';
+  $('tlEndLab').hidden = eventMode;
+  $('tlTextLab').hidden = !eventMode;
+  $('tlDelete').hidden = !(eventMode && session.eventId);
+  $('tlHint').textContent = eventMode
+    ? 'A year, YYYY-MM, or a full date. The marker stays on that date.'
+    : 'A year, YYYY-MM, or a full date. 2020 to 2025 labels both ends.';
+  const year = new Date().getFullYear();
+  $('tlStart').value = eventMode ? (session.date || '') : (session.start || String(year));
+  $('tlEnd').value = session.end || String(year + 5);
+  $('tlText').value = session.text || '';
+  $('tlError').textContent = '';
+  fillTlPicker('tlStart', 'tlStartPick');
+  fillTlPicker('tlEnd', 'tlEndPick');
+  box.hidden = false;
+  const focusEl = eventMode ? $('tlText') : $('tlStart');
+  setTimeout(() => { if (focusEl) { focusEl.focus(); if (focusEl.select) focusEl.select(); } }, 30);
+}
+function openTimelineEvent(o, ev, date) {
+  if (!o || o.type !== 'timeline') return;
+  if (!canMutateObject(o)) { toast('Unlock to edit'); return; }
+  let preset = date || (ev ? ev.date : '');
+  if (!preset) {
+    const range = timelineRange(o);
+    preset = range ? formatTimelineDay((range.start + range.end) / 2) : '';
+  }
+  openTimelineDialog({
+    mode: 'event', id: o.id, eventId: ev ? ev.id : '', date: preset, text: ev ? (ev.text || '') : ''
+  });
+}
+function tlSubmit() {
+  const session = tlSession;
+  if (!session) return;
+  if (session.mode === 'event') {
+    const date = sanitizeTimelineDate($('tlStart').value, 'point');
+    if (!date) { $('tlError').textContent = 'Use a year, YYYY-MM, or YYYY-MM-DD.'; return; }
+    const text = $('tlText').value.trim().slice(0, 80) || date;
+    const o = obj(session.id);
+    if (!o || o.type !== 'timeline') { tlCloseDialog(); return; }
+    if (!canMutateObject(o)) { toast('Unlock to edit'); return; }
+    mutate(() => {
+      const events = (o.events || []).slice();
+      if (session.eventId) {
+        const i = events.findIndex(item => item.id === session.eventId);
+        const row = { id: session.eventId, date, text };
+        if (i >= 0) events[i] = row; else events.push(row);
+      } else events.push({ id: 'e' + (state.nextId++), date, text });
+      o.events = events;
+    });
+    tlCloseDialog();
+    state.selection = [o.id];
+    syncAll();
+    return;
+  }
+  const start = sanitizeTimelineDate($('tlStart').value, 'start');
+  const end = sanitizeTimelineDate($('tlEnd').value, 'end');
+  if (!start || !end) { $('tlError').textContent = 'Use a year, YYYY-MM, or YYYY-MM-DD.'; return; }
+  if (!timelineRange({ start, end })) { $('tlError').textContent = 'End must be after the start.'; return; }
+  if (!activeLayerWritable()) return;
+  beginGesture();
+  placeTimeline(session.x, session.y, start, end);
+  endGesture();
+  tlCloseDialog();
+  setTool('select');
+  syncAll();
+}
+function tlDeleteEvent() {
+  const session = tlSession;
+  if (!session || !session.eventId) return;
+  const o = obj(session.id);
+  tlCloseDialog();
+  if (!o || o.type !== 'timeline' || !canMutateObject(o)) return;
+  mutate(() => { o.events = (o.events || []).filter(item => item.id !== session.eventId); });
+  state.selection = [o.id];
+  syncAll();
+}
+function wireTimeline() {
+  const box = $('tlBox');
+  if (!box || !box.querySelector) return;
+  $('tlOk').addEventListener('click', (e) => { e.preventDefault(); tlSubmit(); });
+  $('tlCancel').addEventListener('click', (e) => { e.preventDefault(); tlCloseDialog(); });
+  $('tlDelete').addEventListener('click', (e) => { e.preventDefault(); tlDeleteEvent(); });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tlCloseDialog(); }
+    else if (e.key === 'Enter' && e.target && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); tlSubmit(); }
+  });
+  function bindPick(pickId, textId) {
+    $(pickId).addEventListener('input', () => {
+      if ($(pickId).value) $(textId).value = $(pickId).value;
+    });
+  }
+  bindPick('tlStartPick', 'tlStart');
+  bindPick('tlEndPick', 'tlEnd');
+}
+
 function runSelfTest() {
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
@@ -10417,6 +11085,88 @@ function runSelfTest() {
     const resetSticky = placeSticky(9200, 8000);
     check(resetSticky.fill === '#FFF9B1' && resetSticky.fontSizeMode === 'auto' && !resetSticky.fontFamily, 'reset restores builtin sticky defaults');
     openDefaultsPanel(false);
+    check(!!toolbar.querySelector('[data-tool="timeline"]'), 'timeline tool is on the toolbar');
+    check($('shortcutCard').textContent.indexOf('Timeline') >= 0, 'help lists Timeline');
+    check(!!$('tlBox') && $('tlStartPick').type === 'date' && $('tlEndPick').type === 'date', 'timeline dialog has date inputs');
+    check(parseTimelineDate('2020', 'start') === Date.UTC(2020, 0, 1), 'year-only start is January 1');
+    check(parseTimelineDate('2025', 'end') === Date.UTC(2025, 0, 1), 'year-only end is January 1');
+    check(parseTimelineDate('2020-06', 'end') === Date.UTC(2020, 6, 0), 'month-only end is the last day');
+    check(parseTimelineDate('2020-02-31', 'point') == null, 'invalid dates are rejected');
+    const y2020 = parseTimelineDate('2020', 'start');
+    const y2025 = parseTimelineDate('2025', 'end');
+    check(timelineUnit(y2020, y2025, 'auto') === 'year', '2020-2025 uses year ticks');
+    check(timelineUnit(y2020, parseTimelineDate('2020-01-10', 'end'), 'auto') === 'day', 'a ten-day span uses days');
+    check(timelineUnit(y2020, Date.UTC(2020, 3, 1), 'auto') === 'week', 'a few months use weeks');
+    check(timelineUnit(y2020, Date.UTC(2021, 6, 1), 'auto') === 'month', 'a year and a half uses months');
+    check(timelineUnit(Date.UTC(1900, 0, 1), Date.UTC(1980, 0, 1), 'auto') === 'decade', 'a long span uses decades');
+    const spec = timelineTicks(y2020, y2025, 'auto', 12);
+    const years = spec.ticks.map(ms => new Date(ms).getUTCFullYear());
+    check(spec.unit === 'year' && years.join(',') === '2020,2021,2022,2023,2024,2025', 'ticks are the years 2020 through 2025');
+    if (historyBefore) endGesture();
+    const tl = placeTimeline(14000, 14000, '2020', '2025');
+    tl.events = [
+      { id: 'ev1', date: '2021-03-01', text: 'Alpha' },
+      { id: 'ev2', date: '2023-01-01', text: 'Beta' },
+      { id: 'ev3', date: '2024-06-01', text: 'Live' }
+    ];
+    const ms2023 = parseTimelineDate('2023-01-01', 'point');
+    const expectF = (ms2023 - y2020) / (y2025 - y2020);
+    check(Math.abs(timelineFraction(tl, ms2023) - expectF) < 1e-9, 'an event sits on its date');
+    const wide = tl.w;
+    tl.w = wide * 1.8;
+    check(Math.abs(timelineFraction(tl, ms2023) - expectF) < 1e-9, 'resizing the length keeps the event on its date');
+    tl.w = wide;
+    syncObjects();
+    const tlEl = elMap.get(tl.id);
+    check(!!tlEl && tlEl.textContent.indexOf('2020') >= 0 && tlEl.textContent.indexOf('2025') >= 0 && tlEl.textContent.indexOf('Alpha') >= 0, 'the timeline draws year labels and events');
+    const marker = timelineMarkerAnchor(tl, 'ev2');
+    const shapeT = placeShape(12000, 14000, 80, 50);
+    const tlConn = makeBase('connector', {
+      from: { type: 'obj', id: shapeT.id, anchor: 'r' },
+      to: { type: 'obj', id: tl.id, anchor: 'b', event: 'ev2' },
+      lineType: 'straight', arrowEnd: true, stroke: '#33FF66', strokeWidth: 2
+    });
+    addObject(tlConn);
+    const end0 = endInfo(tlConn, 'to');
+    check(marker && Math.hypot(end0.x - marker.x, end0.y - marker.y) < 1, 'a connector attaches to the event marker');
+    tl.x += 80;
+    const movedMarker = timelineMarkerAnchor(tl, 'ev2');
+    const end1 = endInfo(tlConn, 'to');
+    check(Math.hypot(end1.x - movedMarker.x, end1.y - movedMarker.y) < 1, 'the connector follows the marker when the timeline moves');
+    tl.w = 1100;
+    const scaled = timelineMarkerAnchor(tl, 'ev2');
+    const end2 = endInfo(tlConn, 'to');
+    check(Math.hypot(end2.x - scaled.x, end2.y - scaled.y) < 1 && Math.abs(scaled.x - movedMarker.x) > 20, 'the connector stays on the marker after the timeline is resized');
+    tl.rotation = 30;
+    const spun = timelineMarkerAnchor(tl, 'ev2');
+    const end3 = endInfo(tlConn, 'to');
+    check(Math.hypot(end3.x - spun.x, end3.y - spun.y) < 1, 'rotation keeps the connector on the marker');
+    tl.rotation = 0;
+    const sanTl = sanitizeObject(clone(tl));
+    check(sanTl && sanTl.type === 'timeline' && sanTl.start === '2020' && sanTl.end === '2025' && sanTl.events.length === 3, 'timeline sync data keeps start, end, and events');
+    const sanConn = sanitizeObject(clone(tlConn));
+    check(sanConn && sanConn.to && sanConn.to.event === 'ev2', 'connector sync data keeps the marker id');
+    const dropped = sanitizeObject({ type: 'timeline', x: 1, y: 2, w: 400, h: 120, start: '1990', end: '1999', unit: 'decade', orient: 'v', stroke: '#FFB000', events: [{ id: 'bad', date: 'nope', text: 'no' }, { id: 'ok1', date: '1994', text: 'Ok' }] });
+    check(dropped && dropped.unit === 'decade' && dropped.orient === 'v' && dropped.stroke === '#FFB000' && dropped.events.length === 1 && dropped.events[0].text === 'Ok', 'bad event dates are dropped and the rest is kept');
+    check(tl.layer === (board.activeLayer || 'ly1'), 'a new timeline uses the active layer');
+    beginGesture();
+    tl.events = tl.events.concat([{ id: 'ev4', date: '2022-01-01', text: 'Undo me' }]);
+    endGesture();
+    check(obj(tl.id).events.length === 4, 'adding an event changes the timeline');
+    undo();
+    check(obj(tl.id).events.length === 3 && !obj(tl.id).events.some(ev => ev.text === 'Undo me'), 'undo removes the event');
+    redo();
+    check(obj(tl.id).events.some(ev => ev.text === 'Undo me'), 'redo puts the event back');
+    state.selection = [tl.id];
+    copySelection();
+    pasteClipboard();
+    const pastedTl = state.objects.filter(item => item.type === 'timeline' && item.id !== tl.id);
+    check(pastedTl.length === 1 && pastedTl[0].events.length === obj(tl.id).events.length && pastedTl[0].start === '2020', 'paste copies the timeline and its events');
+    state.selection = [tl.id];
+    deleteSelection();
+    check(!obj(tl.id), 'delete removes the timeline');
+    undo();
+    check(!!obj(tl.id) && obj(tl.id).type === 'timeline', 'undo restores a deleted timeline');
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
