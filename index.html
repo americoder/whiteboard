@@ -1033,8 +1033,8 @@ try {
   html.wb-quiet .embed-play { pointer-events: none !important; }
   .obj-map {
     background: #050805; overflow: hidden;
-    border: calc(2px / var(--z)) solid var(--fg);
-    box-shadow: 0 0 calc(12px / var(--z)) var(--glow);
+    border: 2px solid var(--fg);
+    box-shadow: 0 0 12px var(--glow);
   }
   .obj-map .map-stage { position: absolute; inset: 0; }
   .obj-map .map-leaflet {
@@ -1061,17 +1061,14 @@ try {
   html.theme-amber .obj-map .leaflet-tile-pane {
     filter: grayscale(0.1) sepia(0.65) hue-rotate(8deg) saturate(1.15) contrast(1.05);
   }
-  .obj-map .map-scan {
-    position: absolute; inset: 0; z-index: 450; pointer-events: none;
-    background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.18) 2px 3px);
-  }
+  .obj-map .map-scan { display: none; }
   .obj-map .map-chrome {
     position: absolute; left: 0; right: 0; top: 0; z-index: 600;
-    display: flex; align-items: center; gap: calc(4px / var(--z));
-    height: calc(36px / var(--z)); padding: 0 calc(6px / var(--z)); box-sizing: border-box;
+    display: flex; align-items: center; gap: 4px;
+    height: 36px; padding: 0 6px; box-sizing: border-box;
     background: rgba(0, 0, 0, 0.88); color: var(--fg);
-    border-bottom: calc(1px / var(--z)) solid var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: calc(18px / var(--z));
+    border-bottom: 1px solid var(--fg);
+    font-family: "VT323", ui-monospace, monospace; font-size: 18px;
     letter-spacing: 0.04em; overflow-x: auto; pointer-events: none;
   }
   .obj-map.is-hot .map-chrome, .obj-map.map-live .map-chrome { pointer-events: auto; }
@@ -1085,62 +1082,62 @@ try {
   html.wb-quiet .map-chrome button,
   html.wb-quiet .map-chrome input { pointer-events: none !important; }
   .map-chrome button {
-    background: #000; color: var(--fg); border: calc(1px / var(--z)) solid var(--fg);
+    background: #000; color: var(--fg); border: 1px solid var(--fg);
     font-family: inherit; font-size: inherit; letter-spacing: 0.06em;
-    height: calc(26px / var(--z)); min-width: calc(36px / var(--z));
-    padding: 0 calc(6px / var(--z)); flex: none; touch-action: manipulation;
+    height: 26px; min-width: 36px;
+    padding: 0 6px; flex: none; touch-action: manipulation;
   }
   .map-chrome button.on { background: var(--fg); color: #000; }
   .map-readout {
-    flex: none; color: var(--fg); white-space: nowrap; margin-right: calc(4px / var(--z));
-    text-shadow: 0 0 calc(6px / var(--z)) var(--glow);
+    flex: none; color: var(--fg); white-space: nowrap; margin-right: 4px;
+    text-shadow: 0 0 6px var(--glow);
   }
   .map-geo {
-    width: calc(140px / var(--z)); height: calc(26px / var(--z)); flex: none;
-    background: #000; color: var(--fg); border: calc(1px / var(--z)) solid var(--fg);
-    font-family: inherit; font-size: calc(16px / var(--z)); padding: 0 calc(4px / var(--z));
+    width: 140px; height: 26px; flex: none;
+    background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-family: inherit; font-size: 16px; padding: 0 4px;
     user-select: text; -webkit-user-select: text;
   }
   .map-geo[hidden] { display: none !important; }
   .map-hint {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 600; pointer-events: none;
-    padding: calc(3px / var(--z)) calc(6px / var(--z)); text-align: center;
+    padding: 3px 6px; text-align: center;
     background: rgba(0, 0, 0, 0.78); color: var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: calc(16px / var(--z));
+    font-family: "VT323", ui-monospace, monospace; font-size: 16px;
     letter-spacing: 0.03em; opacity: 0;
   }
   .obj-map.is-hot .map-hint, .obj-map.map-live .map-hint { opacity: 1; }
   .obj-map .leaflet-container { background: transparent; font-family: "VT323", ui-monospace, monospace; }
-  .obj-map .leaflet-control-zoom { margin-bottom: calc(28px / var(--z)) !important; border: calc(1px / var(--z)) solid var(--fg) !important; }
+  .obj-map .leaflet-control-zoom { margin-bottom: 22px !important; margin-right: 6px !important; border: 1px solid var(--fg) !important; }
   .obj-map .leaflet-control-zoom a {
-    width: calc(28px / var(--z)) !important; height: calc(28px / var(--z)) !important;
-    line-height: calc(28px / var(--z)) !important; font-size: calc(18px / var(--z)) !important;
-    background: #000 !important; color: var(--fg) !important; border-bottom: calc(1px / var(--z)) solid var(--fg) !important;
+    width: 26px !important; height: 26px !important;
+    line-height: 26px !important; font-size: 18px !important;
+    background: #000 !important; color: var(--fg) !important; border-bottom: 1px solid var(--fg) !important;
   }
   .obj-map .leaflet-control-attribution {
     background: rgba(0, 0, 0, 0.75) !important; color: var(--fg-dim) !important;
-    font-size: calc(11px / var(--z)) !important; font-family: "VT323", ui-monospace, monospace !important;
+    font-size: 11px !important; font-family: "VT323", ui-monospace, monospace !important;
     max-width: 70%;
   }
   .obj-map .leaflet-control-attribution a { color: var(--fg) !important; }
-  .obj-mappin { overflow: visible; }
-  .obj-mappin.is-hidden { visibility: hidden; }
-  .obj-mappin .pin-mark {
-    position: absolute; left: 50%; bottom: 0; width: 12px; height: 12px;
+  .obj-mapPin { overflow: visible; }
+  .obj-mapPin.is-hidden { visibility: hidden; }
+  .obj-mapPin .pin-mark {
+    position: absolute; left: 50%; bottom: 0; width: 14px; height: 14px;
     transform: translate(-50%, 50%) rotate(45deg); background: var(--fg);
     box-shadow: 0 0 0 2px #000, 0 0 8px var(--glow); pointer-events: none;
   }
-  .obj-mappin .pin-label {
-    position: absolute; left: 50%; bottom: calc(16px / var(--z)); transform: translateX(-50%);
-    max-width: calc(140px / var(--z)); padding: 0 calc(4px / var(--z));
+  .obj-mapPin .pin-label {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    max-width: 120px; padding: 0 5px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
-    background: #000; color: var(--fg); border: calc(1px / var(--z)) solid var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: calc(18px / var(--z));
+    background: #000; color: var(--fg); border: 1px solid var(--fg);
+    font-family: "VT323", ui-monospace, monospace; font-size: 18px;
     letter-spacing: 0.04em; line-height: 1.2;
   }
   @media (pointer: coarse) {
-    .map-chrome { height: calc(48px / var(--z)); }
-    .map-chrome button, .map-geo { height: calc(40px / var(--z)); min-width: calc(44px / var(--z)); }
+    .map-chrome { height: 44px; }
+    .map-chrome button, .map-geo { height: 36px; min-width: 44px; }
   }
   @media (max-width: 760px) {
     .vid-bar { height: calc(48px / var(--z)); }
@@ -5133,7 +5130,7 @@ function dropPinWithUndo(map, lat, lng) {
   const n = pinsOf(map).length + 1;
   mutate(() => {
     pin = dropMapPin(map, lat, lng, 'Pin ' + n);
-    if (pin) state.selection = [pin.id];
+    if (pin) state.selection = liveMapId === map.id ? [map.id] : [pin.id];
   });
   pinArmId = null;
   return pin;
