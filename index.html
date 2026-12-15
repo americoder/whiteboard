@@ -2894,7 +2894,7 @@ function sanitizeObject(o) {
     base.rotation = 0;
     base.w = Math.max(120, base.w);
     base.h = Math.max(90, base.h);
-    base.lat = clamp(num(o.lat, MAP_DEFAULT.lat), -MAP_LAT_MAX, MAP_LAT_MAX);
+    base.lat = clampLat(o.lat, MAP_DEFAULT.lat);
     base.lng = wrapLng(num(o.lng, MAP_DEFAULT.lng));
     base.zoom = clamp(Math.round(num(o.zoom, MAP_DEFAULT.zoom) * 100) / 100, 1, 18);
     base.weather = !!o.weather;
@@ -2906,7 +2906,7 @@ function sanitizeObject(o) {
     base.rotation = 0;
     base.w = clamp(num(o.w, 72), 48, 180);
     base.h = clamp(num(o.h, 48), 32, 120);
-    base.lat = clamp(num(o.lat, 0), -MAP_LAT_MAX, MAP_LAT_MAX);
+    base.lat = clampLat(o.lat, 0);
     base.lng = wrapLng(num(o.lng, 0));
     base.text = typeof o.text === 'string' && o.text.trim() ? o.text.slice(0, 80) : 'Pin';
     base.notes = typeof o.notes === 'string' ? o.notes.slice(0, 2000) : '';
@@ -4984,7 +4984,11 @@ function placeFrame(x, y, w, h) {
 function wrapLng(lng) {
   let x = num(lng, 0);
   if (!Number.isFinite(x)) x = 0;
-  return ((x + 180) % 360 + 360) % 360 - 180;
+  x = ((x + 180) % 360 + 360) % 360 - 180;
+  return Math.round(x * 1e6) / 1e6;
+}
+function clampLat(lat, fallback) {
+  return Math.round(clamp(num(lat, fallback == null ? 0 : fallback), -MAP_LAT_MAX, MAP_LAT_MAX) * 1e6) / 1e6;
 }
 function sanitizeHttpUrl(v) {
   if (typeof v !== 'string') return '';
@@ -5014,7 +5018,7 @@ function mapLocalToLatLng(map, lx, ly) {
   const py = c.y + (ly - map.h / 2);
   const lng = wrapLng(px / scale * 360 - 180);
   const n = Math.PI - 2 * Math.PI * py / scale;
-  const lat = clamp((180 / Math.PI) * Math.atan(Math.sinh(n)), -MAP_LAT_MAX, MAP_LAT_MAX);
+  const lat = clampLat((180 / Math.PI) * Math.atan(Math.sinh(n)));
   return { lat, lng };
 }
 function pinsOf(map) {
