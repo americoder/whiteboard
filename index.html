@@ -10928,10 +10928,7 @@ function aiFontPolicy(style) {
   let primary = 'VT323';
   const rows = (style && style.fonts) || [];
   for (const row of rows) {
-    if (row && row.font && FONT_BY_ID[row.font]) allow[row.font] = 1;
-  }
-  for (const row of rows) {
-    if (row && row.font && FONT_BY_ID[row.font]) { primary = row.font; break; }
+    if (row && allow[row.font]) { primary = row.font; break; }
   }
   return { allow, primary };
 }
@@ -11069,7 +11066,7 @@ function aiSystemPrompt() {
     'update patches existing ids only and uses the board coordinates already in the context. Omit x and y unless the user asked to move that object. Never change type or id.',
     'delete lists existing ids only. Prefer create when the user asks to add something.',
     'Match board.style. It is measured from the selection, or from what is on screen when nothing is selected. Frame size, gap, and the next slot come from every frame on the board.',
-    'Fonts: set fontFamily on every text object, shape, and frame. Copy the mix in board.style.fonts. If that list is empty or only "(default)", use this retro stack and vary it: titles Press Start 2P, Silkscreen, or VT323; body IBM Plex Mono, Space Mono, or VT323; notes Special Elite. Never leave fontFamily empty. Never use a font outside ' + AI_RETRO_FONTS.join(', ') + ' unless board.style.fonts already lists it.',
+    'Fonts: set fontFamily on every text object, shape, and frame. Use only this retro stack: ' + AI_RETRO_FONTS.join(', ') + '. If board.style.fonts includes some of those, copy that mix. If it does not, vary the stack: titles Press Start 2P, Silkscreen, or VT323; body IBM Plex Mono, Space Mono, or VT323; notes Special Elite. Never leave fontFamily empty. Never use a font outside that stack.',
     'Colors: fill, stroke, and color must be one of ' + PEN_COLORS.join(', ') + ', or transparent for fill and stroke. Match board.style colors when they are in that palette. Otherwise use the nearest palette color. Keep text readable on board.style.background. Text fill is transparent.',
     'Sizes: use board.style.textSizes for title, body, and frame titles. Match frame width, height, stroke, and strokeWidth.',
     'Default to text objects for words, labels, lists, titles, and notes.',
@@ -12359,7 +12356,7 @@ function runSelfTest() {
     check(digest.frames && digest.frames.w === 640 && digest.frames.h === 480 && digest.frames.gapX === 80, 'style digest measures frame size and spacing');
     check(digest.frames.nextOrigin.x === 2160 && digest.frames.nextOrigin.y === 0, 'style digest places the next frame beside the row');
     check(digest.frames.numbering.kind === 'numbered' && digest.frames.numbering.nextNumber === 6 && digest.frames.numbering.uppercase && digest.frames.numbering.pattern.indexOf('{n}.') === 0, 'style digest continues a numbered title');
-    check(digest.types.some(t => t.type === 'frame' && t.count === 3) && digest.types.some(t => t.type === 'text' && t.count === 2), 'style digest lists object types');
+    check(digest.types.some(t => t.type === 'frame' && t.count === 3) && digest.types.some(t => t.type === 'text' && t.count === 3) && digest.types.some(t => t.type === 'shape'), 'style digest lists object types');
     check(digest.textColors.some(c => c.color === '#33FF66') && digest.fills.some(c => c.color === '#1C1E24'), 'style digest lists text and fill colors');
     const grid = [
       { type: 'frame', x: 0, y: 0, w: 100, h: 80, text: '1. A' },
