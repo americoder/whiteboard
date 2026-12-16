@@ -1,7 +1,8 @@
 // Proxies a whiteboard AI command to the xAI chat completions API.
 // Deploy steps are in the README. This file is not deployed by the app.
 // The platform verifies the Supabase user JWT (verify_jwt defaults to true).
-// The handler checks it again and reads XAI_API_KEY from the function secret.
+// The handler checks it again, allows only the owner account, and reads XAI_API_KEY
+// from the function secret or, if unset, from private.app_secrets via get_xai_key().
 
 import { createSupabaseContext } from 'npm:@supabase/server@1'
 
@@ -51,6 +52,34 @@ function cleanResponseFormat(value: unknown): Record<string, unknown> | undefine
   return JSON.parse(encoded) as Record<string, unknown>
 }
 
+
+// Only the board owner's account may spend the server-side xAI key.
+const OWNER_USER_ID = 'f5407aa3-7c45-46ae-9301-ebd0a7dd3e55'
+
+// Reads the xAI key from private.app_secrets through public.get_xai_key(),
+// which only the service role may execute. The key never leaves the server.
+async function readStoredXaiKey(): Promise<string> {
+  const url = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '')
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+  if (!url || !serviceKey) return ''
+  try {
+    const res = await fetch(url + '/rest/v1/rpc/get_xai_key', {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: 'Bearer ' + serviceKey,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    })
+    if (!res.ok) return ''
+    const data = await res.json()
+    return typeof data === 'string' ? data.trim() : ''
+  } catch (_err) {
+    return ''
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405)
@@ -65,7 +94,12 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Sign in required. The AI function only accepts a Supabase user JWT.' }, 401)
   }
 
-  const xaiKey = Deno.env.get('XAI_API_KEY') || ''
+  if (ctx.userClaims.id !== OWNER_USER_ID) {
+    return json({ error: 'This AI function is only available to the board owner.' }, 403)
+  }
+
+  let xaiKey = Deno.env.get('XAI_API_KEY') || ''
+  if (!xaiKey) xaiKey = await readStoredXaiKey()
   if (!xaiKey) return json({ error: 'XAI_API_KEY is not set on the AI function.' }, 500)
 
   let raw = ''
@@ -108,7 +142,6 @@ Deno.serve(async (req: Request) => {
     temperature,
     reasoning_effort: effort,
     max_completion_tokens: maxTokens,
-    search_parameters: { mode: 'off' },
   }
   const responseFormat = cleanResponseFormat(body.response_format)
   if (responseFormat) outbound.response_format = responseFormat
