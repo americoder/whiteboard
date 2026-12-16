@@ -11165,8 +11165,7 @@ function aiRequestBody(userText) {
     response_format: { type: 'json_schema', json_schema: { name: 'board_ops', schema: aiResponseSchema() } },
     reasoning_effort: 'low',
     temperature: 0.2,
-    max_completion_tokens: 4096,
-    search_parameters: { mode: 'off' }
+    max_completion_tokens: 4096
   };
 }
 async function requestAiCommand(userText) {
@@ -11977,6 +11976,10 @@ function runSelfTest() {
     const aiSel = aiBoardContext();
     state.selection = [];
     check(aiCtx.objects.length > 0 && aiSel.selection.indexOf(aiAda.id) >= 0 && aiSel.objects.some(o => o.id === aiAda.id), 'AI context sends the selection when one exists');
+    const aiBody = aiRequestBody('add a note');
+    check(aiBody && !Object.prototype.hasOwnProperty.call(aiBody, 'search_parameters'), 'the xAI request does not send search_parameters');
+    const xaiErr = 'Live search is deprecated. Please switch to the Agent Tools API';
+    check(aiPublicError(new Error(xaiErr)) === xaiErr, 'the AI bar shows an xAI error message as-is');
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
