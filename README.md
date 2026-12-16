@@ -32,6 +32,23 @@ Defaults sync through `public.user_prefs`. The migration is `supabase/migrations
 
 On a phone, use the browser menu and choose **Add to Home Screen**. An S Pen draws with pressure. While a pen is in use, a finger pans instead of drawing. The pen-mode button in the zoom cluster locks that behavior on all the time.
 
+## AI command
+
+The toolbar prompt, `/`, or Ctrl/Cmd+K opens a command bar. A request such as “add a timeline 2020–2025 with these events” is sent to Grok with a short description of the selection, or of the objects currently on screen. The reply is a JSON object `{create, update, delete}` in the board’s object format. The page checks it, gives new objects fresh ids, moves the created group to the center of the view, and applies the whole change as one undo step. It then syncs the same way as any other edit.
+
+The xAI key typed into that panel is stored only in this browser’s localStorage (`whiteboard.ai.xaiKey`). It is not written to Supabase and it is not in this repository. The model name is stored the same way (`whiteboard.ai.model`) and defaults to `grok-4.7`.
+
+If the key field is empty, a signed-in session calls the Edge Function `ai-command`, which reads the secret `XAI_API_KEY` and requires the user’s Supabase access token. That function is not deployed by pushing this repo. Until a key is saved or the function is deployed, the panel says so.
+
+Deploy the function when you want the shared proxy:
+
+1. Install the [Supabase CLI](https://supabase.com/docs/guides/functions) and run `supabase login`.
+2. From this folder, link the existing project: `supabase link --project-ref envpotcffcocnwhqzyio`.
+3. Set the secret (do not commit it): `supabase secrets set XAI_API_KEY=your-xai-key --project-ref envpotcffcocnwhqzyio`.
+4. Deploy: `supabase functions deploy ai-command --project-ref envpotcffcocnwhqzyio`.
+
+Leave JWT verification on (the platform default). The function rejects a caller who does not send a user JWT. The source is `supabase/functions/ai-command/index.ts`.
+
 ## Local check
 
 Open `index.html` through any static server. Add `?mock=1` only on `localhost` / `127.0.0.1` to point the client at `http://127.0.0.1:8787` instead of Supabase. That hook is for a local stand-in when email confirmation blocks a real sign-up. The hosted site never uses it.
