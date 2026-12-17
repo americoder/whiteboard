@@ -587,7 +587,8 @@ try {
     width: 100%; height: 42px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0 12px; font-size: 15px;
     user-select: text; -webkit-user-select: text;
   }
-  .gate-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .gate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  #authLater { flex: 1 1 100%; }
   .gate-actions button, .board-row button { border: 0; border-radius: 10px; height: 40px; padding: 0 14px; font-weight: 700; }
   .gate-actions .primary, .board-row .open { background: var(--blue); color: #fff; }
   .gate-actions .ghost, .board-row .danger { background: #f3f4f7; }
@@ -1583,6 +1584,7 @@ let contextKey = '';
 let commentFor = null;
 let saveEnabled = true;
 let starterUntouched = false;
+let authDismissed = false;
 let quotaWarned = false;
 const elMap = new Map();
 
@@ -2168,6 +2170,7 @@ async function signOut() {
   userDefaults = builtinUserDefaults();
   loadUserDefaultsLocal();
   applyUserDefaultsToUi();
+  authDismissed = false;
   if (cloud.client) await cloud.client.auth.signOut();
   $('boardPicker').classList.add('hidden');
   $('importPrompt').classList.add('hidden');
@@ -2187,7 +2190,7 @@ async function bootCloud() {
     });
     cloud.client.auth.onAuthStateChange((event, session) => {
       cloud.user = session && session.user || null;
-      if (!session && cloud.ready) {
+      if (!session && cloud.ready && !authDismissed) {
         $('authGate').classList.remove('hidden');
         setSync('offline');
       }
@@ -2196,8 +2199,10 @@ async function bootCloud() {
     if (data.session && data.session.user) {
       cloud.user = data.session.user;
       await afterSignIn();
-    } else {
+    } else if (!authDismissed) {
       $('authGate').classList.remove('hidden');
+      setSync('offline');
+    } else {
       setSync('offline');
     }
     window.addEventListener('online', () => { setSync('syncing'); flushCloud(); });
@@ -11729,7 +11734,10 @@ function wireByoAi() {
   if (copyBtn) copyBtn.addEventListener('click', () => { copyByoAiPrompt(); });
   if (importBtn) importBtn.addEventListener('click', () => openAiImport());
   const later = $('authLater');
-  if (later) later.addEventListener('click', () => $('authGate').classList.add('hidden'));
+  if (later) later.addEventListener('click', () => {
+    authDismissed = true;
+    $('authGate').classList.add('hidden');
+  });
   const cancel = $('aiImportCancel');
   if (cancel) cancel.addEventListener('click', () => closeAiImport());
   const go = $('aiImportGo');
@@ -12696,7 +12704,7 @@ async function runSelfTest() {
     const fencedPayload = readByoPayload(byoFenced);
     check(fencedPayload.objects.length === 1 && fencedPayload.objects[0].text === 'Hi there', 'Import AI JSON strips a fenced reply');
     const beforeCount = state.objects.length;
-    const added = await applyByoImport(fenced, 'add');
+    const added = await applyByoImport(byoFenced, 'add');
     const hi = state.objects.find(o => o.text === 'Hi there');
     check(added.ok && added.count === 1 && state.objects.length === beforeCount + 1, 'Import AI JSON adds the object');
     check(!!hi && !hi.fontFamily && hi.color === '#1C1E24' && hi.evil == null, 'Import AI JSON sanitizes unknown fonts, colors, and fields');
