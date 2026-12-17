@@ -554,11 +554,31 @@ try {
   #syncPill[data-state="syncing"] { background: #eef2ff; color: #3730a3; }
   #syncPill[data-state="offline"] { background: #f3f4f6; color: #6b7280; }
   #penModeBtn[aria-pressed="true"] { background: #e8f0ff; color: #2457d6; }
-  #authGate, #boardPicker, #importPrompt {
+  #authGate, #boardPicker, #importPrompt, #aiImport {
     position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
     background: rgba(18, 20, 28, 0.45); padding: 20px;
   }
-  #authGate.hidden, #boardPicker.hidden, #importPrompt.hidden { display: none; }
+  #aiImport { z-index: 110; }
+  #authGate.hidden, #boardPicker.hidden, #importPrompt.hidden, #aiImport.hidden { display: none; }
+  #aiImport .gate-card { width: min(640px, 100%); }
+  #aiImportText {
+    width: 100%; min-height: 160px; max-height: 36vh; resize: vertical; margin: 0 0 8px;
+    background: #000; color: var(--fg); border: 1px solid var(--fg); border-radius: 0;
+    padding: 8px 10px; font: 16px/1.35 "VT323", ui-monospace, Consolas, monospace;
+    user-select: text; -webkit-user-select: text; caret-color: var(--fg);
+  }
+  #aiImportDrop {
+    border: 1px dashed var(--fg); padding: 10px; text-align: center; color: var(--fg-dim);
+    font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  #aiImportDrop.hot { background: color-mix(in srgb, var(--fg) 16%, transparent); color: var(--fg); }
+  #aiImportDrop button { pointer-events: auto; }
+  #aiImportModes { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+  #aiImportModes label {
+    display: flex; align-items: center; gap: 6px; margin: 0; text-transform: uppercase; font-size: 16px;
+  }
+  #aiImportModes input { accent-color: var(--fg); }
+  #aiImportError { color: var(--danger); min-height: 1.2em; margin: 8px 0 0; font-size: 16px; text-transform: uppercase; }
   .gate-card { width: min(420px, 100%); padding: 22px; }
   .gate-card h1 { margin: 0 0 4px; font-size: 22px; }
   .gate-card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
@@ -567,7 +587,8 @@ try {
     width: 100%; height: 42px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0 12px; font-size: 15px;
     user-select: text; -webkit-user-select: text;
   }
-  .gate-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .gate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  #authLater { flex: 1 1 100%; }
   .gate-actions button, .board-row button { border: 0; border-radius: 10px; height: 40px; padding: 0 14px; font-weight: 700; }
   .gate-actions .primary, .board-row .open { background: var(--blue); color: #fff; }
   .gate-actions .ghost, .board-row .danger { background: #f3f4f7; }
@@ -705,7 +726,7 @@ try {
   }
   .gate-actions button, .board-row button { border-radius: 0; font-size: 18px; font-weight: 400; border: 1px solid var(--fg); }
   .gate-actions .ghost, .board-row .danger, .board-row .ghost { background: #000; color: var(--fg); }
-  #authGate, #boardPicker, #importPrompt { background: rgba(0, 0, 0, 0.82); }
+  #authGate, #boardPicker, #importPrompt, #aiImport { background: rgba(0, 0, 0, 0.82); }
   .dos-switches { display: flex; gap: 8px; margin-top: 14px; }
   #contextBar select, #contextBar input.font-size-field, #contextBar input.step-field, .seg, #commentPop textarea, #commentPop .cp-actions button,
   .ord button, .file-actions button {
@@ -790,6 +811,13 @@ try {
   }
   #aiKey { flex: 1; min-width: 140px; }
   #aiModel { width: 120px; }
+  #aiBar .ai-byo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #aiBar .ai-byo button {
+    flex: 1; min-width: 140px; min-height: 36px; background: #000; color: var(--fg);
+    border: 1px solid var(--fg); font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 4px 8px; touch-action: manipulation;
+  }
+  #aiBar .ai-byo button:hover { background: var(--fg); color: #000; }
   #shortcuts { background: rgba(0, 0, 0, 0.72); }
   #shortcuts td, #shortcuts p { color: var(--fg) !important; border-color: var(--line); font-size: 16px; }
   #shortcuts td:first-child { color: var(--fg-dim) !important; }
@@ -1239,6 +1267,10 @@ try {
     <textarea id="aiPrompt" rows="2" maxlength="2000" placeholder="add a timeline 2020-2025 with these events" autocomplete="off" spellcheck="true" aria-label="AI command"></textarea>
     <button type="submit" id="aiRun">RUN</button>
   </form>
+  <div class="ai-byo">
+    <button type="button" id="aiCopyPrompt">Copy AI Prompt</button>
+    <button type="button" id="aiImportJson">Import AI JSON</button>
+  </div>
   <p id="aiStatus" role="status"></p>
   <div class="ai-key">
     <label for="aiKey">xAI key</label>
@@ -1301,6 +1333,7 @@ try {
     <div class="gate-actions">
       <button class="primary" type="submit">[ Sign in ]</button>
       <button class="ghost" type="button" id="authSignUp">[ Create account ]</button>
+      <button class="ghost" type="button" id="authLater">[ Not now ]</button>
     </div>
     <div class="dos-switches">
       <button type="button" class="dos-toggle" data-theme-toggle title="Switch phosphor green or amber">GREEN</button>
@@ -1332,6 +1365,24 @@ try {
     <div class="gate-actions">
       <button class="primary" type="button" id="importYes">[ Import ]</button>
       <button class="ghost" type="button" id="importNo">[ Not now ]</button>
+    </div>
+  </div>
+</div>
+<div id="aiImport" class="hidden" role="dialog" aria-modal="true" aria-labelledby="aiImportTitle">
+  <div class="gate-card float">
+    <h1 id="aiImportTitle">Import AI JSON</h1>
+    <p>Paste what your AI returned, or drop a .json file. Fenced code blocks are stripped for you.</p>
+    <textarea id="aiImportText" spellcheck="false" autocomplete="off" aria-label="AI JSON" placeholder='[ { "type": "frame", "text": "1. Idea" } ]'></textarea>
+    <div id="aiImportDrop">Drop a .json file, or <button type="button" id="aiImportPick">choose a file</button></div>
+    <input id="aiImportFile" type="file" accept="application/json,.json" hidden>
+    <div id="aiImportModes">
+      <label><input type="radio" name="aiImportMode" value="add" checked> Add to current board</label>
+      <label><input type="radio" name="aiImportMode" value="replace"> Replace board</label>
+    </div>
+    <p id="aiImportError" role="alert"></p>
+    <div class="gate-actions">
+      <button class="primary" type="button" id="aiImportGo">[ Import ]</button>
+      <button class="ghost" type="button" id="aiImportCancel">[ Cancel ]</button>
     </div>
   </div>
 </div>
@@ -1532,6 +1583,8 @@ let mini = null;
 let contextKey = '';
 let commentFor = null;
 let saveEnabled = true;
+let starterUntouched = false;
+let authDismissed = false;
 let quotaWarned = false;
 const elMap = new Map();
 
@@ -1573,6 +1626,7 @@ function endGesture() {
   if (historyBefore == null) { scheduleSave(); return; }
   const now = snapshot();
   if (now !== historyBefore) {
+    if (starterUntouched) starterUntouched = false;
     undoStack.push(historyBefore);
     if (undoStack.length > 100) undoStack.shift();
     redoStack = [];
@@ -1607,6 +1661,7 @@ function applySnap(snap) {
 }
 function undo() {
   if (!undoStack.length) return;
+  starterUntouched = false;
   redoStack.push(snapshot());
   applySnap(undoStack.pop());
   scheduleSave();
@@ -2054,6 +2109,7 @@ async function refreshBoards() {
   }
 }
 function localHasContent() {
+  if (starterUntouched) return false;
   return state.objects.some(o => o && !o.deleted);
 }
 async function importLocalBoard() {
@@ -2103,7 +2159,7 @@ async function afterSignIn() {
   const last = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
   if (last && cloud.boards.some(b => b.id === last)) await openCloudBoard(last);
   else if (cloud.boards[0]) await openCloudBoard(cloud.boards[0].id);
-  else $('boardPicker').classList.remove('hidden');
+  else if (!starterUntouched) $('boardPicker').classList.remove('hidden');
 }
 async function signOut() {
   if (cloud.channel && cloud.client) cloud.client.removeChannel(cloud.channel);
@@ -2114,6 +2170,7 @@ async function signOut() {
   userDefaults = builtinUserDefaults();
   loadUserDefaultsLocal();
   applyUserDefaultsToUi();
+  authDismissed = false;
   if (cloud.client) await cloud.client.auth.signOut();
   $('boardPicker').classList.add('hidden');
   $('importPrompt').classList.add('hidden');
@@ -2133,7 +2190,7 @@ async function bootCloud() {
     });
     cloud.client.auth.onAuthStateChange((event, session) => {
       cloud.user = session && session.user || null;
-      if (!session && cloud.ready) {
+      if (!session && cloud.ready && !authDismissed) {
         $('authGate').classList.remove('hidden');
         setSync('offline');
       }
@@ -2142,8 +2199,10 @@ async function bootCloud() {
     if (data.session && data.session.user) {
       cloud.user = data.session.user;
       await afterSignIn();
-    } else {
+    } else if (!authDismissed) {
       $('authGate').classList.remove('hidden');
+      setSync('offline');
+    } else {
       setSync('offline');
     }
     window.addEventListener('online', () => { setSync('syncing'); flushCloud(); });
@@ -3907,7 +3966,11 @@ function fillMoreMenu() {
     const el = $(id);
     return el && el.classList.contains('bar-fold');
   });
-  const items = (folded ? MORE_FOLDED : []).concat([['defaults', 'panels', 'Defaults']]);
+  const items = (folded ? MORE_FOLDED : []).concat([
+    ['ai-prompt', 'copy', 'Copy AI Prompt'],
+    ['ai-import', 'upload', 'Import AI JSON'],
+    ['defaults', 'panels', 'Defaults']
+  ]);
   menu.innerHTML = items.map(([id, glyph, label]) => '<button type="button" data-more="' + id + '">' + icon(glyph, 16) + '<span>' + label + '</span></button>').join('');
 }
 function layoutTopRight() {
@@ -4105,6 +4168,7 @@ function buildChrome() {
     ['Shift while rotating', 'Snap to 15°'], ['Right-click', 'Rotate 90° or reset rotation'],
     ['Double-click', 'Edit text or add a sticky'],
     ['/ or Ctrl/Cmd + K', 'AI command bar'],
+    ['[ MORE ]', 'Copy AI Prompt, or Import AI JSON'],
     ['Present', 'Space, click, → or ↓ reveals the next step. ← ↑ or Backspace goes back. [ ALL ] shows every step.'],
     ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
@@ -4114,11 +4178,14 @@ function buildChrome() {
     ['mindmap', 'Mind map', 'Idea in the center, branches out', '#FFF9B1', '#D6E4FF', '#FFD6E8'],
     ['retro', 'Retrospective', 'Went well, improve, actions', '#D8F5D0', '#FFE0CC', '#D6E4FF'],
     ['flow', 'Flowchart', 'Start, decision, and end', '#D8F5D0', '#FFFFFF', '#D6E4FF'],
-    ['casefile', 'Case File', 'Detective web']
+    ['casefile', 'Case File', 'Detective web'],
+    ['welcome', 'Welcome / Bring Your Own AI', 'Copy a prompt, draw with any AI, import the JSON']
   ].map(row => {
     const id = row[0], name = row[1], desc = row[2];
     const preview = id === 'casefile'
       ? caseFileTile()
+      : id === 'welcome'
+        ? welcomeTile()
       : '<div class="tpl-preview"><i style="left:8px;top:10px;width:16px;height:28px;background:' + row[3] + '"></i><i style="left:28px;top:8px;width:16px;height:16px;background:' + row[4] + '"></i><i style="left:28px;top:28px;width:16px;height:14px;background:' + row[5] + '"></i><i style="left:48px;top:14px;width:16px;height:22px;background:' + row[3] + '"></i></div>';
     return '<button type="button" class="tpl" data-tpl="' + id + '">' + preview + '<div><strong>' + name + '</strong><span>' + desc + '</span></div></button>';
   }).join('');
@@ -6782,6 +6849,7 @@ function typingTarget(el) {
 }
 function onKeyDown(e) {
   if (e.key === 'Escape') {
+    if ($('aiImport') && !$('aiImport').classList.contains('hidden')) { closeAiImport(); return; }
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (linkDialogOpen()) { closeLinkDialog(); return; }
     if (linkPick) { cancelLinkPick(); toast('Link cancelled'); return; }
@@ -8049,7 +8117,7 @@ async function insertCaseFile() {
     caseFileBusy = false;
   }
 }
-function insertTemplate(name) {
+function insertTemplate(name, opts) {
   if (name === 'casefile') { insertCaseFile(); return; }
   const defs = TEMPLATES[name];
   if (!defs) return;
@@ -8086,12 +8154,64 @@ function insertTemplate(name) {
         if (d.parentTid) o.parentId = idMap[d.parentTid] || null;
       }
     }
-    state.selection = created.map(c0 => c0.o.id);
+    state.selection = (opts && opts.select === false) ? [] : created.map(c0 => c0.o.id);
   });
-  zoomToFit(selectedObjs(), 60);
+  if (!(opts && opts.fit === false)) zoomToFit(state.selection.length ? selectedObjs() : state.objects, 60);
   $('templatesPanel').classList.remove('open');
 }
+function welcomeTile() {
+  return '<div class="tpl-preview" style="background:#305d1f"><i style="left:4px;top:4px;width:64px;height:8px;background:#1C1E24;box-shadow:inset 0 0 0 1px #FFB000"></i><i style="left:4px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i><i style="left:26px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i><i style="left:48px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i></div>';
+}
+function welcomeBoardItems() {
+  const ink = '#33FF66';
+  const amber = '#FFB000';
+  const paper = '#1C1E24';
+  const white = '#FFFFFF';
+  const blue = '#4C6FFF';
+  const txt = (tid, parent, x, y, w, h, value, font, size, color, align) => ({
+    tid, parentTid: parent, type: 'text', x, y, w, h, text: value,
+    fontFamily: font, fontSize: size, color, fill: 'transparent', textAlign: align || 'left'
+  });
+  const items = [
+    { tid: 'ban', type: 'shape', shape: 'rect', x: 0, y: 0, w: 1500, h: 140, text: '', fill: paper, stroke: amber, strokeWidth: 3, color: amber },
+    txt('ttl', null, 16, 8, 1468, 56, 'WHITEBOARD // QUICK START', 'Press Start 2P', 20, amber, 'center'),
+    txt('sub', null, 16, 68, 1468, 64, 'Use any AI you already have. This app never pays for it.', 'VT323', 24, ink, 'center'),
+    { tid: 'f1', type: 'frame', x: 16, y: 176, w: 476, h: 500, text: '1. BRING YOUR OWN AI', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 1 },
+    { tid: 'f2', type: 'frame', x: 512, y: 176, w: 476, h: 500, text: '2. TIPS FOR GREAT BOARDS', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 2 },
+    { tid: 'f3', type: 'frame', x: 1008, y: 176, w: 476, h: 500, text: '3. CONTROLS & SHORTCUTS', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 3 },
+    txt('steps', 'f1', 36, 192, 436, 52, '3 STEPS', 'Silkscreen', 16, amber, 'center'),
+    { tid: 'n1', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 252, w: 72, h: 72, text: '1', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
+    txt('t1', 'f1', 124, 244, 348, 116, 'Click Copy AI Prompt.\nFind it in [ MORE ]\nand on the AI bar.', 'VT323', 20, white, 'left'),
+    { tid: 'n2', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 376, w: 72, h: 72, text: '2', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
+    txt('t2', 'f1', 124, 368, 348, 116, 'Paste into Grok, ChatGPT,\nClaude, or any other AI.\nSay what to draw.', 'VT323', 20, white, 'left'),
+    { tid: 'n3', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 508, w: 72, h: 72, text: '3', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
+    txt('t3', 'f1', 124, 500, 348, 116, 'Click Import AI JSON.\nThe finished board drops\nonto this canvas.', 'VT323', 20, white, 'left'),
+    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n1', fromAnchor: 'b', toTid: 'n2', toAnchor: 't', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber },
+    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n2', fromAnchor: 'b', toTid: 'n3', toAnchor: 't', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber },
+    txt('try', 'f2', 528, 192, 444, 52, 'TRY THIS', 'Silkscreen', 16, blue, 'center'),
+    { tid: 'd1', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 260, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
+    txt('tip1', 'f2', 572, 252, 396, 84, 'Ask for numbered frames\nwith a title on each one.', 'VT323', 18, ink, 'left'),
+    { tid: 'd2', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 360, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
+    txt('tip2', 'f2', 572, 352, 396, 84, 'Ask for retro fonts:\nVT323, Press Start 2P, Silkscreen.', 'VT323', 18, ink, 'left'),
+    { tid: 'd3', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 460, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
+    txt('tip3', 'f2', 572, 452, 396, 84, 'Ask for shapes, straight\nlines, and arrows.', 'VT323', 18, ink, 'left'),
+    { tid: 'd4', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 560, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
+    txt('tip4', 'f2', 572, 552, 396, 84, 'Send a screenshot and\nask your AI to revise it.', 'VT323', 18, ink, 'left'),
+    txt('keys', 'f3', 1024, 188, 444, 52, 'KEYS', 'Press Start 2P', 14, amber, 'center'),
+    txt('cheat', 'f3', 1024, 248, 444, 286, 'V  Select\nH / Space  Pan\nT  Text\nS  Shapes\nL  Connector\nP  Pen\nF  Frame\nScroll / pinch  Zoom\nShift+1  Zoom to fit\n?  All shortcuts', 'VT323', 18, white, 'left'),
+    txt('pal', 'f3', 1024, 542, 444, 48, 'PALETTE', 'VT323', 18, amber, 'left')
+  ];
+  PEN_COLORS.forEach((color, i) => {
+    items.push({
+      tid: 'sw' + i, parentTid: 'f3', type: 'shape', shape: 'rect',
+      x: 1028 + i * 36, y: 598, w: 28, h: 28, text: '',
+      fill: color, stroke: ink, strokeWidth: 2, color: ink
+    });
+  });
+  return items;
+}
 const TEMPLATES = {
+  welcome() { return welcomeBoardItems(); },
   kanban() {
     return [
       { tid: 'f', type: 'frame', x: 0, y: 0, w: 980, h: 540, text: 'Kanban', stroke: '#4262ff', strokeWidth: 2, fill: 'transparent', order: 1 },
@@ -8370,6 +8490,7 @@ function showMenu(x, y, hit) {
 function wire() {
   buildChrome();
   wireAiBar();
+  wireByoAi();
   mountInkChrome();
   applyChromeTheme(document.documentElement.classList.contains('theme-amber') ? 'amber' : 'green');
   applyCrt(!document.documentElement.classList.contains('crt-off'));
@@ -8630,6 +8751,8 @@ function wire() {
     const b = e.target.closest('[data-more]');
     if (!b) return;
     toggleMore(false);
+    if (b.dataset.more === 'ai-prompt') { copyByoAiPrompt(); return; }
+    if (b.dataset.more === 'ai-import') { openAiImport(); return; }
     if (b.dataset.more === 'defaults') { openDefaultsPanel(true); return; }
     const target = { focus: 'focusBtn', frames: 'framesBtn', layers: 'layersBtn', full: 'fullBtn' }[b.dataset.more];
     if (target && $(target)) $(target).click();
@@ -11240,6 +11363,408 @@ function wireAiBar() {
   });
 }
 
+function byoAiPrompt() {
+  const fonts = AI_RETRO_FONTS.join(', ');
+  const colors = PEN_COLORS.join(', ');
+  const shapes = SHAPE_NAMES.join(', ');
+  return [
+    'You draw objects for a retro MS-DOS whiteboard. The person will paste your reply into Import AI JSON.',
+    '',
+    'Output ONLY valid JSON. No markdown, no commentary, and no code fences.',
+    'Use either a JSON array of objects, or one object shaped {"objects":[...]} .',
+    '',
+    'Each object uses this format. Coordinates are pixels. x,y is the top-left. y grows downward.',
+    '{',
+    '  "id": "f1",',
+    '  "type": "frame" | "text" | "shape" | "connector",',
+    '  "x": 0, "y": 0, "w": 640, "h": 420,',
+    '  "text": "1. Title",',
+    '  "fontFamily": "VT323",',
+    '  "fontSize": 22,',
+    '  "fontWeight": "normal",',
+    '  "textAlign": "left",',
+    '  "color": "#33FF66",',
+    '  "fill": "transparent",',
+    '  "stroke": "#33FF66",',
+    '  "strokeWidth": 2,',
+    '  "parentId": null',
+    '}',
+    '',
+    'Allowed types for a normal request: frame, text, shape, connector.',
+    'id is 1 to 40 characters: letters, digits, underscore, hyphen. The app keeps it when it does not collide.',
+    'parentId is the id of the frame that contains the object, or null. Child x,y are still absolute, not relative to the frame.',
+    '',
+    'frame: text is the title drawn above the frame, like "1. Topic". fill is "transparent" or a dark palette color such as #1C1E24. stroke is a bright palette color. Leave about 40px of empty space above each frame so the title does not cover anything.',
+    'text: words, labels, lists, and titles. fill is usually "transparent". The box has 12px padding and a line height of 1.35 times fontSize. Set h to at least lineCount * fontSize * 1.35 + 24. Set w so the longest line fits. Press Start 2P is about 1em wide per character. VT323 is about 0.55em. Silkscreen is about 0.62em. Do not let one text box overlap another, or overlap text drawn inside a shape.',
+    'shape: shape is one of ' + shapes + '. Optional text is drawn inside the shape with the same padding. vAlign may be "top", "middle", or "bottom". textAlign may be "left", "center", or "right".',
+    'connector: a straight line or arrow. lineType is "straight". arrowEnd true draws an arrowhead; false is a plain line. from and to are {"type":"obj","id":"...","anchor":"t"|"r"|"b"|"l"} or {"type":"point","x":number,"y":number}. x, y, w, and h may be small; the app fits the line to its ends. Do not route a line across text.',
+    '',
+    'Fonts: set fontFamily on every frame, text, and shape. Use only this retro stack: ' + fonts + '.',
+    'Titles: Press Start 2P, Silkscreen, or VT323. Body: VT323, IBM Plex Mono, or Space Mono. Notes may use Special Elite. Never leave fontFamily empty. Never use a font outside that stack.',
+    '',
+    'Colors: color, fill, and stroke must be one of ' + colors + ', or "transparent" for fill and stroke. Keep text readable on its background. On #1C1E24, use #33FF66, #FFB000, or #FFFFFF for words.',
+    '',
+    'Style rules:',
+    '- Default to numbered frames, retro text, shapes, and straight lines or arrows.',
+    '- Do not create sticky notes.',
+    '- Do not create freehand pen strokes (type "draw").',
+    '- Do not overlap text.',
+    '- Do not create images, files, videos, embeds, comments, or emoji.',
+    '- Do not create maps. This board has no map object.',
+    '- If the person explicitly asks for a sticky note, type "sticky" is allowed. If they explicitly ask for a pen sketch, type "draw" is allowed, with points as {x,y} in object-local space.',
+    '- Lay the group out near 0,0 in one coordinate space. Prefer a wide poster, about 1400px across, with gaps between frames. The app shifts the group if it would cover what is already on the board.',
+    '',
+    'Example:',
+    '[{"id":"f1","type":"frame","x":0,"y":40,"w":720,"h":280,"text":"1. Example","fontFamily":"VT323","fontSize":18,"color":"#33FF66","fill":"#1C1E24","stroke":"#33FF66","strokeWidth":3},{"id":"t1","type":"text","parentId":"f1","x":24,"y":80,"w":670,"h":80,"text":"Hello from any AI.","fontFamily":"VT323","fontSize":22,"color":"#FFFFFF","fill":"transparent","textAlign":"left"}]'
+  ].join('\n');
+}
+function savedBoardPresent() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    return !!(data && Array.isArray(data.objects));
+  } catch (err) {
+    return false;
+  }
+}
+function tryParseJson(text) {
+  try { return JSON.parse(text); } catch (err) { return null; }
+}
+function extractJsonSlice(text) {
+  const arrAt = text.indexOf('[');
+  const objAt = text.indexOf('{');
+  let start = -1;
+  if (arrAt >= 0 && (objAt < 0 || arrAt < objAt)) start = arrAt;
+  else if (objAt >= 0) start = objAt;
+  if (start < 0) return '';
+  const endChar = text[start] === '[' ? ']' : '}';
+  const end = text.lastIndexOf(endChar);
+  if (end <= start) return '';
+  return text.slice(start, end + 1);
+}
+function readByoPayload(raw) {
+  if (Array.isArray(raw)) return { objects: raw };
+  if (raw && typeof raw === 'object') {
+    if (Array.isArray(raw.objects)) return { objects: raw.objects, name: raw.name, background: raw.background, grid: raw.grid };
+    throw new Error('JSON must be an array of objects or { "objects": [ ... ] }.');
+  }
+  let text = String(raw == null ? '' : raw).replace(/^\uFEFF/, '').trim();
+  if (!text) throw new Error('Paste JSON from your AI first.');
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) text = fence[1].trim();
+  let data = tryParseJson(text);
+  if (data == null) {
+    const slice = extractJsonSlice(text);
+    data = slice ? tryParseJson(slice) : null;
+  }
+  if (data == null) throw new Error('That is not valid JSON.');
+  if (Array.isArray(data)) return { objects: data };
+  if (data && typeof data === 'object' && Array.isArray(data.objects)) {
+    return { objects: data.objects, name: data.name, background: data.background, grid: data.grid };
+  }
+  throw new Error('JSON must be an array of objects or { "objects": [ ... ] }.');
+}
+function placementOffset(items, existing) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const d of items) {
+    const x = num(d.x), y = num(d.y), w = Math.max(8, num(d.w, 8)), h = Math.max(8, num(d.h, 8));
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w); maxY = Math.max(maxY, y + h);
+  }
+  if (!Number.isFinite(minX)) return { ox: 0, oy: 0 };
+  let ox = 0, oy = 0;
+  if (existing && existing.length) {
+    const placed = { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+    const bounds = unionAabb(existing);
+    if (rectsOverlap(placed, { x: bounds.x - 24, y: bounds.y - 24, w: bounds.w + 48, h: bounds.h + 48 })) {
+      ox = bounds.x + bounds.w + 80 - minX;
+      oy = bounds.y - minY;
+    }
+  }
+  return { ox, oy };
+}
+function remapImportedEnd(end, idMap, ox, oy) {
+  const clean = sanitizeEnd(end);
+  if (clean.type === 'obj') {
+    if (idMap[clean.id]) clean.id = idMap[clean.id];
+    else if (!obj(clean.id)) return { type: 'point', x: ox, y: oy };
+    return clean;
+  }
+  clean.x += ox;
+  clean.y += oy;
+  return clean;
+}
+function adoptImported(list, ox, oy) {
+  const idMap = {};
+  const used = new Set(state.objects.map(o => o.id));
+  for (const o of list) {
+    const prev = o.id;
+    let id = prev;
+    if (!id || used.has(id)) id = 'o' + (state.nextId++);
+    while (used.has(id)) id = 'o' + (state.nextId++);
+    used.add(id);
+    if (prev && idMap[prev] == null) idMap[prev] = id;
+    o.id = id;
+    o.z = state.nextZ++;
+    o.locked = false;
+    o.groupId = null;
+    if (!o.layer || !(board.layers || []).some(l => l.id === o.layer)) o.layer = board.activeLayer || 'ly1';
+  }
+  const made = [];
+  for (const o of list) {
+    if (o.parentId) {
+      if (idMap[o.parentId]) o.parentId = idMap[o.parentId];
+      else if (!obj(o.parentId)) o.parentId = null;
+    }
+    if (o.type === 'connector') {
+      o.from = remapImportedEnd(o.from, idMap, ox, oy);
+      o.to = remapImportedEnd(o.to, idMap, ox, oy);
+    } else {
+      o.x += ox;
+      o.y += oy;
+    }
+    addObject(o);
+    if (o.type === 'connector') commitConnectorBox(o);
+    made.push(o.id);
+  }
+  ensureIds();
+  return made;
+}
+async function applyByoImport(raw, mode) {
+  let payload;
+  try { payload = readByoPayload(raw); }
+  catch (err) { return { ok: false, error: err.message || 'That is not valid JSON.', count: 0, skipped: 0 }; }
+  const replace = mode === 'replace';
+  if (!replace && !activeLayerWritable()) return { ok: false, error: 'The active layer is locked or hidden.', count: 0, skipped: 0 };
+  const cleaned = [];
+  let skipped = 0;
+  for (const row of payload.objects) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) { skipped++; continue; }
+    const o = sanitizeObject(row);
+    if (!o) { skipped++; continue; }
+    if (typeof row.dataUrl === 'string' && row.dataUrl.startsWith('data:')) {
+      try { await attachBlob(o, dataURLToBlob(row.dataUrl)); }
+      catch (err) { o.missing = true; }
+    }
+    delete o.dataUrl;
+    cleaned.push(o);
+  }
+  if (!cleaned.length) return { ok: false, error: 'No whiteboard objects in that JSON.', count: 0, skipped };
+  const existing = replace ? [] : state.objects.slice();
+  const shift = placementOffset(cleaned, existing);
+  const ids = [];
+  mutate(() => {
+    if (replace) {
+      state.objects = [];
+      state.selection = [];
+      state.editingId = null;
+      state.nextId = 1;
+      state.nextZ = 1;
+      if (typeof payload.name === 'string' && payload.name.trim()) {
+        state.name = payload.name.trim().slice(0, 80);
+        nameInput.value = state.name;
+        document.title = state.name + ' — Whiteboard';
+      }
+      if (isColor(payload.background)) {
+        board.background = payload.background;
+        boardUsesDefaultChrome = false;
+      }
+      if (typeof payload.grid === 'boolean') board.grid = payload.grid;
+      applyBoardChrome();
+    }
+    ids.push.apply(ids, adoptImported(cleaned, shift.ox, shift.oy));
+    state.selection = ids.slice();
+  });
+  if (ids.length) zoomToFit(ids.map(obj).filter(Boolean), 80);
+  return { ok: true, error: '', count: ids.length, skipped, ids };
+}
+function starterInsets() {
+  if (window.innerWidth <= 760) return { l: 16, t: 128, r: 16, b: 300 };
+  return { l: 88, t: 72, r: 28, b: 230 };
+}
+function fitStarterView() {
+  if (!state.objects.length || !viewport.clientWidth || !viewport.clientHeight) return;
+  const b = unionAabb(state.objects);
+  const ins = starterInsets();
+  const vw = Math.max(80, viewport.clientWidth - ins.l - ins.r);
+  const vh = Math.max(80, viewport.clientHeight - ins.t - ins.b);
+  const z = clamp(Math.min(vw / Math.max(1, b.w), vh / Math.max(1, b.h)), ZMIN, 1.6);
+  camera.zoom = z;
+  camera.x = ins.l + (vw - b.w * z) / 2 - b.x * z;
+  camera.y = ins.t + (vh - b.h * z) / 2 - b.y * z;
+  ui.camLoaded = true;
+  updateCamera();
+}
+function installFreshStarter() {
+  state.name = 'Quick start';
+  nameInput.value = state.name;
+  document.title = state.name + ' — Whiteboard';
+  board.background = '#305d1f';
+  board.grid = true;
+  boardUsesDefaultChrome = false;
+  applyBoardChrome();
+  insertTemplate('welcome', { select: false, fit: false });
+  fitStarterView();
+  state.selection = [];
+  syncAll();
+  starterUntouched = true;
+  ['Press Start 2P', 'VT323', 'Silkscreen'].forEach(id => ensureFont(id));
+}
+function loadFreshStarterIfNeeded() {
+  if (savedBoardPresent()) return false;
+  installFreshStarter();
+  return true;
+}
+function starterLayoutProblems(list) {
+  const problems = [];
+  const textual = (list || []).filter(o => o && (o.type === 'text' || o.type === 'shape' || o.type === 'sticky') && String(o.text || '').trim());
+  function conservativeLines(o) {
+    const size = o.fontSize || 18;
+    const wide = o.fontFamily === 'Press Start 2P' ? 1 : (o.fontFamily === 'Silkscreen' ? 0.62 : 0.55);
+    const inset = textInsets(o);
+    const maxW = Math.max(8, o.w - inset.x * 2);
+    const charW = Math.max(1, size * wide);
+    let lines = 0;
+    for (const para of String(o.text || '').split('\n')) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) { lines++; continue; }
+      let used = 0;
+      let row = 1;
+      for (const word of words) {
+        const ww = word.length * charW;
+        const gap = used ? charW : 0;
+        if (used && used + gap + ww > maxW) { row++; used = ww; }
+        else used = used + gap + ww;
+      }
+      lines += row;
+    }
+    return Math.max(1, lines);
+  }
+  for (const o of textual) {
+    const inset = textInsets(o);
+    const maxW = Math.max(8, o.w - inset.x * 2);
+    const measured = wrapLines(String(o.text || ''), fontString(o), maxW).length;
+    const lines = Math.max(measured, conservativeLines(o));
+    const need = lines * (o.fontSize || 18) * 1.35 + inset.y + inset.b;
+    if (need > o.h + 1) problems.push((o.text || o.id).slice(0, 32) + ' needs ' + Math.ceil(need) + 'px, has ' + Math.round(o.h));
+  }
+  for (let i = 0; i < textual.length; i++) {
+    for (let j = i + 1; j < textual.length; j++) {
+      const a = textual[i], b = textual[j];
+      const boxA = { x: a.x, y: a.y, w: a.w, h: a.h };
+      const boxB = { x: b.x, y: b.y, w: b.w, h: b.h };
+      if (rectsOverlap(boxA, boxB)) problems.push('overlap ' + String(a.text || a.id).slice(0, 24) + ' / ' + String(b.text || b.id).slice(0, 24));
+    }
+  }
+  const frames = (list || []).filter(o => o.type === 'frame').slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    const label = String(f.text || 'Frame');
+    const wide = f.fontFamily === 'Press Start 2P' ? 1 : 0.55;
+    const labelW = label.length * 13 * wide;
+    const next = frames[i + 1];
+    if (next && Math.abs(next.y - f.y) < 40 && f.x + labelW > next.x - 4) problems.push('frame label collides: ' + label);
+  }
+  return problems;
+}
+async function copyByoAiPrompt() {
+  const text = byoAiPrompt();
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (err) { copied = false; }
+  if (!copied) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { copied = document.execCommand('copy'); } catch (err) { copied = false; }
+    ta.remove();
+  }
+  toast(copied ? 'AI prompt copied' : 'Could not copy the prompt');
+  return text;
+}
+function setAiImportError(msg) {
+  const el = $('aiImportError');
+  if (el) el.textContent = msg || '';
+}
+function openAiImport() {
+  const box = $('aiImport');
+  if (!box) return;
+  setAiImportError('');
+  box.classList.remove('hidden');
+  const area = $('aiImportText');
+  if (area) area.focus();
+}
+function closeAiImport() {
+  const box = $('aiImport');
+  if (box) box.classList.add('hidden');
+}
+async function submitAiImport() {
+  const area = $('aiImportText');
+  const text = area ? area.value : '';
+  const picked = document.querySelector('input[name="aiImportMode"]:checked');
+  const mode = picked && picked.value === 'replace' ? 'replace' : 'add';
+  const result = await applyByoImport(text, mode);
+  if (!result.ok) { setAiImportError(result.error || 'Could not import that JSON.'); return; }
+  closeAiImport();
+  const skipped = result.skipped ? ('. ' + result.skipped + ' skipped') : '';
+  toast((mode === 'replace' ? 'Board replaced' : ('Added ' + result.count)) + skipped);
+}
+function readAiImportFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const area = $('aiImportText');
+    if (area) area.value = String(reader.result || '');
+    setAiImportError('');
+  };
+  reader.onerror = () => setAiImportError('Could not read that file.');
+  reader.readAsText(file);
+}
+function wireByoAi() {
+  const copyBtn = $('aiCopyPrompt');
+  const importBtn = $('aiImportJson');
+  if (copyBtn) copyBtn.addEventListener('click', () => { copyByoAiPrompt(); });
+  if (importBtn) importBtn.addEventListener('click', () => openAiImport());
+  const later = $('authLater');
+  if (later) later.addEventListener('click', () => {
+    authDismissed = true;
+    $('authGate').classList.add('hidden');
+  });
+  const cancel = $('aiImportCancel');
+  if (cancel) cancel.addEventListener('click', () => closeAiImport());
+  const go = $('aiImportGo');
+  if (go) go.addEventListener('click', () => { submitAiImport(); });
+  const box = $('aiImport');
+  if (box) box.addEventListener('click', (e) => { if (e.target === box) closeAiImport(); });
+  const pick = $('aiImportPick');
+  const file = $('aiImportFile');
+  if (pick && file) pick.addEventListener('click', () => file.click());
+  if (file) file.addEventListener('change', () => {
+    const f = file.files && file.files[0];
+    file.value = '';
+    readAiImportFile(f);
+  });
+  const drop = $('aiImportDrop');
+  if (drop) {
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('hot'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('hot'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('hot');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      readAiImportFile(f);
+    });
+  }
+}
 function init() {
   loadChromePrefs();
   loadUserDefaultsLocal();
@@ -11248,7 +11773,9 @@ function init() {
   applyFocusMode(focusMode, false);
   closePanelsOnSmallScreen();
   const loaded = loadNow();
-  if (!loaded) applyDefaultBoardChrome();
+  if (!loaded) {
+    if (!loadFreshStarterIfNeeded()) applyDefaultBoardChrome();
+  }
   if (!ui.camLoaded) centerOrigin();
   applyBoardChrome();
   updateCamera();
@@ -11259,7 +11786,7 @@ function init() {
   bootCloud();
 }
 
-function runSelfTest() {
+async function runSelfTest() {
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   try {
@@ -12155,6 +12682,68 @@ function runSelfTest() {
       updateCamera();
       syncAll();
     }
+    const byoPrompt = byoAiPrompt();
+    check(byoPrompt.indexOf('"type": "frame"') >= 0 && byoPrompt.indexOf('"text"') >= 0 && byoPrompt.indexOf('"shape"') >= 0 && byoPrompt.indexOf('"connector"') >= 0, 'Copy AI Prompt describes frame, text, shape, and connector');
+    check(byoPrompt.indexOf('Press Start 2P') >= 0 && byoPrompt.indexOf('VT323') >= 0 && byoPrompt.indexOf('Silkscreen') >= 0 && byoPrompt.indexOf('IBM Plex Mono') >= 0, 'Copy AI Prompt names the retro fonts');
+    check(PEN_COLORS.every(c => byoPrompt.indexOf(c) >= 0), 'Copy AI Prompt includes the pen palette');
+    check(byoPrompt.indexOf('Output ONLY valid JSON') >= 0 && byoPrompt.indexOf('sticky') >= 0 && byoPrompt.indexOf('draw') >= 0 && byoPrompt.indexOf('Do not overlap text') >= 0, 'Copy AI Prompt states JSON-only output and the style rules');
+    check(!!$('aiCopyPrompt') && !!$('aiImportJson'), 'AI bar has Copy AI Prompt and Import AI JSON');
+    toggleMore(true);
+    check($('moreMenu').textContent.indexOf('Copy AI Prompt') >= 0 && $('moreMenu').textContent.indexOf('Import AI JSON') >= 0, 'more menu has Copy AI Prompt and Import AI JSON');
+    toggleMore(false);
+    check($('tplList').textContent.indexOf('Welcome / Bring Your Own AI') >= 0, 'templates include Welcome / Bring Your Own AI');
+    let copiedText = '';
+    const clip = navigator.clipboard;
+    const prevWrite = clip && clip.writeText;
+    if (clip) {
+      try { clip.writeText = async (value) => { copiedText = value; }; } catch (err) { /* clipboard may be read-only */ }
+    }
+    await copyByoAiPrompt();
+    if (clip && prevWrite) { try { clip.writeText = prevWrite; } catch (err) {} }
+    check((copiedText === byoPrompt || $('toast').textContent.indexOf('copied') >= 0) && $('toast').classList.contains('show'), 'Copy AI Prompt copies the prompt and shows a toast');
+    const byoFenced = 'Here is the board:\n```json\n[{"type":"text","id":"hi1","x":12,"y":12,"w":220,"h":48,"text":"Hi there","fontFamily":"Not A Font","color":"red","evil":true}]\n```\nEnjoy.';
+    const fencedPayload = readByoPayload(byoFenced);
+    check(fencedPayload.objects.length === 1 && fencedPayload.objects[0].text === 'Hi there', 'Import AI JSON strips a fenced reply');
+    const beforeCount = state.objects.length;
+    const added = await applyByoImport(byoFenced, 'add');
+    const hi = state.objects.find(o => o.text === 'Hi there');
+    check(added.ok && added.count === 1 && state.objects.length === beforeCount + 1, 'Import AI JSON adds the object');
+    check(!!hi && !hi.fontFamily && hi.color === '#1C1E24' && hi.evil == null, 'Import AI JSON sanitizes unknown fonts, colors, and fields');
+    const bumped = await applyByoImport('[{"type":"text","id":"hi1","x":12,"y":12,"w":220,"h":48,"text":"Second","fontFamily":"VT323","color":"#33FF66","fill":"transparent"}]', 'add');
+    const second = state.objects.find(o => o.text === 'Second');
+    check(bumped.ok && second && hi && second.id !== hi.id && (second.x !== hi.x || second.y !== hi.y), 'a second import is offset so it does not collide');
+    let bad = false;
+    try { readByoPayload('this is not json'); } catch (err) { bad = /valid JSON/i.test(err.message); }
+    check(bad, 'invalid JSON raises a clear error');
+    const byoWrapped = await applyByoImport({ objects: [{ type: 'nope' }, { type: 'shape', shape: 'diamond', x: 0, y: 0, w: 40, h: 40, text: '', fill: '#4C6FFF', stroke: '#4C6FFF' }] }, 'add');
+    check(byoWrapped.ok && byoWrapped.count === 1 && byoWrapped.skipped === 1, 'a bad type is skipped and a shape is kept');
+    check(!!$('shareMenu').querySelector('[data-share="json"]') && !!$('shareMenu').querySelector('[data-share="import"]'), 'Share still exports and imports JSON');
+    const replaceSnap = snapshot();
+    const replaced = await applyByoImport('{"name":"Imported board","background":"#305d1f","objects":[{"type":"text","x":0,"y":0,"w":160,"h":48,"text":"Only one","fontFamily":"VT323","color":"#33FF66","fill":"transparent"}]}', 'replace');
+    check(replaced.ok && state.objects.length === 1 && state.objects[0].text === 'Only one' && state.name === 'Imported board' && String(board.background).toLowerCase() === '#305d1f', 'Replace board swaps in the JSON');
+    applySnap(replaceSnap);
+    const keyBackup = localStorage.getItem(KEY);
+    const sentinel = JSON.stringify({ version: 1, name: 'Mine', objects: [{ id: 'keepme', type: 'text', x: 0, y: 0, w: 80, h: 40, text: 'KEEP' }] });
+    localStorage.setItem(KEY, sentinel);
+    check(savedBoardPresent() && loadFreshStarterIfNeeded() === false && localStorage.getItem(KEY) === sentinel, 'an existing localStorage board is left untouched');
+    localStorage.removeItem(KEY);
+    check(!savedBoardPresent(), 'a fresh visit has no saved board');
+    const boardSnap = snapshot();
+    state.objects = [];
+    state.selection = [];
+    const started = loadFreshStarterIfNeeded();
+    const starter = state.objects.slice();
+    check(started && starter.some(o => /BRING YOUR OWN AI/.test(o.text || '')) && starter.some(o => /Copy AI Prompt/.test(o.text || '')) && starter.some(o => /Import AI JSON/.test(o.text || '')), 'a fresh visit loads the starter board');
+    check(starter.some(o => o.type === 'frame') && starter.some(o => o.type === 'text') && starter.some(o => o.type === 'shape') && starter.some(o => o.type === 'connector'), 'the starter uses frames, text, shapes, and connectors');
+    check(!starter.some(o => o.type === 'sticky' || o.type === 'draw'), 'the starter has no sticky notes or pen strokes');
+    check(String(board.background).toLowerCase() === '#305d1f', 'the starter uses the green background');
+    const layoutProblems = starterLayoutProblems(starter);
+    check(!layoutProblems.length, 'starter text fits with no overlap' + (layoutProblems.length ? ': ' + layoutProblems.join('; ') : ''));
+    check($('shortcutCard').textContent.indexOf('Copy AI Prompt') >= 0, 'shortcuts mention Copy AI Prompt');
+    applySnap(boardSnap);
+    starterUntouched = false;
+    if (keyBackup == null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, keyBackup);
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
