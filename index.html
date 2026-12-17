@@ -473,7 +473,9 @@ try {
   body.is-presenting .flyout { display: none !important; }
   #presentShade { display: none; position: fixed; pointer-events: none; z-index: 30; box-shadow: 0 0 0 9999px rgba(18, 20, 28, 0.55); border-radius: 2px; }
   body.is-presenting #presentShade { display: block; }
-  #presentTitle { font-weight: 700; min-width: 120px; text-align: center; font-size: 14px; }
+  #presentTitle { font-weight: 700; min-width: 120px; text-align: center; font-size: 14px; white-space: nowrap; letter-spacing: 0.03em; }
+  #presentAll { width: auto; padding: 0 10px; font-size: 16px; letter-spacing: 0.06em; }
+  #presentAll:disabled { opacity: 0.4; }
   #shortcuts {
     display: none; position: fixed; inset: 0; z-index: 80; background: rgba(18, 20, 28, 0.35);
     align-items: center; justify-content: center; padding: 20px;
@@ -570,7 +572,7 @@ try {
     .prompt { font-size: 16px; }
     #topLeft { gap: 4px; padding-left: 6px; padding-right: 4px; }
     .dos-toggle { height: 32px; padding: 0 6px; }
-    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act, #contextBar input.font-size-field { min-height: 40px; height: 40px; }
+    #contextBar .mini-btn, #contextBar select, #contextBar .font-btn, #contextBar .text-act, #contextBar input.font-size-field, #contextBar input.step-field { min-height: 40px; height: 40px; }
     .font-pop button, .menu button { min-height: 44px; }
   }
   /* Terminal chrome. Layout rules above stay as they are. */
@@ -672,10 +674,14 @@ try {
   .gate-actions .ghost, .board-row .danger, .board-row .ghost { background: #000; color: var(--fg); }
   #authGate, #boardPicker, #importPrompt { background: rgba(0, 0, 0, 0.82); }
   .dos-switches { display: flex; gap: 8px; margin-top: 14px; }
-  #contextBar select, #contextBar input.font-size-field, .seg, #commentPop textarea, #commentPop .cp-actions button,
+  #contextBar select, #contextBar input.font-size-field, #contextBar input.step-field, .seg, #commentPop textarea, #commentPop .cp-actions button,
   #pinPop textarea, #pinPop input, #pinPop .cp-actions button, .ord button, .file-actions button {
     background: #000; color: var(--fg); border-radius: 0; border: 1px solid var(--fg);
   }
+  #contextBar .step-ctl { display: inline-flex; align-items: center; gap: 2px; }
+  #contextBar .step-lab { font-size: 14px; letter-spacing: 0.08em; padding: 0 4px; color: var(--fg); }
+  #contextBar input.step-field { width: 48px; height: 32px; text-align: center; font: inherit; font-size: 16px; }
+  #contextBar .step-ctl .mini-btn { width: 28px; }
   #zoomMenu button, .menu button, #shareMenu button, #moreMenu button {
     border-radius: 0; font-weight: 400; font-size: 18px; color: var(--fg);
   }
@@ -791,6 +797,21 @@ try {
     display: grid; place-items: center;
   }
   .lockbadge .px { width: calc(13px / var(--z)); height: calc(13px / var(--z)); }
+  .stepbadge {
+    position: absolute; right: 0; top: calc(-18px / var(--z)); z-index: 4; display: none;
+    font-family: "VT323", ui-monospace, Consolas, monospace; font-size: calc(15px / var(--z));
+    line-height: 1; letter-spacing: 0.04em; white-space: nowrap; pointer-events: none;
+    background: #000; color: var(--fg); border: calc(1px / var(--z)) solid var(--fg);
+    padding: calc(1px / var(--z)) calc(4px / var(--z));
+  }
+  body.is-presenting .stepbadge { display: none !important; }
+  @keyframes reveal-pop {
+    0% { opacity: 0; filter: brightness(2.4); }
+    45% { opacity: 1; filter: brightness(1.55); }
+    100% { opacity: 1; filter: none; }
+  }
+  .obj.reveal-pop { animation: reveal-pop 180ms steps(4, end); }
+  .obj.reveal-hidden { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
   input[type="range"] { accent-color: var(--fg); }
   ::placeholder { color: var(--fg-dim); opacity: 1; }
   :focus-visible { outline: 1px dashed var(--fg); outline-offset: 1px; }
@@ -1303,9 +1324,10 @@ try {
   <div class="panel-scroll" id="defaultsBody"></div>
 </aside>
 <div id="presentBar" class="float wb-chrome">
-  <button type="button" class="icon-btn" id="presentPrev" title="Previous frame">‹</button>
+  <button type="button" class="icon-btn" id="presentPrev" title="Previous step">‹</button>
   <div id="presentTitle">Frame</div>
-  <button type="button" class="icon-btn" id="presentNext" title="Next frame">›</button>
+  <button type="button" class="icon-btn" id="presentNext" title="Next step">›</button>
+  <button type="button" class="text-btn" id="presentAll" title="Reveal every step in this frame">ALL</button>
   <button type="button" class="text-btn" id="presentExit">Exit</button>
 </div>
 <div id="presentShade" class="wb-chrome"></div>
@@ -1581,7 +1603,7 @@ const ui = {
   tool: 'select', shape: 'rect', stickyColor: '#FFF9B1', penColor: '#33FF66', penWidth: 3,
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
-  presenting: false, presentIndex: 0, camBefore: null
+  presenting: false, presentIndex: 0, presentStep: 0, camBefore: null
 };
 let undoStack = [];
 let redoStack = [];
@@ -1590,6 +1612,8 @@ let saveTimer = 0;
 let toastTimer = 0;
 let interaction = null;
 let hoverPortId = null;
+let hoverObjId = null;
+let revealAnimateIds = null;
 let pendingConn = null;
 let draftObj = null;
 const ptrs = new Map();
@@ -2967,6 +2991,10 @@ function sanitizeObject(o) {
   }
   const link = sanitizeLink(o.link);
   if (link) base.link = link;
+  if (type !== 'frame') {
+    const step = Math.round(num(o.revealStep, 0));
+    if (step > 0) base.revealStep = clamp(step, 1, 99);
+  }
   if (base.fontSizeMode === 'auto') refitAuto(base);
   return base;
 }
@@ -3739,6 +3767,8 @@ function patchObjEl(o, el) {
     label && (label.title = o.notes ? (o.text || 'Pin') + ' — ' + o.notes : (o.text || 'Pin'));
   }
   syncLinkGlyph(o, el);
+  applyPresentVisibility(o, el);
+  syncStepBadge(o, el);
 }
 function syncObjects() {
   layoutAllMapPins();
@@ -3816,7 +3846,7 @@ function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'com
 function renderSelection() {
   selLayer.innerHTML = '';
   const sels = selectedObjs();
-  if (!sels.length) { updateContextBar(); positionComment(); positionPinPop(); syncMediaChrome(); renderPorts(); return; }
+  if (!sels.length) { updateContextBar(); positionComment(); positionPinPop(); syncMediaChrome(); renderPorts(); syncStepBadges(); return; }
   const anyLocked = sels.every(o => o.locked);
   if (sels.length === 1 && sels[0].type === 'connector') {
     const o = sels[0];
@@ -3848,6 +3878,7 @@ function renderSelection() {
   positionPinPop();
   syncMediaChrome();
   renderPorts();
+  syncStepBadges();
 }
 function showPortsOn(o) {
   return !!(o && canAttach(o) && layerSelectable(o));
@@ -4231,6 +4262,7 @@ function buildChrome() {
     ['Shift while rotating', 'Snap to 15°'], ['Right-click', 'Rotate 90° or reset rotation'],
     ['Double-click', 'Edit text, use a map, or add a sticky'], ['On a map', 'USE or double-click pans the map. Drag moves the object. PIN, right-click, or hold drops a pin. Esc moves the object again.'],
     ['/ or Ctrl/Cmd + K', 'AI command bar'],
+    ['Present', 'Space, click, Right, or Down reveals the next step, then the next frame. Left, Up, or Backspace steps back.'],
     ['?', 'Show this help'], ['Esc', 'Leave the map, close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
@@ -4563,6 +4595,16 @@ function buildContextBar() {
   if (sels.length === 1 && first.type === 'mapPin') {
     html += '<input data-act="pin-label" class="conn-label-field" maxlength="80" placeholder="Pin label" aria-label="Pin label" value="' + escapeHtml(first.text || '') + '">';
   }
+  const stepped = sels.some(o => o.type !== 'frame');
+  const framed = sels.some(o => o.type === 'frame');
+  if (stepped || framed) {
+    html += '<span class="vsep"></span>';
+    if (stepped) html += revealStepControlHtml(sels);
+    if (framed) {
+      html += '<button type="button" class="mini-btn text-act" data-act="auto-steps" title="Number objects in this frame from top to bottom. The same row shares a step. A title that matches the frame stays at 0.">AUTO STEPS</button>';
+      html += '<button type="button" class="mini-btn text-act" data-act="clear-steps" title="Make every object in this frame always visible">CLEAR STEPS</button>';
+    }
+  }
   if (multi) html += iconBtn('group', 'group', 'Group (Ctrl+G)');
   if (grouped) html += iconBtn('ungroup', 'ungroup', 'Ungroup');
   if (pdfTargetFromSelection()) html += segBtn('open-pdf', 'Open PDF', false);
@@ -4574,6 +4616,52 @@ function buildContextBar() {
   html += iconBtn('delete', 'trash', 'Delete');
   contextBar.innerHTML = html;
   contextBar.style.display = 'flex';
+}
+function revealStepControlHtml(sels) {
+  const targets = sels.filter(o => o.type !== 'frame');
+  if (!targets.length) return '';
+  const steps = targets.map(revealStepOf);
+  const same = steps.every(s => s === steps[0]);
+  const value = same ? String(steps[0]) : '';
+  return '<span class="step-ctl">' +
+    '<span class="step-lab">STEP</span>' +
+    '<button type="button" class="mini-btn" data-act="step-dec" title="Earlier step" aria-label="Earlier step">-</button>' +
+    '<input data-act="reveal-step" class="step-field" type="number" inputmode="numeric" min="0" max="99" step="1" value="' + value + '" placeholder="—" aria-label="Reveal step" title="Present step. 0 = always shown. 1, 2, 3… appear in order.">' +
+    '<button type="button" class="mini-btn" data-act="step-inc" title="Later step" aria-label="Later step">+</button>' +
+    '</span>';
+}
+function readRevealStepInput(raw, commit) {
+  const t = String(raw == null ? '' : raw).trim();
+  if (t === '') return commit ? 0 : null;
+  const n = Math.round(+t);
+  if (!Number.isFinite(n)) return commit ? 0 : null;
+  return clamp(n, 0, 99);
+}
+function writeRevealStep(step) {
+  const n = clamp(Math.round(+step) || 0, 0, 99);
+  for (const o of selectedObjs()) {
+    if (!o || o.type === 'frame' || !canMutateObject(o)) continue;
+    if (n > 0) o.revealStep = n;
+    else delete o.revealStep;
+  }
+}
+function bumpRevealStep(dir) {
+  applyStyle(o => {
+    if (o.type === 'frame') return;
+    const n = clamp(revealStepOf(o) + dir, 0, 99);
+    if (n > 0) o.revealStep = n;
+    else delete o.revealStep;
+  });
+}
+function autoStepsForSelection() {
+  const frames = selectedObjs().filter(o => o.type === 'frame');
+  if (!frames.length) return;
+  mutate(() => { for (const f of frames) assignFrameRevealSteps(f); });
+}
+function clearStepsForSelection() {
+  const frames = selectedObjs().filter(o => o.type === 'frame');
+  if (!frames.length) return;
+  mutate(() => { for (const f of frames) clearFrameRevealSteps(f); });
 }
 function fontSizeControlHtml(o) {
   const auto = !!(o && o.fontSizeMode === 'auto');
@@ -4764,10 +4852,14 @@ function onContextClick(e) {
   } else if (act === 'map-pin') {
     const m = selectedObjs().find(o => o.type === 'map');
     if (m) armMapPin(m);
-  } else if (act === 'map-wx') {
+  }   else if (act === 'map-wx') {
     const m = selectedObjs().find(o => o.type === 'map');
     if (m && canMutateObject(m)) mutate(() => { m.weather = !m.weather; });
-  } else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
+  } else if (act === 'step-dec') bumpRevealStep(-1);
+  else if (act === 'step-inc') bumpRevealStep(1);
+  else if (act === 'auto-steps') autoStepsForSelection();
+  else if (act === 'clear-steps') clearStepsForSelection();
+  else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
 }
 function alignObjects(mode) {
   const items = selectedObjs().filter(o => o.type !== 'connector');
@@ -5886,7 +5978,10 @@ function onPointerDown(e) {
     if (dot) { startPortConnect(dot, e); return; }
     startHandle(handle.dataset.h, wpt, e); return;
   }
-  if (ui.presenting) return;
+  if (ui.presenting) {
+    interaction = { type: 'present', pid: e.pointerId, sx: e.clientX, sy: e.clientY };
+    return;
+  }
   const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'map', 'comment', 'emoji'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
@@ -6241,6 +6336,10 @@ function onPointerUp(e) {
   const wpt = eventWorld(e);
   const it = interaction;
   interaction = null;
+  if (it.type === 'present') {
+    if (e.type !== 'pointercancel' && Math.hypot(e.clientX - it.sx, e.clientY - it.sy) < 8) stepPresent(1);
+    return;
+  }
   if (it.hidChrome) scheduleChromeReturn();
   viewport.classList.remove('panning');
   marqueeEl.style.display = 'none';
@@ -6440,10 +6539,18 @@ function updateHover(e) {
   if (ui.presenting || ui.tool !== 'select') {
     hoverBox.style.display = 'none';
     if (hoverPortId) { hoverPortId = null; renderPorts(); }
+    if (hoverObjId) { const prev = hoverObjId; hoverObjId = null; refreshStepBadge(prev); }
     return;
   }
   const wpt = eventWorld(e);
   const hit = hitTest(wpt.x, wpt.y);
+  const nextHover = hit ? hit.id : null;
+  if (nextHover !== hoverObjId) {
+    const prev = hoverObjId;
+    hoverObjId = nextHover;
+    if (prev) refreshStepBadge(prev);
+    if (nextHover) refreshStepBadge(nextHover);
+  }
   const portId = hit && showPortsOn(hit) ? hit.id : null;
   if (portId !== hoverPortId) { hoverPortId = portId; renderPorts(); }
   if (!hit || state.selection.includes(hit.id)) { hoverBox.style.display = 'none'; return; }
@@ -6995,6 +7102,162 @@ function moveFrameOrder(id, dir) {
   if (i < 0 || j < 0 || j >= frames.length) return;
   mutate(() => { const t = frames[i].order; frames[i].order = frames[j].order; frames[j].order = t; });
 }
+const REVEAL_ROW_PX = 36;
+function revealStepOf(o) {
+  if (!o || o.type === 'frame') return 0;
+  const n = Math.round(+o.revealStep);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(99, n);
+}
+function hostFrame(o) {
+  if (!o || o.type === 'frame') return null;
+  if (o.parentId) {
+    const p = obj(o.parentId);
+    if (p && p.type === 'frame') return p;
+  }
+  if (o.type === 'connector') {
+    for (const key of ['from', 'to']) {
+      const e = o[key];
+      if (!e || e.type !== 'obj') continue;
+      const t = obj(e.id);
+      if (!t || t.type === 'connector' || t.type === 'frame') continue;
+      const f = hostFrame(t);
+      if (f) return f;
+    }
+  }
+  const c = centerOf(o);
+  return topFrameAt(c.x, c.y);
+}
+function objectInFrame(o, frame) {
+  const host = hostFrame(o);
+  return !!(frame && host && host.id === frame.id);
+}
+function frameBuildObjects(frame) {
+  if (!frame) return [];
+  return state.objects.filter(o => o.type !== 'frame' && objectInFrame(o, frame));
+}
+function frameRevealSteps(frame) {
+  const set = new Set();
+  for (const o of frameBuildObjects(frame)) {
+    const s = revealStepOf(o);
+    if (s > 0) set.add(s);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+function isFrameTitleObject(o, frame) {
+  const title = String(frame && frame.text || '').trim().toLowerCase();
+  if (!title || !o) return false;
+  return String(o.text || '').trim().toLowerCase() === title;
+}
+function assignFrameRevealSteps(frame) {
+  if (!frame || frame.type !== 'frame') return;
+  const items = frameBuildObjects(frame).filter(canMutateObject).map(o => ({ o, c: centerOf(o) }));
+  items.sort((a, b) => (a.c.y - b.c.y) || (a.c.x - b.c.x));
+  const rows = [];
+  for (const it of items) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(it.c.y - row.anchor) <= REVEAL_ROW_PX) row.items.push(it.o);
+    else rows.push({ anchor: it.c.y, items: [it.o] });
+  }
+  let step = 1;
+  for (const row of rows) {
+    let used = false;
+    for (const o of row.items) {
+      if (isFrameTitleObject(o, frame)) delete o.revealStep;
+      else { o.revealStep = step; used = true; }
+    }
+    if (used) step += 1;
+  }
+}
+function clearFrameRevealSteps(frame) {
+  if (!frame || frame.type !== 'frame') return;
+  for (const o of frameBuildObjects(frame)) if (canMutateObject(o)) delete o.revealStep;
+}
+function presentObjectVisible(o) {
+  if (!ui.presenting || !o) return true;
+  const step = revealStepOf(o);
+  if (step <= 0) return true;
+  const frames = framesInOrder();
+  const host = hostFrame(o);
+  if (!host) return true;
+  const idx = frames.findIndex(f => f.id === host.id);
+  if (idx < 0) return true;
+  if (idx < ui.presentIndex) return true;
+  if (idx > ui.presentIndex) return false;
+  return step <= (ui.presentStep || 0);
+}
+function applyPresentVisibility(o, el) {
+  if (!el) return;
+  const hidden = ui.presenting && !presentObjectVisible(o);
+  el.classList.toggle('reveal-hidden', hidden);
+  if (hidden) {
+    el.style.visibility = 'hidden';
+    el.style.opacity = '0';
+    el.classList.remove('reveal-pop');
+    return;
+  }
+  el.style.visibility = '';
+  el.style.opacity = String(o.opacity == null ? 1 : o.opacity);
+  if (revealAnimateIds && revealAnimateIds.has(o.id)) {
+    el.classList.remove('reveal-pop');
+    void el.offsetWidth;
+    el.classList.add('reveal-pop');
+  } else el.classList.remove('reveal-pop');
+}
+function showStepBadge(o) {
+  if (!o || ui.presenting || revealStepOf(o) <= 0) return false;
+  if (state.selection.includes(o.id) || hoverObjId === o.id) return true;
+  const host = hostFrame(o);
+  if (!host) return false;
+  return state.selection.some(id => {
+    const f = obj(id);
+    return f && f.type === 'frame' && f.id === host.id;
+  });
+}
+function syncStepBadge(o, el) {
+  if (!el) return;
+  let badge = el.querySelector('.stepbadge');
+  const step = revealStepOf(o);
+  const show = showStepBadge(o);
+  if (!show && step <= 0) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.className = 'stepbadge';
+    el.appendChild(badge);
+  }
+  const label = '[' + step + ']';
+  if (badge.textContent !== label) badge.textContent = label;
+  badge.style.display = show ? 'block' : 'none';
+}
+function refreshStepBadge(id) {
+  if (!id) return;
+  const o = obj(id);
+  const el = elMap.get(id);
+  if (o && el) syncStepBadge(o, el);
+}
+function syncStepBadges() {
+  for (const o of state.objects) {
+    const el = elMap.get(o.id);
+    if (el) syncStepBadge(o, el);
+  }
+}
+function paintReveal(animateFrom) {
+  const frames = framesInOrder();
+  const frame = frames[ui.presentIndex];
+  const newly = new Set();
+  if (animateFrom != null && frame && (ui.presentStep || 0) > animateFrom) {
+    for (const o of frameBuildObjects(frame)) {
+      const s = revealStepOf(o);
+      if (s > animateFrom && s <= ui.presentStep) newly.add(o.id);
+    }
+  }
+  revealAnimateIds = newly;
+  syncObjects();
+  revealAnimateIds = null;
+}
 function startPresent() {
   const frames = framesInOrder();
   if (!frames.length) { toast('Add a frame to present'); return; }
@@ -7003,14 +7266,19 @@ function startPresent() {
   liveMapId = null;
   pinArmId = null;
   ui.presentIndex = 0;
+  ui.presentStep = 0;
   document.body.classList.add('is-presenting');
   state.selection = [];
+  if (hoverObjId) hoverObjId = null;
   closeTransient();
   focusFrame(frames[0], 50);
+  renderSelection();
+  paintReveal(null);
   updatePresentUI();
 }
 function stopPresent() {
   ui.presenting = false;
+  ui.presentStep = 0;
   document.body.classList.remove('is-presenting');
   $('presentShade').style.display = 'none';
   if (ui.camBefore) { camera.x = ui.camBefore.x; camera.y = ui.camBefore.y; camera.zoom = ui.camBefore.zoom; }
@@ -7018,18 +7286,81 @@ function stopPresent() {
   syncAll();
 }
 function stepPresent(dir) {
+  if (!ui.presenting) return;
   const frames = framesInOrder();
   if (!frames.length) return;
-  ui.presentIndex = clamp(ui.presentIndex + dir, 0, frames.length - 1);
-  focusFrame(frames[ui.presentIndex], 50);
+  ui.presentIndex = clamp(ui.presentIndex, 0, frames.length - 1);
+  const frame = frames[ui.presentIndex];
+  const steps = frame ? frameRevealSteps(frame) : [];
+  if (dir > 0) {
+    const next = steps.find(s => s > (ui.presentStep || 0));
+    if (next != null) {
+      const from = ui.presentStep || 0;
+      ui.presentStep = next;
+      paintReveal(from);
+      updatePresentUI();
+      return;
+    }
+    if (ui.presentIndex >= frames.length - 1) { updatePresentUI(); return; }
+    ui.presentIndex += 1;
+    ui.presentStep = 0;
+    focusFrame(frames[ui.presentIndex], 50);
+    paintReveal(null);
+    updatePresentUI();
+    return;
+  }
+  if ((ui.presentStep || 0) > 0) {
+    let prev = 0;
+    for (const s of steps) if (s < ui.presentStep) prev = s;
+    ui.presentStep = prev;
+    paintReveal(null);
+    updatePresentUI();
+    return;
+  }
+  if (ui.presentIndex <= 0) { updatePresentUI(); return; }
+  ui.presentIndex -= 1;
+  const prevFrame = frames[ui.presentIndex];
+  const prevSteps = frameRevealSteps(prevFrame);
+  ui.presentStep = prevSteps.length ? prevSteps[prevSteps.length - 1] : 0;
+  focusFrame(prevFrame, 50);
+  paintReveal(null);
+  updatePresentUI();
+}
+function revealAllPresentSteps() {
+  if (!ui.presenting) return;
+  const frames = framesInOrder();
+  const frame = frames[ui.presentIndex];
+  if (!frame) return;
+  const steps = frameRevealSteps(frame);
+  if (!steps.length) return;
+  const last = steps[steps.length - 1];
+  if ((ui.presentStep || 0) >= last) return;
+  const from = ui.presentStep || 0;
+  ui.presentStep = last;
+  paintReveal(from);
   updatePresentUI();
 }
 function updatePresentUI() {
   const frames = framesInOrder();
   const f = frames[ui.presentIndex];
-  $('presentTitle').textContent = f ? ((f.text || 'Frame') + '  ·  ' + (ui.presentIndex + 1) + ' / ' + frames.length) : 'Frames';
-  $('presentPrev').disabled = ui.presentIndex <= 0;
-  $('presentNext').disabled = ui.presentIndex >= frames.length - 1;
+  const steps = f ? frameRevealSteps(f) : [];
+  const title = $('presentTitle');
+  if (f && steps.length) {
+    const shown = steps.filter(s => s <= (ui.presentStep || 0)).length;
+    title.textContent = 'FRAME ' + (ui.presentIndex + 1) + '/' + frames.length + ' · STEP ' + shown + '/' + steps.length;
+  } else if (f) title.textContent = (f.text || 'Frame') + '  ·  ' + (ui.presentIndex + 1) + ' / ' + frames.length;
+  else title.textContent = 'Frames';
+  if (title) title.title = f ? (f.text || 'Frame') : '';
+  const atStart = ui.presentIndex <= 0 && (ui.presentStep || 0) <= 0;
+  const lastStep = steps.length ? steps[steps.length - 1] : 0;
+  const atEnd = ui.presentIndex >= frames.length - 1 && (!steps.length || (ui.presentStep || 0) >= lastStep);
+  $('presentPrev').disabled = atStart;
+  $('presentNext').disabled = atEnd;
+  const allBtn = $('presentAll');
+  if (allBtn) {
+    allBtn.hidden = !steps.length;
+    allBtn.disabled = !steps.length || (ui.presentStep || 0) >= lastStep;
+  }
   positionShade();
   renderFramesPanel();
 }
@@ -7110,8 +7441,9 @@ function onKeyDown(e) {
     state.selection = []; renderSelection(); return;
   }
   if (ui.presenting) {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); stepPresent(1); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); stepPresent(-1); }
+    if (typingTarget(e.target)) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); stepPresent(1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); stepPresent(-1); }
     return;
   }
   if (e.code === 'Space' && !typingTarget(e.target)) {
@@ -8892,6 +9224,17 @@ function wire() {
       scheduleSave();
       syncFontPresetSelect(size);
     }
+    const stepField = e.target.closest('input[data-act="reveal-step"]');
+    if (stepField) {
+      const step = readRevealStepInput(stepField.value, false);
+      if (step == null) return;
+      if (String(stepField.value).trim() !== String(step)) stepField.value = String(step);
+      if (!historyBefore) beginGesture();
+      writeRevealStep(step);
+      syncObjects();
+      renderSelection();
+      scheduleSave();
+    }
   });
   contextBar.addEventListener('mousedown', (e) => {
     if (e.target.closest('input, select, textarea')) return;
@@ -8909,6 +9252,16 @@ function wire() {
       syncObjects();
       renderSelection();
       syncFontPresetSelect(next);
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.act === 'reveal-step') {
+      const step = readRevealStepInput(e.target.value, true);
+      const next = step == null ? 0 : step;
+      if (e.target.isConnected) e.target.value = String(next);
+      if (!historyBefore) beginGesture();
+      if (historyBefore) { writeRevealStep(next); endGesture(); }
+      syncObjects();
+      renderSelection();
       return;
     }
     if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width' || e.target.dataset.act === 'pin-label')) {
@@ -9105,6 +9458,7 @@ function wire() {
   $('presentBtn').addEventListener('click', startPresent);
   $('presentPrev').addEventListener('click', () => stepPresent(-1));
   $('presentNext').addEventListener('click', () => stepPresent(1));
+  $('presentAll').addEventListener('click', revealAllPresentSteps);
   $('presentExit').addEventListener('click', stopPresent);
   $('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') $('shortcuts').classList.remove('open'); });
   viewport.addEventListener('pointerdown', onPointerDown);
@@ -11019,6 +11373,7 @@ function aiObjectSchema() {
       strokeWidth: { type: 'number' }, shape: { type: 'string' },
       textAlign: { type: 'string' }, fontSize: { type: 'number' }, fontWeight: { type: 'string' }, fontFamily: { type: 'string' },
       parentId: { type: 'string' },
+      revealStep: { type: 'integer' },
       from: { type: 'object' }, to: { type: 'object' },
       lineType: { type: 'string' }, arrowStart: { type: 'boolean' }, arrowEnd: { type: 'boolean' },
       dashed: { type: 'boolean' },
@@ -11062,6 +11417,7 @@ function aiSystemPrompt() {
     'Objects use the board format. create ids are temporary: letters, digits, and hyphens, 1 to 40 characters. The app replaces them with fresh ids.',
     'Connectors reference ids from this same response or existing ids in the context. from and to are {"type":"obj","id":"...","anchor":"t"|"r"|"b"|"l"} or {"type":"point","x":number,"y":number}. lineType is straight, elbow, or curved. arrowEnd defaults to true.',
     'parentId may point at a frame or map id in this response, or at an existing frame or map.',
+    'Optional revealStep is an integer on any object except a frame. 0 or omitted means always shown. 1, 2, 3… reveal that object in Present mode as the presenter advances. Use it when asked for a build or step-by-step reveal.',
     'Create coordinates are a local layout around 0,0. Do not copy view coordinates. A group with no frame stays inside about 900 by 700 and the app centers it in the view. A group that includes a frame is snapped onto the next free frame slot instead.',
     'update patches existing ids only and uses the board coordinates already in the context. Omit x and y unless the user asked to move that object. Never change type or id.',
     'delete lists existing ids only. Prefer create when the user asks to add something.',
@@ -11114,6 +11470,7 @@ function aiBrief(o) {
   };
   if (o.text) row.text = String(o.text).slice(0, 180);
   if (o.parentId) row.parentId = o.parentId;
+  if (o.type !== 'frame' && revealStepOf(o) > 0) row.revealStep = revealStepOf(o);
   if (o.type === 'shape' && o.shape) row.shape = o.shape;
   if (o.fontFamily && FONT_BY_ID[o.fontFamily]) row.fontFamily = o.fontFamily;
   if (o.fontSize) row.fontSize = Math.round(num(o.fontSize));
@@ -12438,6 +12795,213 @@ function runSelfTest() {
     check(aiBody && !Object.prototype.hasOwnProperty.call(aiBody, 'search_parameters'), 'the xAI request does not send search_parameters');
     const xaiErr = 'Live search is deprecated. Please switch to the Agent Tools API';
     check(aiPublicError(new Error(xaiErr)) === xaiErr, 'the AI bar shows an xAI error message as-is');
+
+    const keptStep = sanitizeObject({ type: 'text', x: 0, y: 0, w: 80, h: 32, text: 'Step', revealStep: 2 });
+    const zeroStep = sanitizeObject({ type: 'sticky', x: 0, y: 0, w: 40, h: 40, text: 'Z', revealStep: 0 });
+    const negStep = sanitizeObject({ type: 'text', x: 0, y: 0, w: 40, h: 24, text: 'N', revealStep: -3 });
+    const roundStep = sanitizeObject({ type: 'shape', x: 0, y: 0, w: 40, h: 40, revealStep: 2.6 });
+    const capStep = sanitizeObject({ type: 'emoji', x: 0, y: 0, w: 48, h: 48, emoji: '⭐', revealStep: 250 });
+    const frameStep = sanitizeObject({ type: 'frame', x: 0, y: 0, w: 200, h: 120, text: 'F', revealStep: 4 });
+    const penStep = sanitizeObject({ type: 'draw', x: 0, y: 0, w: 40, h: 20, revealStep: 1, points: [{ x: 1, y: 1 }, { x: 20, y: 8 }], stroke: '#111' });
+    const connStep = sanitizeObject({ type: 'connector', x: 0, y: 0, w: 40, h: 20, revealStep: 2, from: { type: 'point', x: 0, y: 0 }, to: { type: 'point', x: 30, y: 10 } });
+    check(keptStep && keptStep.revealStep === 2, 'sanitize keeps revealStep');
+    check(zeroStep && !Object.prototype.hasOwnProperty.call(zeroStep, 'revealStep'), 'revealStep 0 stays the default');
+    check(negStep && !Object.prototype.hasOwnProperty.call(negStep, 'revealStep'), 'a negative revealStep is dropped');
+    check(roundStep && roundStep.revealStep === 3, 'revealStep rounds to an integer');
+    check(capStep && capStep.revealStep === 99, 'revealStep caps at 99');
+    check(frameStep && !Object.prototype.hasOwnProperty.call(frameStep, 'revealStep'), 'frames ignore revealStep');
+    check(penStep && penStep.revealStep === 1 && penStep.type === 'draw', 'a pen stroke keeps revealStep');
+    check(connStep && connStep.revealStep === 2, 'a connector keeps revealStep');
+    if (historyBefore) endGesture();
+    const stepFrame = placeFrame(12000, 12000, 900, 700);
+    stepFrame.text = 'Agenda';
+    stepFrame.order = -1000;
+    const stepTitle = placeTextAt(12040, 12016, 240, 36);
+    const stepA = placeTextAt(12040, 12120, 200, 36);
+    const stepB = placeTextAt(12300, 12128, 200, 36);
+    const stepC = placeTextAt(12040, 12440, 200, 36);
+    const stepLoose = placeShape(12040, 12620, 100, 40);
+    for (const item of [stepTitle, stepA, stepB, stepC, stepLoose]) {
+      item.fontSizeMode = 'fixed';
+      item.fontSize = 18;
+    }
+    stepTitle.text = 'Agenda';
+    stepA.text = 'Alpha';
+    stepB.text = 'Beta';
+    stepC.text = 'Gamma';
+    stepLoose.text = 'Loose';
+    stepTitle.parentId = stepFrame.id;
+    stepA.parentId = stepFrame.id;
+    stepB.parentId = stepFrame.id;
+    stepC.parentId = stepFrame.id;
+    stepLoose.parentId = null;
+    const stepFrame2 = placeFrame(13200, 12000, 480, 360);
+    stepFrame2.text = 'Next';
+    stepFrame2.order = -999;
+    const stepD = placeTextAt(13240, 12140, 180, 36);
+    const stepE = placeTextAt(13240, 12220, 180, 36);
+    stepD.text = 'Delta';
+    stepE.text = 'Echo';
+    stepD.fontSizeMode = 'fixed';
+    stepE.fontSizeMode = 'fixed';
+    stepD.fontSize = 18;
+    stepE.fontSize = 18;
+    stepD.parentId = stepFrame2.id;
+    stepE.parentId = stepFrame2.id;
+    const stepOut = placeTextAt(-8000, -8000, 80, 36);
+    stepOut.text = 'Outside';
+    stepOut.revealStep = 4;
+    stepOut.parentId = null;
+    check(hostFrame(stepLoose) && hostFrame(stepLoose).id === stepFrame.id, 'an object sitting inside a frame belongs to that frame');
+    check(!hostFrame(stepOut), 'an object outside every frame has no host frame');
+    assignFrameRevealSteps(stepFrame);
+    check(revealStepOf(stepTitle) === 0 && revealStepOf(stepA) === 1 && revealStepOf(stepB) === 1, 'auto-order keeps the frame title at 0 and groups one row');
+    check(revealStepOf(stepC) === 2 && revealStepOf(stepLoose) === 3, 'auto-order numbers the next rows downward');
+    clearFrameRevealSteps(stepFrame);
+    check(revealStepOf(stepA) === 0 && revealStepOf(stepC) === 0 && revealStepOf(stepLoose) === 0, 'clearing steps puts the frame back to always visible');
+    state.selection = [stepFrame.id];
+    ui.tool = 'select';
+    contextKey = '';
+    updateContextBar();
+    check(!contextBar.querySelector('input[data-act="reveal-step"]') && !!contextBar.querySelector('[data-act="auto-steps"]') && !!contextBar.querySelector('[data-act="clear-steps"]'), 'a selected frame offers auto steps and clear steps');
+    contextBar.querySelector('[data-act="auto-steps"]').click();
+    check(revealStepOf(stepTitle) === 0 && revealStepOf(stepA) === 1 && revealStepOf(stepB) === 1 && revealStepOf(stepC) === 2 && revealStepOf(stepLoose) === 3, 'AUTO STEPS orders the frame from top to bottom');
+    contextBar.querySelector('[data-act="clear-steps"]').click();
+    check(revealStepOf(stepA) === 0 && revealStepOf(stepLoose) === 0, 'CLEAR STEPS resets every object in the frame');
+    contextKey = '';
+    updateContextBar();
+    contextBar.querySelector('[data-act="auto-steps"]').click();
+    state.selection = [stepA.id, stepB.id];
+    contextKey = '';
+    updateContextBar();
+    const stepField = contextBar.querySelector('input[data-act="reveal-step"]');
+    const stepInc = contextBar.querySelector('[data-act="step-inc"]');
+    check(!!stepField && stepField.value === '1' && !!stepInc && contextBar.textContent.indexOf('STEP') >= 0, 'the inspector shows one STEP control for the selection');
+    const stepBefore = revealStepOf(stepA);
+    stepInc.click();
+    check(revealStepOf(stepA) === stepBefore + 1 && revealStepOf(stepB) === stepBefore + 1, 'STEP plus applies to every selected object');
+    const stepAId = stepA.id, stepBId = stepB.id, stepCId = stepC.id, stepTitleId = stepTitle.id, stepLooseId = stepLoose.id;
+    const stepFrameId = stepFrame.id, stepFrame2Id = stepFrame2.id, stepDId = stepD.id, stepEId = stepE.id, stepOutId = stepOut.id;
+    undo();
+    const liveA = obj(stepAId), liveB = obj(stepBId);
+    check(revealStepOf(liveA) === stepBefore && revealStepOf(liveB) === stepBefore, 'undo restores revealStep');
+    state.selection = [stepCId];
+    contextKey = '';
+    updateContextBar();
+    const typedStep = contextBar.querySelector('input[data-act="reveal-step"]');
+    typedStep.value = '5';
+    typedStep.dispatchEvent(new Event('input', { bubbles: true }));
+    check(revealStepOf(obj(stepCId)) === 5, 'typing a step applies it');
+    typedStep.value = '2';
+    typedStep.dispatchEvent(new Event('input', { bubbles: true }));
+    if (historyBefore) endGesture();
+    check(revealStepOf(obj(stepCId)) === 2, 'typing 2 keeps that step');
+    state.selection = [stepAId];
+    syncObjects();
+    renderSelection();
+    const selectedBadge = elMap.get(stepAId).querySelector('.stepbadge');
+    check(selectedBadge && selectedBadge.textContent === '[1]' && selectedBadge.style.display !== 'none', 'a selected build shows a small step badge');
+    state.selection = [stepFrameId];
+    renderSelection();
+    const frameBadge = elMap.get(stepAId).querySelector('.stepbadge');
+    check(frameBadge && frameBadge.style.display !== 'none' && frameBadge.textContent === '[1]', 'selecting a frame shows badges for its steps');
+    state.selection = [];
+    renderSelection();
+    check(elMap.get(stepAId).querySelector('.stepbadge').style.display === 'none', 'step badges stay hidden until you select or hover');
+    const hoverAt = worldToClient(obj(stepAId).x + 12, obj(stepAId).y + 12);
+    updateHover({ clientX: hoverAt.x, clientY: hoverAt.y });
+    check(hoverObjId === stepAId && elMap.get(stepAId).querySelector('.stepbadge').style.display !== 'none', 'hovering a build shows its step badge');
+    const hoverAway = worldToClient(-9000, -9000);
+    updateHover({ clientX: hoverAway.x, clientY: hoverAway.y });
+    check(!hoverObjId && elMap.get(stepAId).querySelector('.stepbadge').style.display === 'none', 'the step badge hides when the pointer leaves');
+    state.selection = [stepAId];
+    copySelection();
+    pasteClipboard();
+    const pastedStep = obj(state.selection[0]);
+    check(pastedStep && pastedStep.id !== stepAId && pastedStep.revealStep === 1, 'paste keeps revealStep');
+    const dupStepId = duplicateIds([stepAId], 24, 24)[0];
+    check(obj(dupStepId) && obj(dupStepId).revealStep === 1, 'duplicate keeps revealStep');
+    check(storedObject(obj(stepAId)).revealStep === 1 && !Object.prototype.hasOwnProperty.call(storedObject(obj(stepTitleId)), 'revealStep'), 'stored data keeps a positive step and omits 0');
+    const stepPacked = sanitizeObject(JSON.parse(JSON.stringify(storedObject(obj(stepAId)))));
+    check(stepPacked && stepPacked.revealStep === 1, 'JSON export and import keep revealStep');
+    const prevCloudUser = cloud.user, prevCloudBoard = cloud.boardId;
+    cloud.user = { id: 'selftest' };
+    cloud.boardId = 'board-selftest';
+    const stepRow = rowFor(stepAId, '2026-01-01T00:00:00.000Z');
+    const stepIncoming = sanitizeObject(stepRow && stepRow.data);
+    check(stepRow && stepRow.data && stepRow.data.revealStep === 1 && stepIncoming && stepIncoming.revealStep === 1, 'Supabase board_objects.data keeps revealStep');
+    cloud.user = prevCloudUser;
+    cloud.boardId = prevCloudBoard;
+    const keptBoardRaw = localStorage.getItem(KEY);
+    saveEnabled = true;
+    saveNow();
+    saveEnabled = false;
+    const savedBoard = JSON.parse(localStorage.getItem(KEY));
+    const savedStep = savedBoard.objects.find(o => o.id === stepAId);
+    check(savedStep && savedStep.revealStep === 1, 'localStorage keeps revealStep');
+    if (keptBoardRaw == null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, keptBoardRaw);
+    const stepLink = makeBase('connector', {
+      from: { type: 'obj', id: stepAId, anchor: 'r' },
+      to: { type: 'obj', id: stepCId, anchor: 'l' },
+      lineType: 'straight', arrowEnd: true, stroke: '#33FF66', strokeWidth: 2, revealStep: 2
+    });
+    addObject(stepLink);
+    obj(stepDId).revealStep = 1;
+    delete obj(stepEId).revealStep;
+    check(hostFrame(stepLink) && hostFrame(stepLink).id === stepFrameId, 'a connector attached to a frame stays with that frame');
+    state.selection = [stepAId];
+    const stepBrief = aiBoardContext();
+    check(stepBrief.objects.some(o => o.id === stepAId && o.revealStep === 1), 'AI context includes revealStep');
+    check(aiSystemPrompt().indexOf('revealStep') >= 0 && aiObjectSchema().properties.revealStep && $('shortcutCard').textContent.indexOf('next step') >= 0, 'the AI prompt and help mention present steps');
+    const shown = (o) => {
+      const el = o && elMap.get(o.id);
+      return !!(el && !el.classList.contains('reveal-hidden') && el.style.visibility !== 'hidden');
+    };
+    startPresent();
+    const stepHud = () => $('presentTitle').textContent;
+    check(ui.presenting && framesInOrder()[ui.presentIndex].id === stepFrameId && ui.presentStep === 0, 'present opens on the stepped frame at step 0');
+    check(shown(obj(stepTitleId)) && shown(obj(stepFrameId)) && !shown(obj(stepAId)) && !shown(obj(stepBId)) && !shown(obj(stepCId)) && !shown(stepLink) && !shown(obj(stepLooseId)), 'step 0 hides builds and keeps the title');
+    check(!shown(obj(stepDId)) && shown(obj(stepEId)) && shown(obj(stepOutId)), 'a later frame hides its builds and an unattached object stays visible');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    check(ui.presentStep === 1 && shown(obj(stepAId)) && shown(obj(stepBId)) && !shown(obj(stepCId)) && elMap.get(stepAId).classList.contains('reveal-pop'), 'Down reveals the next step');
+    check(stepHud().indexOf('FRAME 1/') === 0 && stepHud().indexOf('STEP 1/3') >= 0, 'the HUD shows frame and step, got ' + stepHud());
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+    check(ui.presentStep === 0 && !shown(obj(stepAId)), 'Backspace hides the step that just appeared');
+    $('presentNext').click();
+    check(ui.presentStep === 1 && shown(obj(stepAId)), 'the Next button reveals a step');
+    viewport.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 140, clientY: 160, pointerId: 4, pointerType: 'mouse' }));
+    viewport.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, clientX: 140, clientY: 160, pointerId: 4, pointerType: 'mouse' }));
+    check(ui.presentStep === 2 && shown(obj(stepCId)) && shown(stepLink) && !shown(obj(stepLooseId)), 'a canvas click reveals the next step, including an attached connector');
+    $('presentAll').click();
+    check(ui.presentStep === 3 && shown(obj(stepLooseId)) && shown(obj(stepCId)), 'ALL reveals the remaining steps');
+    $('presentNext').click();
+    check(framesInOrder()[ui.presentIndex].id === stepFrame2Id && ui.presentStep === 0 && !shown(obj(stepDId)) && shown(obj(stepEId)) && shown(obj(stepAId)), 'the next frame starts at step 0 and the previous frame stays fully revealed');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    check(framesInOrder()[ui.presentIndex].id === stepFrameId && ui.presentStep === 3 && shown(obj(stepAId)) && shown(obj(stepCId)) && shown(obj(stepLooseId)), 'going back opens the previous frame with every step revealed');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    check(ui.presentStep === 2 && shown(obj(stepCId)) && !shown(obj(stepLooseId)), 'Up hides the latest step');
+    $('presentNext').click();
+    $('presentNext').click();
+    check(framesInOrder()[ui.presentIndex].id === stepFrame2Id && ui.presentStep === 0, 'forward again starts the next frame at step 0');
+    $('presentAll').click();
+    check(shown(obj(stepDId)) && ui.presentStep === 1, 'ALL on the next frame reveals its step');
+    stopPresent();
+    check(!ui.presenting && !document.body.classList.contains('is-presenting'), 'present mode is off');
+    check(shown(obj(stepAId)) && shown(obj(stepCId)) && shown(obj(stepDId)) && shown(obj(stepLooseId)) && shown(stepLink) && !elMap.get(stepAId).classList.contains('reveal-hidden'), 'leaving Present mode shows every object again');
+    const aiBuilt = applyAiOps({
+      create: [
+        { id: 'rev-f', type: 'frame', x: 0, y: 0, w: 360, h: 240, text: 'Reveal deck', fill: 'transparent', stroke: '#33FF66', strokeWidth: 2 },
+        { id: 'rev-a', type: 'text', x: 24, y: 36, w: 200, h: 32, text: 'Reveal Alpha', revealStep: 1, fontFamily: 'IBM Plex Mono', fontSize: 18, color: '#33FF66', fill: 'transparent' },
+        { id: 'rev-b', type: 'text', x: 24, y: 88, w: 200, h: 32, text: 'Reveal Beta', revealStep: 2, fontFamily: 'IBM Plex Mono', fontSize: 18, color: '#33FF66', fill: 'transparent' }
+      ],
+      update: [],
+      delete: []
+    }, 'reveal these one step at a time');
+    const revealAlpha = state.objects.find(o => o.text === 'Reveal Alpha');
+    const revealBeta = state.objects.find(o => o.text === 'Reveal Beta');
+    check(aiBuilt.ok && revealAlpha && revealAlpha.revealStep === 1 && revealBeta && revealBeta.revealStep === 2, 'AI create keeps revealStep');
+    if (ui.presenting) stopPresent();
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
