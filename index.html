@@ -78,7 +78,7 @@ try {
   #viewport[data-tool="hand"], #viewport.space { cursor: grab; }
   #viewport.panning { cursor: grabbing !important; }
   #viewport[data-tool="pen"], #viewport[data-tool="highlighter"], #viewport[data-tool="connector"],
-  #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="map"], #viewport[data-tool="text"],
+  #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="text"],
   #viewport[data-tool="sticky"], #viewport[data-tool="comment"], #viewport[data-tool="emoji"] { cursor: crosshair; }
   #viewport[data-tool="eraser"] { cursor: none; }
   #world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; overflow: visible; --z: 1; }
@@ -377,17 +377,16 @@ try {
   .popover { display: none; position: absolute; top: calc(100% + 8px); left: 0; padding: 10px; z-index: 5; }
   .popover.open { display: block; }
   .pop-anchor { position: relative; }
-  #commentPop, #pinPop {
+  #commentPop {
     position: fixed; z-index: 43; width: min(280px, calc(100vw - 16px)); padding: 10px; display: none;
   }
-  #commentPop textarea, #pinPop textarea, #pinPop input {
+  #commentPop textarea {
     width: 100%; min-height: 84px; border: 0; resize: vertical; outline: none; background: #f6f7f9;
     border-radius: 8px; padding: 8px; font-size: 14px; user-select: text; -webkit-user-select: text;
   }
-  #pinPop input { min-height: 0; height: 36px; margin-bottom: 8px; resize: none; }
-  #commentPop .cp-head, #pinPop .cp-head { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
-  #commentPop .cp-actions, #pinPop .cp-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-  #commentPop .cp-actions button, #pinPop .cp-actions button { border: 0; background: #f3f4f7; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 12px; }
+  #commentPop .cp-head { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  #commentPop .cp-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+  #commentPop .cp-actions button { border: 0; background: #f3f4f7; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 12px; }
   #zoomCluster { position: fixed; right: 16px; bottom: 16px; left: auto; z-index: 41; display: flex; align-items: center; padding: 4px; gap: 2px; }
   #zoomLabel { min-width: 68px; height: 32px; border: 0; background: transparent; border-radius: 8px; font-weight: 700; font-size: 13px; }
   #zoomLabel:hover { background: #f2f3f6; }
@@ -623,7 +622,7 @@ try {
   .shape-grid button:hover, .seg button:hover, .emoji-grid button:hover,
   #zoomMenu button:hover, .menu button:hover, #shareMenu button:hover, #moreMenu button:hover,
   .frame-item:hover, .layer-item:hover, .tpl:hover, .gate-actions .ghost:hover, .board-row .danger:hover, .board-row .ghost:hover,
-  .file-actions button:hover, #commentPop .cp-actions button:hover, #pinPop .cp-actions button:hover, .ord button:hover {
+  .file-actions button:hover, #commentPop .cp-actions button:hover, .ord button:hover {
     background: var(--fg); color: #000;
   }
   .icon-btn.active, .tool-btn.active, .mini-btn.on, .shape-grid button.active, .seg button.active,
@@ -673,7 +672,7 @@ try {
   #authGate, #boardPicker, #importPrompt { background: rgba(0, 0, 0, 0.82); }
   .dos-switches { display: flex; gap: 8px; margin-top: 14px; }
   #contextBar select, #contextBar input.font-size-field, .seg, #commentPop textarea, #commentPop .cp-actions button,
-  #pinPop textarea, #pinPop input, #pinPop .cp-actions button, .ord button, .file-actions button {
+  .ord button, .file-actions button {
     background: #000; color: var(--fg); border-radius: 0; border: 1px solid var(--fg);
   }
   #zoomMenu button, .menu button, #shareMenu button, #moreMenu button {
@@ -1070,114 +1069,6 @@ try {
   .obj-embed.embed-live .embed-play { display: none; }
   #viewport:not([data-tool="select"]) .embed-play,
   html.wb-quiet .embed-play { pointer-events: none !important; }
-  .obj-map {
-    background: #050805; overflow: hidden;
-    border: 2px solid var(--fg);
-    box-shadow: 0 0 12px var(--glow);
-  }
-  .obj-map .map-stage { position: absolute; inset: 0; }
-  .obj-map .map-leaflet {
-    position: absolute; inset: 0; background:
-      linear-gradient(rgba(51, 255, 102, 0.16) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(51, 255, 102, 0.16) 1px, transparent 1px),
-      #050805;
-    background-size: 32px 32px;
-    pointer-events: none; touch-action: none;
-  }
-  html.theme-amber .obj-map .map-leaflet {
-    background:
-      linear-gradient(rgba(255, 176, 0, 0.18) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 176, 0, 0.18) 1px, transparent 1px),
-      #100c02;
-    background-size: 32px 32px;
-  }
-  .obj-map.map-live .map-leaflet { pointer-events: auto; cursor: grab; }
-  .obj-map.map-live.pin-arm .map-leaflet { cursor: crosshair; }
-  #viewport:not([data-tool="select"]) .obj-map.map-live .map-leaflet { pointer-events: none !important; }
-  html:not(.theme-amber) .obj-map .leaflet-tile-pane {
-    filter: grayscale(0.2) sepia(0.4) hue-rotate(72deg) saturate(0.85) contrast(1.05);
-  }
-  html.theme-amber .obj-map .leaflet-tile-pane {
-    filter: grayscale(0.1) sepia(0.65) hue-rotate(8deg) saturate(1.15) contrast(1.05);
-  }
-  .obj-map .map-scan { display: none; }
-  .obj-map .map-chrome {
-    position: absolute; left: 0; right: 0; top: 0; z-index: 600;
-    display: flex; align-items: center; gap: 4px;
-    height: 36px; padding: 0 6px; box-sizing: border-box;
-    background: rgba(0, 0, 0, 0.88); color: var(--fg);
-    border-bottom: 1px solid var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: 18px;
-    letter-spacing: 0.04em; overflow-x: auto; pointer-events: none;
-  }
-  .obj-map.is-hot .map-chrome, .obj-map.map-live .map-chrome { pointer-events: auto; }
-  .obj-map .map-chrome button, .obj-map .map-chrome input { pointer-events: none; }
-  .obj-map.is-hot .map-chrome button, .obj-map.is-hot .map-chrome input,
-  .obj-map.map-live .map-chrome button, .obj-map.map-live .map-chrome input { pointer-events: auto; }
-  #viewport:not([data-tool="select"]) .map-chrome,
-  #viewport:not([data-tool="select"]) .map-chrome button,
-  #viewport:not([data-tool="select"]) .map-chrome input,
-  html.wb-quiet .map-chrome,
-  html.wb-quiet .map-chrome button,
-  html.wb-quiet .map-chrome input { pointer-events: none !important; }
-  .map-chrome button {
-    background: #000; color: var(--fg); border: 1px solid var(--fg);
-    font-family: inherit; font-size: inherit; letter-spacing: 0.06em;
-    height: 26px; min-width: 36px;
-    padding: 0 6px; flex: none; touch-action: manipulation;
-  }
-  .map-chrome button.on { background: var(--fg); color: #000; }
-  .map-readout {
-    flex: none; color: var(--fg); white-space: nowrap; margin-right: 4px;
-    text-shadow: 0 0 6px var(--glow);
-  }
-  .map-geo {
-    width: 140px; height: 26px; flex: none;
-    background: #000; color: var(--fg); border: 1px solid var(--fg);
-    font-family: inherit; font-size: 16px; padding: 0 4px;
-    user-select: text; -webkit-user-select: text;
-  }
-  .map-geo[hidden] { display: none !important; }
-  .map-hint {
-    position: absolute; left: 0; right: 0; bottom: 0; z-index: 600; pointer-events: none;
-    padding: 3px 6px; text-align: center;
-    background: rgba(0, 0, 0, 0.78); color: var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: 16px;
-    letter-spacing: 0.03em; opacity: 0;
-  }
-  .obj-map.is-hot .map-hint, .obj-map.map-live .map-hint { opacity: 1; }
-  .obj-map .leaflet-container { background: transparent; font-family: "VT323", ui-monospace, monospace; }
-  .obj-map .leaflet-control-zoom { margin-bottom: 22px !important; margin-right: 6px !important; border: 1px solid var(--fg) !important; }
-  .obj-map .leaflet-control-zoom a {
-    width: 26px !important; height: 26px !important;
-    line-height: 26px !important; font-size: 18px !important;
-    background: #000 !important; color: var(--fg) !important; border-bottom: 1px solid var(--fg) !important;
-  }
-  .obj-map .leaflet-control-attribution {
-    background: rgba(0, 0, 0, 0.75) !important; color: var(--fg-dim) !important;
-    font-size: 11px !important; font-family: "VT323", ui-monospace, monospace !important;
-    max-width: 70%;
-  }
-  .obj-map .leaflet-control-attribution a { color: var(--fg) !important; }
-  .obj-mapPin { overflow: visible; }
-  .obj-mapPin.is-hidden { visibility: hidden; }
-  .obj-mapPin .pin-mark {
-    position: absolute; left: 50%; bottom: 0; width: 14px; height: 14px;
-    transform: translate(-50%, 50%) rotate(45deg); background: var(--fg);
-    box-shadow: 0 0 0 2px #000, 0 0 8px var(--glow); pointer-events: none;
-  }
-  .obj-mapPin .pin-label {
-    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-    max-width: 120px; padding: 0 5px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
-    background: #000; color: var(--fg); border: 1px solid var(--fg);
-    font-family: "VT323", ui-monospace, monospace; font-size: 18px;
-    letter-spacing: 0.04em; line-height: 1.2;
-  }
-  @media (pointer: coarse) {
-    .map-chrome { height: 44px; }
-    .map-chrome button, .map-geo { height: 36px; min-width: 44px; }
-  }
   @media (max-width: 760px) {
     .vid-bar { height: calc(48px / var(--z)); }
     .vid-bar button { width: calc(36px / var(--z)); min-width: calc(36px / var(--z)); height: calc(36px / var(--z)); }
@@ -1261,14 +1152,6 @@ try {
   <div class="cp-actions">
     <button type="button" id="commentResolve">Resolve</button>
     <button type="button" id="commentDelete">Delete</button>
-  </div>
-</div>
-<div id="pinPop" class="float wb-chrome">
-  <div class="cp-head"><span>Map pin</span></div>
-  <input id="pinLabel" maxlength="80" placeholder="Label" aria-label="Pin label">
-  <textarea id="pinNotes" maxlength="2000" placeholder="Notes"></textarea>
-  <div class="cp-actions">
-    <button type="button" id="pinDelete">Delete</button>
   </div>
 </div>
 <div id="zoomCluster" class="float wb-chrome">
@@ -1484,7 +1367,6 @@ const GLYPH = {
   marker: 'M3.4 12.2 8.2 7.4M5.6 13.4 10.4 8.6M8.2 7.4 10.4 8.6M3.4 12.2 5.6 13.4M10.4 8.6 13 6 11.2 4.2 8.6 6.8',
   eraser: 'M5.2 11.5 9.3 3.8 12.7 6.1 8.6 13.8ZM7.7 7.2 11.1 9.6',
   frame: 'M3.4 6.2V3.4H6.2M9.8 3.4H12.6V6.2M12.6 9.8V12.6H9.8M6.2 12.6H3.4V9.8',
-  map: 'M2.6 3.4H13.4V12.6H2.6ZM2.6 8H13.4M8 3.4V12.6M8 6.1a1.5 1.5 0 1 0 .01 0',
   comment: 'M3.4 3.4H12.6V9.4H7.2L5 11.8V9.4H3.4Z',
   image: 'M3.2 3.6H12.8V12.4H3.2ZM3.2 9.5 6.2 7.1 8.4 8.9 10.5 7.4 12.8 9.7',
   emoji: 'M8 3.2a4.8 4.8 0 1 0 .01 0M6.2 7.1h.2M9.6 7.1h.2M6.2 9.2c.6 1.2 1.2 1.7 1.8 1.7s1.2-.5 1.8-1.7',
@@ -1608,16 +1490,6 @@ const CHROME_BACK_MS = 1200;
 let ignorePtr = false;
 let clipboard = null;
 let pasteN = 0;
-let liveMapId = null;
-let pinArmId = null;
-let mapHold = null;
-let suppressMapClick = false;
-const mapViews = new Map();
-let leafletLoading = null;
-let rainTemplate = '';
-let rainTemplateAt = 0;
-const MAP_LAT_MAX = 85.0511287798;
-const MAP_DEFAULT = { lat: 40.758, lng: -73.9855, zoom: 13 };
 let mini = null;
 let contextKey = '';
 let commentFor = null;
@@ -1676,6 +1548,7 @@ function applySnap(snap) {
   const data = JSON.parse(snap);
   state.name = data.name || 'Untitled board';
   state.objects = data.objects || [];
+  retireMapObjects();
   state.nextId = data.nextId || 1;
   state.nextZ = data.nextZ || 1;
   if (isColor(data.background)) board.background = data.background;
@@ -1730,7 +1603,6 @@ function storedObject(o) {
   delete c.missing;
   delete c.dataUrl;
   delete c.originalDataUrl;
-  delete c.mapHidden;
   return c;
 }
 const SUPABASE_URL = 'https://envpotcffcocnwhqzyio.supabase.co';
@@ -2854,7 +2726,8 @@ function sanitizeEnd(e) {
 }
 function sanitizeObject(o) {
   if (!o || typeof o !== 'object') return null;
-  const types = ['sticky','text','shape','draw','connector','frame','image','file','pdfpage','comment','emoji','video','embed','map','mapPin'];
+  if (o.type === 'map' || o.type === 'mapPin') return null;
+  const types = ['sticky','text','shape','draw','connector','frame','image','file','pdfpage','comment','emoji','video','embed'];
   const type = types.includes(o.type) ? o.type : null;
   if (!type) return null;
   const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : ('o' + (state.nextId++));
@@ -2943,27 +2816,6 @@ function sanitizeObject(o) {
     Object.assign(base, embed);
     const poster = sanitizePoster(o.poster);
     if (poster) base.poster = poster;
-  }
-  if (type === 'map') {
-    base.rotation = 0;
-    base.w = Math.max(120, base.w);
-    base.h = Math.max(90, base.h);
-    base.lat = clampLat(o.lat, MAP_DEFAULT.lat);
-    base.lng = wrapLng(num(o.lng, MAP_DEFAULT.lng));
-    base.zoom = clamp(Math.round(num(o.zoom, MAP_DEFAULT.zoom) * 100) / 100, 1, 18);
-    base.weather = !!o.weather;
-    base.geojson = sanitizeHttpUrl(o.geojson);
-    base.text = typeof o.text === 'string' && o.text.trim() ? o.text.slice(0, 80) : 'Map';
-    base.stroke = o.stroke === 'transparent' || isColor(o.stroke) ? o.stroke : '#33ff66';
-  }
-  if (type === 'mapPin') {
-    base.rotation = 0;
-    base.w = clamp(num(o.w, 72), 48, 180);
-    base.h = clamp(num(o.h, 48), 32, 120);
-    base.lat = clampLat(o.lat, 0);
-    base.lng = wrapLng(num(o.lng, 0));
-    base.text = typeof o.text === 'string' && o.text.trim() ? o.text.slice(0, 80) : 'Pin';
-    base.notes = typeof o.notes === 'string' ? o.notes.slice(0, 2000) : '';
   }
   const link = sanitizeLink(o.link);
   if (link) base.link = link;
@@ -3209,7 +3061,6 @@ function hitTest(wx, wy) {
     if (o.type === 'connector') { if (nearConnector(o, wx, wy)) return o; continue; }
     if (o.type === 'draw') { if (nearDraw(o, wx, wy)) return o; continue; }
     if (o.type === 'shape') { if (hitShape(o, wx, wy)) return o; continue; }
-    if (o.type === 'mapPin' && o.mapHidden) continue;
     if (pointInObjRect(o, wx, wy)) return o;
   }
   for (const o of ordered) {
@@ -3303,7 +3154,7 @@ function makeBase(type, extra) {
   return o;
 }
 function parentNew(o) {
-  if (o.type === 'frame' || o.type === 'connector' || o.type === 'mapPin') return;
+  if (o.type === 'frame' || o.type === 'connector') return;
   const c = { x: o.x + o.w / 2, y: o.y + o.h / 2 };
   const f = topFrameAt(c.x, c.y);
   o.parentId = f ? f.id : null;
@@ -3325,7 +3176,7 @@ function expandOwned(set) {
     changed = false;
     for (const id of [...set]) {
       const o = obj(id);
-      if (!o || (o.type !== 'frame' && o.type !== 'map')) continue;
+      if (!o || o.type !== 'frame') continue;
       for (const c of state.objects) if (c.parentId === id && !set.has(c.id)) { set.add(c.id); changed = true; }
     }
   }
@@ -3522,30 +3373,6 @@ function buildObjEl(o) {
     el.appendChild(pin);
   } else if (o.type === 'frame') {
     /* frame body only; label is portaled */
-  } else if (o.type === 'map') {
-    const stage = document.createElement('div');
-    stage.className = 'map-stage';
-    const leaf = document.createElement('div');
-    leaf.className = 'map-leaflet';
-    const scan = document.createElement('div');
-    scan.className = 'map-scan';
-    stage.appendChild(leaf);
-    stage.appendChild(scan);
-    const chrome = document.createElement('div');
-    chrome.className = 'map-chrome';
-    chrome.innerHTML = '<span class="map-readout"></span><button type="button" data-map-act="live">USE</button><button type="button" data-map-act="pin">PIN</button><button type="button" data-map-act="wx" title="Weather radar">WX</button><button type="button" data-map-act="geo" title="GeoJSON URL">GEO</button><input class="map-geo" data-map-geo placeholder="GeoJSON https://" hidden maxlength="500" aria-label="GeoJSON URL">';
-    const hint = document.createElement('div');
-    hint.className = 'map-hint';
-    el.appendChild(stage);
-    el.appendChild(chrome);
-    el.appendChild(hint);
-  } else if (o.type === 'mapPin') {
-    const mark = document.createElement('div');
-    mark.className = 'pin-mark';
-    const label = document.createElement('div');
-    label.className = 'pin-label';
-    el.appendChild(mark);
-    el.appendChild(label);
   }
   const badge = document.createElement('div');
   badge.className = 'lockbadge';
@@ -3728,20 +3555,11 @@ function patchObjEl(o, el) {
     const pin = el.querySelector('.pin');
     pin.style.background = o.resolved ? '#9aa1ad' : '#ffd02f';
     pin.style.color = '#1c1e24';
-  } else if (o.type === 'map') {
-    patchMapEl(o, el);
-  } else if (o.type === 'mapPin') {
-    el.style.background = 'transparent';
-    el.style.border = 'none';
-    el.classList.toggle('is-hidden', !!o.mapHidden);
-    const label = el.querySelector('.pin-label');
-    if (label && label.textContent !== (o.text || 'Pin')) label.textContent = o.text || 'Pin';
-    label && (label.title = o.notes ? (o.text || 'Pin') + ' — ' + o.notes : (o.text || 'Pin'));
   }
   syncLinkGlyph(o, el);
 }
 function syncObjects() {
-  layoutAllMapPins();
+  retireMapObjects();
   const seen = new Set();
   rebuildPaintZ();
   const sorted = state.objects.filter(layerVisible).slice().sort(comparePaint);
@@ -3754,10 +3572,7 @@ function syncObjects() {
     elMap.set(o.id, el);
     seen.add(o.id);
   }
-  for (const el of [...world.querySelectorAll('.obj')]) if (!seen.has(el.dataset.id)) {
-    destroyMapView(el.dataset.id);
-    el.remove();
-  }
+  for (const el of [...world.querySelectorAll('.obj')]) if (!seen.has(el.dataset.id)) el.remove();
 }
 function syncLabels() {
   const frames = state.objects.filter(o => o.type === 'frame' && layerVisible(o));
@@ -3812,11 +3627,11 @@ function handleCursor(name, rotation) {
   const steps = Math.round((((rotation || 0) % 360) + 360) % 360 / 45);
   return order[(base[name] + steps) % 4];
 }
-function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'comment' && o.type !== 'map' && o.type !== 'mapPin'); }
+function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'comment'); }
 function renderSelection() {
   selLayer.innerHTML = '';
   const sels = selectedObjs();
-  if (!sels.length) { updateContextBar(); positionComment(); positionPinPop(); syncMediaChrome(); renderPorts(); return; }
+  if (!sels.length) { updateContextBar(); positionComment(); syncMediaChrome(); renderPorts(); return; }
   const anyLocked = sels.every(o => o.locked);
   if (sels.length === 1 && sels[0].type === 'connector') {
     const o = sels[0];
@@ -3845,7 +3660,6 @@ function renderSelection() {
   }
   updateContextBar();
   positionComment();
-  positionPinPop();
   syncMediaChrome();
   renderPorts();
 }
@@ -3929,14 +3743,6 @@ function renderSelBox(x, y, w, h, rotation, withHandles, withRot) {
   selLayer.appendChild(box);
 }
 function fastPatch(ids, mode) {
-  const seen = new Set(ids);
-  const all = ids.slice();
-  for (const id of ids) {
-    const o = obj(id);
-    if (!o || o.type !== 'map') continue;
-    for (const p of layoutMapPins(o)) if (!seen.has(p.id)) { seen.add(p.id); all.push(p.id); }
-  }
-  ids = all;
   rebuildPaintZ();
   for (const id of ids) {
     const o = obj(id);
@@ -3961,6 +3767,25 @@ function fastPatch(ids, mode) {
 }
 
 function placeholderFor() { return ''; }
+function retireMapObjects() {
+  const gone = [];
+  for (const o of state.objects) if (o && (o.type === 'map' || o.type === 'mapPin')) gone.push(o);
+  if (!gone.length) return;
+  const ids = new Set(gone.map(o => o.id));
+  for (const o of state.objects) {
+    if (!o || o.type !== 'connector' || ids.has(o.id)) continue;
+    for (const endName of ['from', 'to']) {
+      const end = o[endName];
+      if (!end || end.type !== 'obj' || !ids.has(end.id)) continue;
+      const target = gone.find(item => item.id === end.id);
+      const point = target ? { x: target.x + target.w / 2, y: target.y + target.h / 2 } : { x: o.x || 0, y: o.y || 0 };
+      o[endName] = { type: 'point', x: point.x, y: point.y };
+    }
+  }
+  state.objects = state.objects.filter(o => o && !ids.has(o.id));
+  state.selection = state.selection.filter(id => !ids.has(id));
+  if (state.editingId && ids.has(state.editingId)) state.editingId = null;
+}
 function syncAll() {
   syncObjects();
   syncLabels();
@@ -4160,7 +3985,7 @@ function buildChrome() {
     ['sticky', 'Sticky note', 'N'], ['text', 'Text', 'T'], ['shape', 'Shapes', 'S'],
     ['connector', 'Connector', 'L'], ['pen', 'Pen', 'P'], ['highlighter', 'Highlighter', ''],
     ['eraser', 'Eraser', 'E'], ['sep'],
-    ['frame', 'Frame', 'F'], ['map', 'Map', 'W'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
+    ['frame', 'Frame', 'F'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
     ['emoji', 'Emoji', ''], ['template', 'Templates', ''], ['sep'],
     ['ai', 'AI command', '/'], ['help', 'Shortcuts', '?']
   ];
@@ -4216,7 +4041,7 @@ function buildChrome() {
   $('zoomMenu').innerHTML = zoomItems.map(([z, l]) => '<button type="button" data-zoom="' + z + '">' + l + '</button>').join('') + '<button type="button" data-zoom="fit">Zoom to fit</button><button type="button" data-zoom="sel">Zoom to selection</button>';
   $('shortcutCard').innerHTML = '<h3>Keyboard shortcuts</h3><table>' + [
     ['V', 'Select'], ['H or Space', 'Pan (hand)'], ['N', 'Sticky note'], ['T', 'Text'], ['S', 'Shapes'],
-    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['W', 'Map'], ['Y', 'Layers panel'], ['C', 'Comment'],
+    ['L', 'Connector'], ['P', 'Pen'], ['E', 'Eraser'], ['F', 'Frame'], ['Y', 'Layers panel'], ['C', 'Comment'],
     ['Shift+F', 'Full screen'], ['M', 'Focus mode'],
     ['Same tool button', 'Hide or show that tool’s options'],
     ['Scroll wheel', 'Zoom at cursor'], ['Pinch', 'Zoom'], ['Shift + scroll', 'Pan sideways'],
@@ -4229,9 +4054,9 @@ function buildChrome() {
     ['Shift + 1', 'Zoom to fit'], ['Ctrl/Cmd + 0', 'Zoom to 100%'],
     ['Alt while dragging', 'Disable snapping'], ['Shift while drawing', 'Constrain'],
     ['Shift while rotating', 'Snap to 15°'], ['Right-click', 'Rotate 90° or reset rotation'],
-    ['Double-click', 'Edit text, use a map, or add a sticky'], ['On a map', 'USE or double-click pans the map. Drag moves the object. PIN, right-click, or hold drops a pin. Esc moves the object again.'],
+    ['Double-click', 'Edit text or add a sticky'],
     ['/ or Ctrl/Cmd + K', 'AI command bar'],
-    ['?', 'Show this help'], ['Esc', 'Leave the map, close tool options, cancel, or deselect'],
+    ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
   $('tplList').innerHTML = [
@@ -4508,8 +4333,7 @@ function updateToolUI() {
 function hasText(o) { return ['sticky', 'text', 'shape', 'frame'].includes(o.type); }
 function updateContextBar() {
   const ids = state.selection.slice().sort().join(',');
-  const mapSel = selectedObjs().find(o => o.type === 'map');
-  const key = ids + '|' + state.editingId + '|' + (liveMapId || '') + '|' + (pinArmId || '') + '|' + (mapSel && mapSel.weather ? '1' : '0');
+  const key = ids + '|' + state.editingId;
   if (key !== contextKey) { contextKey = key; buildContextBar(); }
   positionContextBar();
 }
@@ -4554,14 +4378,6 @@ function buildContextBar() {
   if (multi) {
     html += tog('align-obj-left', 'alignObjL', false) + tog('align-obj-center', 'alignObjC', false) + tog('align-obj-right', 'alignObjR', false);
     html += tog('align-obj-top', 'alignObjT', false) + tog('align-obj-middle', 'alignObjM', false) + tog('align-obj-bottom', 'alignObjB', false);
-  }
-  if (sels.length === 1 && first.type === 'map') {
-    html += segBtn('map-live', liveMapId === first.id ? 'Move object' : 'Use map', liveMapId === first.id);
-    html += segBtn('map-pin', 'Drop pin', pinArmId === first.id);
-    html += segBtn('map-wx', first.weather ? 'Weather on' : 'Weather', !!first.weather);
-  }
-  if (sels.length === 1 && first.type === 'mapPin') {
-    html += '<input data-act="pin-label" class="conn-label-field" maxlength="80" placeholder="Pin label" aria-label="Pin label" value="' + escapeHtml(first.text || '') + '">';
   }
   if (multi) html += iconBtn('group', 'group', 'Group (Ctrl+G)');
   if (grouped) html += iconBtn('ungroup', 'ungroup', 'Ungroup');
@@ -4758,16 +4574,7 @@ function onContextClick(e) {
   else if (act === 'back') zBack(state.selection);
   else if (act === 'group') groupSelection();
   else if (act === 'ungroup') ungroupSelection();
-  else if (act === 'map-live') {
-    const m = selectedObjs().find(o => o.type === 'map');
-    if (m) { if (liveMapId === m.id) exitMapLive(); else enterMapLive(m); }
-  } else if (act === 'map-pin') {
-    const m = selectedObjs().find(o => o.type === 'map');
-    if (m) armMapPin(m);
-  } else if (act === 'map-wx') {
-    const m = selectedObjs().find(o => o.type === 'map');
-    if (m && canMutateObject(m)) mutate(() => { m.weather = !m.weather; });
-  } else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
+  else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
 }
 function alignObjects(mode) {
   const items = selectedObjs().filter(o => o.type !== 'connector');
@@ -4785,7 +4592,6 @@ function alignObjects(mode) {
       if (mode === 'middle') it.o.y += (b.y + b.h / 2) - (ab.y + ab.h / 2);
       if (mode === 'bottom') it.o.y += (b.y + b.h) - (ab.y + ab.h);
     }
-    settleMaps(starts.map(it => it.o.id));
   });
 }
 
@@ -4838,19 +4644,14 @@ function duplicateIds(ids, dx, dy) {
     copies.push(c);
   }
   for (const c of copies) {
-    if (c.type === 'mapPin') {
-      if (c.parentId && idMap[c.parentId]) c.parentId = idMap[c.parentId];
-      else if (!(c.parentId && obj(c.parentId) && obj(c.parentId).type === 'map')) c.parentId = null;
-    } else if (c.parentId) c.parentId = idMap[c.parentId] || null;
+    if (c.parentId) c.parentId = idMap[c.parentId] || null;
     if (c.type === 'connector') {
       if (c.from && c.from.type === 'obj') c.from.id = idMap[c.from.id] || c.from.id;
       if (c.to && c.to.type === 'obj') c.to.id = idMap[c.to.id] || c.to.id;
     }
     remapCopiedLink(c, idMap);
-    if (c.type === 'mapPin' && !copies.some(x => x.type === 'map' && x.id === c.parentId)) c.lng = wrapLng((c.lng || 0) + 0.004);
   }
   state.objects.push.apply(state.objects, copies);
-  layoutAllMapPins();
   return copies.map(c => c.id);
 }
 function duplicateSelection() {
@@ -4893,20 +4694,15 @@ function pasteClipboard(at) {
       copies.push(c);
     }
     for (const c of copies) {
-      if (c.type === 'mapPin') {
-        if (c.parentId && idMap[c.parentId]) c.parentId = idMap[c.parentId];
-        else if (!(c.parentId && obj(c.parentId) && obj(c.parentId).type === 'map')) c.parentId = null;
-        if (c.parentId && !copies.some(x => x.type === 'map' && x.id === c.parentId)) c.lng = wrapLng((c.lng || 0) + 0.004 * pasteN);
-      } else if (c.parentId) c.parentId = idMap[c.parentId] || null;
+      if (c.parentId) c.parentId = idMap[c.parentId] || null;
       if (c.type === 'connector') {
         if (c.from && c.from.type === 'obj') c.from.id = idMap[c.from.id] || c.from.id;
         if (c.to && c.to.type === 'obj') c.to.id = idMap[c.to.id] || c.to.id;
       }
       remapCopiedLink(c, idMap);
-      if (c.type !== 'mapPin') parentNew(c);
+      parentNew(c);
     }
     state.objects.push.apply(state.objects, copies);
-    layoutAllMapPins();
     state.selection = copies.map(c => c.id);
     endGesture();
     syncAll();
@@ -5031,7 +4827,7 @@ function placeFrame(x, y, w, h) {
   addObject(o);
   // adopt objects whose center is inside
   for (const c of state.objects) {
-    if (c.id === o.id || c.type === 'frame' || c.type === 'mapPin') continue;
+    if (c.id === o.id || c.type === 'frame') continue;
     const ct = centerOf(c);
     if (ct.x >= o.x && ct.y >= o.y && ct.x <= o.x + o.w && ct.y <= o.y + o.h) {
       const top = topFrameAt(ct.x, ct.y);
@@ -5040,410 +4836,6 @@ function placeFrame(x, y, w, h) {
   }
   state.selection = [o.id];
   return o;
-}
-function wrapLng(lng) {
-  let x = num(lng, 0);
-  if (!Number.isFinite(x)) x = 0;
-  x = ((x + 180) % 360 + 360) % 360 - 180;
-  return Math.round(x * 1e6) / 1e6;
-}
-function clampLat(lat, fallback) {
-  return Math.round(clamp(num(lat, fallback == null ? 0 : fallback), -MAP_LAT_MAX, MAP_LAT_MAX) * 1e6) / 1e6;
-}
-function sanitizeHttpUrl(v) {
-  if (typeof v !== 'string') return '';
-  const s = v.trim().slice(0, 500);
-  if (!/^https?:\/\//i.test(s)) return '';
-  if (/[\s<>]/.test(s)) return '';
-  return s;
-}
-function mercatorPx(lat, lng, zoom) {
-  const scale = 256 * Math.pow(2, zoom);
-  const latC = clamp(lat, -MAP_LAT_MAX, MAP_LAT_MAX);
-  const sin = Math.sin(latC * Math.PI / 180);
-  return {
-    x: (lng + 180) / 360 * scale,
-    y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale
-  };
-}
-function mapPointToLocal(map, lat, lng) {
-  const c = mercatorPx(map.lat, map.lng, map.zoom);
-  const p = mercatorPx(lat, lng, map.zoom);
-  return { x: map.w / 2 + (p.x - c.x), y: map.h / 2 + (p.y - c.y) };
-}
-function mapLocalToLatLng(map, lx, ly) {
-  const c = mercatorPx(map.lat, map.lng, map.zoom);
-  const scale = 256 * Math.pow(2, map.zoom);
-  const px = c.x + (lx - map.w / 2);
-  const py = c.y + (ly - map.h / 2);
-  const lng = wrapLng(px / scale * 360 - 180);
-  const n = Math.PI - 2 * Math.PI * py / scale;
-  const lat = clampLat((180 / Math.PI) * Math.atan(Math.sinh(n)));
-  return { lat, lng };
-}
-function pinsOf(map) {
-  if (!map) return [];
-  return state.objects.filter(o => o.type === 'mapPin' && o.parentId === map.id);
-}
-function layoutMapPins(map) {
-  if (!map || map.type !== 'map') return [];
-  const pins = pinsOf(map);
-  for (const pin of pins) {
-    if (!Number.isFinite(+pin.lat) || !Number.isFinite(+pin.lng)) continue;
-    const local = mapPointToLocal(map, pin.lat, pin.lng);
-    const x = Math.round((map.x + local.x - pin.w / 2) * 100) / 100;
-    const y = Math.round((map.y + local.y - pin.h) * 100) / 100;
-    if (Math.abs(pin.x - x) > 0.04) pin.x = x;
-    if (Math.abs(pin.y - y) > 0.04) pin.y = y;
-    pin.rotation = 0;
-    const inside = local.x >= -1 && local.y >= -1 && local.x <= map.w + 1 && local.y <= map.h + 1;
-    pin.mapHidden = !inside;
-    if (map.layer && pin.layer !== map.layer) pin.layer = map.layer;
-    if ((pin.z || 0) <= (map.z || 0)) pin.z = state.nextZ++;
-  }
-  return pins;
-}
-function layoutAllMapPins() {
-  for (const o of state.objects) if (o.type === 'map') layoutMapPins(o);
-}
-function syncPinFromBoard(pin) {
-  const map = pin && obj(pin.parentId);
-  if (!map || map.type !== 'map') return;
-  const lx = (pin.x + pin.w / 2) - map.x;
-  const ly = (pin.y + pin.h) - map.y;
-  const ll = mapLocalToLatLng(map, lx, ly);
-  pin.lat = ll.lat;
-  pin.lng = ll.lng;
-  const local = mapPointToLocal(map, pin.lat, pin.lng);
-  pin.mapHidden = !(local.x >= -1 && local.y >= -1 && local.x <= map.w + 1 && local.y <= map.h + 1);
-}
-function settleMaps(ids) {
-  const set = new Set(ids || []);
-  for (const id of set) {
-    const o = obj(id);
-    if (o && o.type === 'mapPin' && !set.has(o.parentId)) syncPinFromBoard(o);
-  }
-  for (const id of set) {
-    const o = obj(id);
-    if (o && o.type === 'map') layoutMapPins(o);
-  }
-}
-function formatMapReadout(o) {
-  const lat = (Math.round(o.lat * 1000) / 1000).toFixed(3);
-  const lng = (Math.round(o.lng * 1000) / 1000).toFixed(3);
-  const z = Math.round((o.zoom || 1) * 10) / 10;
-  return lat + ', ' + lng + '  z' + z;
-}
-function mapLiveNow(o) {
-  return !!(o && liveMapId === o.id && ui.tool === 'select' && !ui.presenting);
-}
-function patchMapEl(o, el) {
-  el.style.background = '#050805';
-  el.style.border = '';
-  const live = mapLiveNow(o);
-  const hot = ui.tool === 'select' && !ui.presenting && state.selection.length === 1 && state.selection[0] === o.id;
-  el.classList.toggle('map-live', live);
-  el.classList.toggle('is-hot', hot || live);
-  el.classList.toggle('pin-arm', pinArmId === o.id);
-  const readout = el.querySelector('.map-readout');
-  if (readout) readout.textContent = formatMapReadout(o);
-  const useBtn = el.querySelector('[data-map-act="live"]');
-  if (useBtn) useBtn.textContent = live ? 'MOVE' : 'USE';
-  const wx = el.querySelector('[data-map-act="wx"]');
-  if (wx) wx.classList.toggle('on', !!o.weather);
-  const geo = el.querySelector('[data-map-geo]');
-  if (geo && document.activeElement !== geo && geo.value !== (o.geojson || '')) geo.value = o.geojson || '';
-  const hint = el.querySelector('.map-hint');
-  if (hint) {
-    hint.textContent = live
-      ? (pinArmId === o.id ? 'TAP THE MAP TO DROP A PIN' : 'MAP LIVE — PAN AND ZOOM HERE. ESC OR MOVE DRAGS THE OBJECT')
-      : 'DRAG MOVES THIS OBJECT. DOUBLE-CLICK OR USE PANS THE MAP';
-  }
-  if (o.id !== 'preview') mountLeaflet(o, el);
-}
-function placeMap(x, y, w, h) {
-  const o = makeBase('map', {
-    x, y, w: Math.max(160, w), h: Math.max(120, h),
-    lat: MAP_DEFAULT.lat, lng: MAP_DEFAULT.lng, zoom: MAP_DEFAULT.zoom,
-    weather: false, geojson: '', text: 'Map',
-    fill: 'transparent', stroke: frameStroke(), strokeWidth: 2
-  });
-  parentNew(o);
-  addObject(o);
-  state.selection = [o.id];
-  return o;
-}
-function dropMapPin(map, lat, lng, label) {
-  if (!map || map.type !== 'map') return null;
-  const pin = makeBase('mapPin', {
-    parentId: map.id, lat, lng,
-    text: label || 'Pin', notes: '',
-    w: 88, h: 52,
-    layer: map.layer || board.activeLayer,
-    fill: 'transparent', stroke: 'transparent'
-  });
-  pin.z = Math.max(state.nextZ++, (map.z || 0) + 1);
-  addObject(pin);
-  layoutMapPins(map);
-  return pin;
-}
-function dropPinWithUndo(map, lat, lng) {
-  if (!map || !canMutateObject(map)) { toast('Unlock the map to add a pin'); return null; }
-  let pin = null;
-  const n = pinsOf(map).length + 1;
-  mutate(() => {
-    pin = dropMapPin(map, lat, lng, 'Pin ' + n);
-    if (pin) state.selection = liveMapId === map.id ? [map.id] : [pin.id];
-  });
-  pinArmId = null;
-  return pin;
-}
-function latLngFromClient(map, clientX, clientY) {
-  const rec = mapViews.get(map.id);
-  if (rec && rec.map && rec.map.mouseEventToLatLng) {
-    const ll = rec.map.mouseEventToLatLng({ clientX, clientY });
-    return { lat: ll.lat, lng: ll.lng };
-  }
-  const wpt = eventWorld({ clientX, clientY });
-  const local = worldToLocal(map, wpt.x, wpt.y);
-  return mapLocalToLatLng(map, local.x, local.y);
-}
-function dropPinFromClient(map, clientX, clientY) {
-  if (!map) return;
-  const wpt = eventWorld({ clientX, clientY });
-  if (!pointInObjRect(map, wpt.x, wpt.y)) return;
-  const ll = latLngFromClient(map, clientX, clientY);
-  suppressMapClick = true;
-  setTimeout(() => { suppressMapClick = false; }, 400);
-  dropPinWithUndo(map, ll.lat, ll.lng);
-}
-function enterMapLive(o) {
-  if (!o || o.type !== 'map') return;
-  liveMapId = o.id;
-  if (ui.tool !== 'select') ui.tool = 'select';
-  state.selection = [o.id];
-  syncAll();
-}
-function exitMapLive() {
-  if (!liveMapId && !pinArmId) return;
-  liveMapId = null;
-  pinArmId = null;
-  syncAll();
-}
-function armMapPin(map) {
-  if (!map || map.type !== 'map') return;
-  enterMapLive(map);
-  pinArmId = pinArmId === map.id ? null : map.id;
-  toast(pinArmId ? 'Tap the map, or right-click / hold, to drop a pin' : 'Pin drop cancelled');
-  syncAll();
-}
-function ensureLeaflet() {
-  if (window.L && window.L.map) return Promise.resolve(window.L);
-  if (leafletLoading) return leafletLoading;
-  leafletLoading = new Promise((resolve, reject) => {
-    if (!document.querySelector('link[data-leaflet]')) {
-      const css = document.createElement('link');
-      css.rel = 'stylesheet';
-      css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
-      css.crossOrigin = 'anonymous';
-      css.dataset.leaflet = '1';
-      document.head.appendChild(css);
-    }
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
-    script.crossOrigin = 'anonymous';
-    script.onload = () => resolve(window.L);
-    script.onerror = () => { leafletLoading = null; reject(new Error('Leaflet failed to load')); };
-    document.head.appendChild(script);
-  });
-  return leafletLoading;
-}
-function destroyMapView(id) {
-  const rec = mapViews.get(id);
-  if (!rec) return;
-  mapViews.delete(id);
-  try { rec.map.remove(); } catch (err) { /* already gone */ }
-}
-function rainTileUrl() {
-  if (rainTemplate && Date.now() - rainTemplateAt < 5 * 60 * 1000) return Promise.resolve(rainTemplate);
-  return fetch('https://api.rainviewer.com/public/weather-maps.json').then(res => {
-    if (!res.ok) throw new Error('weather');
-    return res.json();
-  }).then(data => {
-    const past = data && data.radar && data.radar.past;
-    const frame = past && past.length ? past[past.length - 1] : null;
-    if (!frame || !frame.path) throw new Error('weather');
-    const host = (data && data.host) || 'https://tilecache.rainviewer.com';
-    rainTemplate = host + frame.path + '/256/{z}/{x}/{y}/2/1_1.png';
-    rainTemplateAt = Date.now();
-    return rainTemplate;
-  });
-}
-function applyMapLayers(o, rec) {
-  const L = window.L;
-  if (!L || !rec || !rec.map) return;
-  if (!!o.weather !== !!rec.weatherOn) {
-    rec.weatherOn = !!o.weather;
-    if (rec.weather) { rec.map.removeLayer(rec.weather); rec.weather = null; }
-    if (o.weather) {
-      rainTileUrl().then(url => {
-        if (!rec.map || !o.weather || mapViews.get(o.id) !== rec) return;
-        rec.weather = L.tileLayer(url, { opacity: 0.62, attribution: 'RainViewer' }).addTo(rec.map);
-      }).catch(() => toast('Weather tiles did not load'));
-    }
-  }
-  const url = o.geojson || '';
-  if (url === rec.geoUrl) return;
-  const token = (rec.geoToken = (rec.geoToken || 0) + 1);
-  rec.geoUrl = url;
-  if (rec.geo) { rec.map.removeLayer(rec.geo); rec.geo = null; }
-  if (!url) return;
-  fetch(url).then(res => {
-    if (!res.ok) throw new Error('geo');
-    return res.json();
-  }).then(json => {
-    if (!rec.map || rec.geoToken !== token || mapViews.get(o.id) !== rec) return;
-    const accent = uiAccent() || '#33ff66';
-    rec.geo = L.geoJSON(json, {
-      style: { color: accent, weight: 2, fillColor: accent, fillOpacity: 0.18 }
-    }).addTo(rec.map);
-  }).catch(() => toast('That GeoJSON URL did not load'));
-}
-function syncLeafletView(o, rec) {
-  if (!rec || !rec.map) return;
-  const c = rec.map.getCenter();
-  const z = rec.map.getZoom();
-  const same = Math.abs(c.lat - o.lat) < 1e-7 && Math.abs(c.lng - o.lng) < 1e-7 && Math.abs(z - o.zoom) < 0.01;
-  rec.ignore = true;
-  if (!same) rec.map.setView([o.lat, o.lng], o.zoom, { animate: false });
-  rec.map.invalidateSize({ animate: false, pan: false });
-  rec.ignore = false;
-  applyMapLayers(o, rec);
-}
-function mountLeaflet(o, el) {
-  if (!o || o.type !== 'map' || o.id === 'preview') return;
-  const host = el.querySelector('.map-leaflet');
-  if (!host) return;
-  const existing = mapViews.get(o.id);
-  if (existing && existing.host === host) { syncLeafletView(o, existing); return; }
-  if (existing) destroyMapView(o.id);
-  ensureLeaflet().then(L => {
-    if (!L || !el.isConnected) return;
-    const current = obj(o.id);
-    if (!current || current.type !== 'map') return;
-    if (mapViews.has(o.id) && mapViews.get(o.id).host === host) return;
-    const map = L.map(host, {
-      zoomControl: false,
-      attributionControl: true,
-      dragging: true,
-      scrollWheelZoom: true,
-      touchZoom: true,
-      doubleClickZoom: true,
-      boxZoom: false,
-      keyboard: false,
-      inertia: true,
-      tap: true,
-      zoomSnap: 1,
-      minZoom: 1,
-      maxZoom: 18
-    });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
-    const rec = { map, host, weather: null, weatherOn: false, geo: null, geoUrl: '', geoToken: 0, ignore: true };
-    map.setView([current.lat, current.lng], current.zoom, { animate: false });
-    rec.ignore = false;
-    const liveRec = () => !rec.ignore && !rec.ending && mapViews.get(o.id) === rec;
-    map.on('movestart', () => {
-      if (!liveRec()) return;
-      if (historyBefore == null) beginGesture();
-    });
-    map.on('move zoom', () => {
-      if (!liveRec()) return;
-      const center = map.getCenter();
-      current.lat = center.lat;
-      current.lng = center.lng;
-      current.zoom = map.getZoom();
-      const pins = layoutMapPins(current);
-      const readout = el.querySelector('.map-readout');
-      if (readout) readout.textContent = formatMapReadout(current);
-      fastPatch(pins.map(p => p.id));
-    });
-    map.on('moveend', () => {
-      if (!liveRec()) return;
-      rec.ending = true;
-      rec.ignore = true;
-      try {
-        const center = map.getCenter();
-        current.lat = center.lat;
-        current.lng = center.lng;
-        current.zoom = map.getZoom();
-        layoutMapPins(current);
-        endGesture();
-        syncAll();
-      } finally {
-        rec.ignore = false;
-        rec.ending = false;
-      }
-    });
-    map.on('click', (ev) => {
-      if (suppressMapClick || pinArmId !== current.id) return;
-      dropPinWithUndo(current, ev.latlng.lat, ev.latlng.lng);
-    });
-    mapViews.set(o.id, rec);
-    applyMapLayers(current, rec);
-    requestAnimationFrame(() => {
-      if (mapViews.get(o.id) !== rec) return;
-      rec.ignore = true;
-      map.invalidateSize({ animate: false, pan: false });
-      rec.ignore = false;
-    });
-  }).catch(() => toast('The map library did not load'));
-}
-function onMapChromeClick(e) {
-  const btn = e.target.closest('[data-map-act]');
-  if (!btn) return false;
-  const host = btn.closest('.obj-map');
-  const o = host && obj(host.dataset.id);
-  if (!o || o.type !== 'map') return false;
-  e.preventDefault();
-  e.stopPropagation();
-  const act = btn.dataset.mapAct;
-  if (act === 'live') {
-    if (liveMapId === o.id) exitMapLive();
-    else enterMapLive(o);
-  } else if (act === 'pin') armMapPin(o);
-  else if (act === 'wx') {
-    if (canMutateObject(o)) mutate(() => { o.weather = !o.weather; });
-  } else if (act === 'geo') {
-    const input = host.querySelector('[data-map-geo]');
-    if (input) {
-      input.hidden = !input.hidden;
-      if (!input.hidden) input.focus();
-    }
-  }
-  return true;
-}
-function positionPinPop() {
-  const pop = $('pinPop');
-  if (!pop) return;
-  const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
-  if (!o || o.type !== 'mapPin' || ui.presenting || o.mapHidden) { pop.style.display = 'none'; pop.dataset.for = ''; return; }
-  const s = worldToClient(o.x + o.w, o.y);
-  pop.style.display = 'block';
-  let x = s.x + 10, y = s.y;
-  const pw = Math.min(280, window.innerWidth - 16);
-  if (x + pw > window.innerWidth - 8) x = Math.max(8, s.x - pw - 10);
-  y = clamp(y, 64, Math.max(64, window.innerHeight - 220));
-  pop.style.left = x + 'px';
-  pop.style.top = y + 'px';
-  if (pop.dataset.for !== o.id) {
-    pop.dataset.for = o.id;
-    $('pinLabel').value = o.text || '';
-    $('pinNotes').value = o.notes || '';
-  }
 }
 function placeComment(wpt) {
   beginGesture();
@@ -5484,9 +4876,6 @@ function finishCreate(kind, x0, y0, x1, y1, shift) {
   } else if (kind === 'frame') {
     if (tiny) o = placeFrame(x0, y0, 360, 240);
     else o = placeFrame(x, y, w, h);
-  } else if (kind === 'map') {
-    if (tiny) o = placeMap(x0 - 240, y0 - 160, 480, 320);
-    else o = placeMap(x, y, Math.max(160, w), Math.max(120, h));
   }
   endGesture();
   clearDraft();
@@ -5648,7 +5037,7 @@ function reparentMoved(ids) {
   const moved = new Set(ids);
   for (const id of ids) {
     const o = obj(id);
-    if (!o || o.type === 'frame' || o.type === 'mapPin') continue;
+    if (!o || o.type === 'frame') continue;
     if (o.type === 'connector') { reparentConnector(o); continue; }
     if (o.parentId && moved.has(o.parentId)) continue;
     const c = centerOf(o);
@@ -5846,23 +5235,18 @@ function resizeFrame(pointer, start, handle, shift) {
 }
 function onPointerDown(e) {
   if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
-  if (e.target.closest('#commentPop, #pinPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #aiBar, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #aiBar, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
   if (e.pointerType === 'pen') { activePens.add(e.pointerId); penActiveUntil = Date.now() + 900; }
-  if (e.target.closest('.obj-map.map-live .map-stage')) {
-    armMapHold(e);
-    return;
-  }
   if (ignorePtr) return;
   if (ptrs.size === 2) { startPinch(); return; }
-  if (e.target.closest('textarea, input, button, video, audio, #commentPop, #pinPop')) return;
+  if (e.target.closest('textarea, input, button, video, audio, #commentPop')) return;
   if (state.editingId && !e.target.closest('textarea, input')) finishEdit();
   if (ui.presenting && e.button === 0 && !ui.spaceDown) { /* allow pan with hand only */ }
   e.preventDefault();
   closeTransient();
-  if (liveMapId && !e.target.closest('.obj-map.map-live')) exitMapLive();
   armLongPress(e);
   const palm = e.pointerType === 'touch' && (activePens.size > 0 || Date.now() < penActiveUntil || ui.penFingerPan);
   const pan = e.button === 1 || (e.button === 0 && (ui.spaceDown || ui.tool === 'hand' || palm));
@@ -5887,13 +5271,13 @@ function onPointerDown(e) {
     startHandle(handle.dataset.h, wpt, e); return;
   }
   if (ui.presenting) return;
-  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'map', 'comment', 'emoji'].includes(ui.tool);
+  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'pen' || ui.tool === 'highlighter') { startPen(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'connector') startConnect(wpt, e);
-  else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame' || ui.tool === 'map') {
+  else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame') {
     interaction = { type: 'create', pid: e.pointerId, kind: ui.tool, x0: wpt.x, y0: wpt.y, shift: e.shiftKey };
     if (ui.tool === 'shape') interaction.hidChrome = armDrawHide(e);
   } else if (ui.tool === 'comment') placeComment(wpt);
@@ -6045,10 +5429,6 @@ function onPointerMove(e) {
     const p = ptrs.get(e.pointerId);
     if (p && Math.hypot(p.x - pressWatch.x, p.y - pressWatch.y) > 14) cancelLongPress();
   }
-  if (mapHold && mapHold.pid === e.pointerId && Math.hypot(e.clientX - mapHold.x, e.clientY - mapHold.y) > 14) {
-    clearTimeout(pressTimer);
-    mapHold = null;
-  }
   if (ui.tool === 'eraser' && !ui.presenting) {
     eraserCursor.style.left = e.clientX + 'px';
     eraserCursor.style.top = e.clientY + 'px';
@@ -6085,11 +5465,6 @@ function onPointerMove(e) {
     const snapped = snapDelta(dx, dy, interaction.pack, e.altKey);
     dx = snapped.dx; dy = snapped.dy;
     const ids = applyMove(interaction.pack, dx, dy);
-    const moving = new Set(ids);
-    for (const id of ids) {
-      const moved = obj(id);
-      if (moved && moved.type === 'mapPin' && !moving.has(moved.parentId)) syncPinFromBoard(moved);
-    }
     fastPatch(ids);
     touchCloud(ids);
     return;
@@ -6191,33 +5566,11 @@ function onPointerMove(e) {
       refitAuto(draft); setDraft(draft);
     }
     else if (kind === 'frame') setDraft(previewBase('frame', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Frame', stroke: frameStroke(), strokeWidth: 2, fill: 'transparent' }));
-    else if (kind === 'map') setDraft(previewBase('map', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Map', lat: MAP_DEFAULT.lat, lng: MAP_DEFAULT.lng, zoom: MAP_DEFAULT.zoom, stroke: frameStroke(), strokeWidth: 2, fill: 'transparent' }));
     showMeasure(Math.round(Math.max(w, 0)) + ' × ' + Math.round(Math.max(h, 0)), e.clientX, e.clientY);
   }
 }
-function armMapHold(e) {
-  cancelLongPress();
-  mapHold = { pid: e.pointerId, x: e.clientX, y: e.clientY };
-  pressTimer = setTimeout(() => fireMapHold(e.pointerId), 550);
-}
-function fireMapHold(pid) {
-  if (!mapHold || mapHold.pid !== pid) return;
-  const x = mapHold.x, y = mapHold.y;
-  mapHold = null;
-  const el = document.elementFromPoint(x, y);
-  const host = el && el.closest('.obj-map.map-live');
-  const o = host && obj(host.dataset.id);
-  if (!o || !el.closest('.map-stage')) return;
-  longPressHandled = true;
-  swallowClickUntil = Date.now() + 800;
-  dropPinFromClient(o, x, y);
-}
 function onPointerUp(e) {
   ptrs.delete(e.pointerId);
-  if (mapHold && mapHold.pid === e.pointerId) {
-    clearTimeout(pressTimer);
-    mapHold = null;
-  }
   if (e.pointerType === 'pen') { activePens.delete(e.pointerId); penActiveUntil = Date.now() + 700; }
   cancelLongPress();
   if (interaction && interaction.type === 'pinch') {
@@ -6251,7 +5604,6 @@ function onPointerUp(e) {
   if (it.type === 'move') {
     if (it.moved) {
       const movedIds = Object.keys(it.pack);
-      settleMaps(movedIds);
       reparentMoved(movedIds);
       endGesture();
       syncAll();
@@ -6584,7 +5936,6 @@ function drawMinimap() {
   const ox = (W - bb.w * scale) / 2, oy = (H - bb.h * scale) / 2;
   mini = { bb, scale, ox, oy };
   for (const o of state.objects.filter(layerVisible).sort(comparePaint)) {
-    if (o.type === 'mapPin' && o.mapHidden) continue;
     const r = aabbOne(o);
     mctx.fillStyle = (o.fill && o.fill !== 'transparent') ? o.fill : (o.stroke && o.stroke !== 'transparent' ? o.stroke : '#9aa1ad');
     mctx.globalAlpha = o.type === 'frame' ? 0.35 : 0.95;
@@ -7000,8 +6351,6 @@ function startPresent() {
   if (!frames.length) { toast('Add a frame to present'); return; }
   ui.camBefore = { x: camera.x, y: camera.y, zoom: camera.zoom };
   ui.presenting = true;
-  liveMapId = null;
-  pinArmId = null;
   ui.presentIndex = 0;
   document.body.classList.add('is-presenting');
   state.selection = [];
@@ -7088,8 +6437,6 @@ function onKeyDown(e) {
       toggleMore(false);
       return;
     }
-    if (typingTarget(e.target) && e.target.closest('#pinPop')) { e.target.blur(); return; }
-    if (liveMapId || pinArmId) { exitMapLive(); return; }
     if (focusMode) { applyFocusMode(false); return; }
     if (ui.presenting) { stopPresent(); return; }
     if ($('shortcuts').classList.contains('open')) { $('shortcuts').classList.remove('open'); return; }
@@ -7151,7 +6498,6 @@ function onKeyDown(e) {
     mutate(() => {
       const map = captureMove(ids);
       const movedIds = applyMove(map, dx, dy);
-      settleMaps(movedIds);
       reparentMoved(movedIds);
     });
     return;
@@ -7166,7 +6512,7 @@ function onKeyDown(e) {
   if (!meta && !e.altKey && !e.shiftKey && key === 'm') { e.preventDefault(); applyFocusMode(!focusMode); return; }
   if (meta || e.altKey) return;
   if (!e.shiftKey && key === '/') { e.preventDefault(); toggleAiBar(true); return; }
-  const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', w: 'map', c: 'comment' };
+  const tools = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment' };
   if (tools[key]) { e.preventDefault(); setTool(tools[key]); }
   else if (key === '?' || (e.shiftKey && key === '/')) $('shortcuts').classList.add('open');
 }
@@ -7318,8 +6664,7 @@ function growTextBox(o) {
   if (need > o.h) o.h = need;
 }
 function exportObjects() {
-  layoutAllMapPins();
-  return state.objects.filter(o => layerVisible(o) && !(o.type === 'mapPin' && o.mapHidden));
+  return state.objects.filter(o => layerVisible(o) && o.type !== 'map' && o.type !== 'mapPin');
 }
 function exportBounds() {
   const list = exportObjects();
@@ -7364,7 +6709,7 @@ async function exportPNG() {
 }
 function paintObject(ctx, o, image) {
   ctx.save();
-  if (o.type === 'mapPin' && o.mapHidden) { ctx.restore(); return; }
+  if (o.type === 'map' || o.type === 'mapPin') { ctx.restore(); return; }
   ctx.globalAlpha = o.opacity == null ? 1 : o.opacity;
   if (o.type === 'connector') {
     const g = connectorGeom(o);
@@ -7502,34 +6847,6 @@ function paintObject(ctx, o, image) {
       let y = 72;
       for (const line of lines) { ctx.fillText(line, 12, y, Math.max(8, o.w - 24)); y += 16; }
     }
-  } else if (o.type === 'map') {
-    ctx.fillStyle = '#050805';
-    ctx.fillRect(0, 0, o.w, o.h);
-    ctx.strokeStyle = o.stroke || '#33ff66';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, Math.max(0, o.w - 2), Math.max(0, o.h - 2));
-    ctx.strokeStyle = 'rgba(51,255,102,0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let gx = 32; gx < o.w; gx += 32) { ctx.moveTo(gx, 0); ctx.lineTo(gx, o.h); }
-    for (let gy = 32; gy < o.h; gy += 32) { ctx.moveTo(0, gy); ctx.lineTo(o.w, gy); }
-    ctx.stroke();
-    ctx.fillStyle = '#33ff66';
-    ctx.font = '18px VT323, ui-monospace, monospace';
-    ctx.textBaseline = 'top';
-    ctx.fillText('MAP  ' + formatMapReadout(o), 8, 8);
-  } else if (o.type === 'mapPin') {
-    ctx.fillStyle = '#33ff66';
-    ctx.beginPath();
-    ctx.moveTo(o.w / 2, o.h);
-    ctx.lineTo(o.w / 2 - 6, o.h - 10);
-    ctx.lineTo(o.w / 2 + 6, o.h - 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.font = '16px VT323, ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(o.text || 'Pin', o.w / 2, o.h - 12);
   } else if (o.type === 'emoji') {
     ctx.font = Math.min(o.w, o.h) * 0.72 + 'px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -7650,16 +6967,7 @@ function objectSVG(o) {
       '<text x="' + (o.x + 12) + '" y="' + (o.y + 28) + '" font-size="14" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-weight="700" fill="#1c1e24">' + escapeHtml(o.name || 'File') + '</text>' +
       '<text x="' + (o.x + 12) + '" y="' + (o.y + 48) + '" font-size="12" font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#6b7280">' + escapeHtml(fileBadge(o) + ' · ' + formatBytes(o.byteSize)) + '</text></g>';
   }
-  if (o.type === 'map') {
-    return '<g' + op + '><rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" fill="#050805" stroke="' + escapeHtml(o.stroke || '#33ff66') + '" stroke-width="2"/>' +
-      '<text x="' + (o.x + 8) + '" y="' + (o.y + 22) + '" fill="#33ff66" font-size="18" font-family="VT323, monospace">MAP  ' + escapeHtml(formatMapReadout(o)) + '</text></g>';
-  }
-  if (o.type === 'mapPin') {
-    if (o.mapHidden) return '';
-    const tipX = o.x + o.w / 2, tipY = o.y + o.h;
-    return '<g' + op + '><polygon points="' + tipX + ',' + tipY + ' ' + (tipX - 6) + ',' + (tipY - 10) + ' ' + (tipX + 6) + ',' + (tipY - 10) + '" fill="#33ff66"/>' +
-      '<text x="' + tipX + '" y="' + (tipY - 14) + '" text-anchor="middle" fill="#33ff66" font-size="16" font-family="VT323, monospace">' + escapeHtml(o.text || 'Pin') + '</text></g>';
-  }
+  if (o.type === 'map' || o.type === 'mapPin') return '';
   if (o.type === 'emoji') return '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" dominant-baseline="central" font-size="' + (Math.min(o.w, o.h) * 0.72) + '"' + tr + '>' + escapeHtml(o.emoji || '⭐') + '</text>';
   if (o.type === 'comment') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + (Math.min(o.w, o.h) / 2) + '" fill="' + (o.resolved ? '#9aa1ad' : '#ffd02f') + '"' + op + '/>';
   return '';
@@ -8660,22 +7968,6 @@ function showMenu(x, y, hit) {
   const menu = $('menu');
   const items = [];
     if (hit) {
-    if (hit.type === 'map') {
-      items.push([liveMapId === hit.id ? 'Move object' : 'Use map', () => { if (liveMapId === hit.id) exitMapLive(); else enterMapLive(hit); }, 'map']);
-      items.push(['Drop pin', () => {
-        const wpt = eventWorld({ clientX: x, clientY: y });
-        const local = worldToLocal(hit, wpt.x, wpt.y);
-        const ll = mapLocalToLatLng(hit, local.x, local.y);
-        dropPinWithUndo(hit, ll.lat, ll.lng);
-      }, 'map']);
-      items.push([hit.weather ? 'Hide weather' : 'Show weather', () => { if (canMutateObject(hit)) mutate(() => { hit.weather = !hit.weather; }); }, 'grid']);
-    }
-    if (hit.type === 'mapPin') items.push(['Edit pin', () => {
-      state.selection = [hit.id];
-      renderSelection();
-      const field = $('pinLabel');
-      if (field) { field.focus(); field.select(); }
-    }, 'text']);
     if (selectedObjs().some(isPenInk)) items.push(['Convert to text', () => inkConvertFromSelection(), 'text']);
     items.push(['Convert last strokes', () => inkConvertLast(), 'pen']);
     if (hit.type === 'image') {
@@ -8841,29 +8133,6 @@ function wire() {
       const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
       if (o && o.type === 'comment') { if (!historyBefore) beginGesture(); o.text = e.target.value; scheduleSave(); }
     }
-    if (e.target.id === 'pinLabel' || e.target.id === 'pinNotes') {
-      const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
-      if (o && o.type === 'mapPin') {
-        if (!historyBefore) beginGesture();
-        if (e.target.id === 'pinLabel') o.text = e.target.value.slice(0, 80);
-        else o.notes = e.target.value.slice(0, 2000);
-        const el = elMap.get(o.id);
-        if (el) patchObjEl(o, el);
-        scheduleSave();
-      }
-    }
-    if (e.target.dataset && e.target.dataset.act === 'pin-label') {
-      if (!historyBefore) beginGesture();
-      const text = e.target.value.slice(0, 80);
-      for (const o of selectedObjs()) if (o.type === 'mapPin' && canMutateObject(o)) {
-        o.text = text;
-        const el = elMap.get(o.id);
-        if (el) patchObjEl(o, el);
-      }
-      const popLabel = $('pinLabel');
-      if (popLabel && document.activeElement !== popLabel) popLabel.value = text;
-      scheduleSave();
-    }
     if (e.target.id === 'boardName') {
       state.name = nameInput.value || 'Untitled board';
       document.title = state.name + ' — Whiteboard';
@@ -8911,7 +8180,7 @@ function wire() {
       syncFontPresetSelect(next);
       return;
     }
-    if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width' || e.target.dataset.act === 'pin-label')) {
+    if (e.target.dataset && (e.target.dataset.act === 'conn-label' || e.target.dataset.act === 'conn-width')) {
       if (historyBefore) endGesture();
       syncAll();
     }
@@ -8928,12 +8197,6 @@ function wire() {
   });
   $('commentText').addEventListener('focus', () => beginGesture());
   $('commentText').addEventListener('blur', () => { if (state.editingId && obj(state.editingId) && obj(state.editingId).type !== 'comment') return; endGesture(); });
-  const pinFieldEnd = () => { if (historyBefore) endGesture(); syncObjects(); };
-  $('pinLabel').addEventListener('focus', () => beginGesture());
-  $('pinNotes').addEventListener('focus', () => { if (!historyBefore) beginGesture(); });
-  $('pinLabel').addEventListener('blur', pinFieldEnd);
-  $('pinNotes').addEventListener('blur', pinFieldEnd);
-  $('pinDelete').addEventListener('click', () => deleteSelection());
   $('commentResolve').addEventListener('click', () => {
     const o = state.selection.length === 1 ? obj(state.selection[0]) : null;
     if (!o) return;
@@ -9112,7 +8375,6 @@ function wire() {
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
   viewport.addEventListener('wheel', (e) => {
-    if (e.target.closest('.obj-map.map-live .map-stage')) return;
     e.preventDefault();
     if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
       const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -9146,28 +8408,11 @@ function wire() {
       if (field) { field.focus(); field.select(); }
       return;
     }
-    if (hit.type === 'mapPin') {
-      state.selection = [hit.id];
-      renderSelection();
-      const field = $('pinLabel');
-      if (field) { field.focus(); field.select(); }
-      return;
-    }
-    if (hit.type === 'map') {
-      if (liveMapId !== hit.id) enterMapLive(hit);
-      return;
-    }
     if (hasText(hit) || hit.type === 'frame') startEdit(hit);
   });
   viewport.addEventListener('contextmenu', (e) => {
     if (!viewport.contains(e.target)) return;
     e.preventDefault();
-    const liveHost = e.target.closest('.obj-map.map-live .map-stage');
-    if (liveHost) {
-      const o = obj(liveHost.closest('.obj-map').dataset.id);
-      if (o) dropPinFromClient(o, e.clientX, e.clientY);
-      return;
-    }
     const wpt = eventWorld(e);
     const hit = hitTest(wpt.x, wpt.y);
     if (hit && !state.selection.includes(hit.id)) { state.selection = expandGroups([hit.id]); renderSelection(); }
@@ -9193,7 +8438,6 @@ function wire() {
     $('fileImage').value = '';
   });
   world.addEventListener('click', (e) => {
-    if (onMapChromeClick(e)) return;
     if (onMediaClick(e)) return;
     const btn = e.target.closest('[data-file-act]');
     if (!btn) return;
@@ -9287,17 +8531,6 @@ function wire() {
   const linkCancel = $('linkCancel');
   if (linkCancel) linkCancel.addEventListener('click', () => closeLinkDialog());
   window.addEventListener('beforeunload', saveNow);
-  world.addEventListener('change', (e) => {
-    const geo = e.target.closest('[data-map-geo]');
-    if (!geo) return;
-    const host = geo.closest('.obj-map');
-    const o = host && obj(host.dataset.id);
-    if (!o || o.type !== 'map') return;
-    const url = sanitizeHttpUrl(geo.value);
-    if (geo.value.trim() && !url) { toast('Use an http(s) GeoJSON URL'); geo.value = o.geojson || ''; return; }
-    if (url === (o.geojson || '')) return;
-    mutate(() => { o.geojson = url; });
-  });
   world.addEventListener('focusout', (e) => {
     if (e.target.classList && e.target.classList.contains('text-edit')) finishEdit();
   });
@@ -10736,7 +9969,7 @@ function aiWantsPen(userText) {
   return /\b(sketch(?:es|ing)?|freehand|doodl(?:e|ing)|scribbl(?:e|ing)|hand[ -]?drawn|drawing|pens?)\b/i.test(aiCommandText(userText));
 }
 function aiAllowedTypes(userText) {
-  const types = ['shape', 'text', 'connector', 'frame', 'map', 'mapPin'];
+  const types = ['shape', 'text', 'connector', 'frame'];
   if (aiWantsSticky(userText)) types.unshift('sticky');
   if (aiWantsPen(userText)) types.push('draw');
   const probe = sanitizeObject({ type: 'timeline', x: 0, y: 0, w: 320, h: 120, text: 'Timeline' });
@@ -10944,10 +10177,10 @@ function aiPaintStyle(o, policy, assignFont) {
 }
 function aiBoxesOverlap(boxes, ox, oy, existing) {
   for (const b of boxes) {
-    if (!b || b.type === 'connector' || b.type === 'mapPin') continue;
+    if (!b || b.type === 'connector') continue;
     const box = { x: b.x + ox, y: b.y + oy, w: b.w || 0, h: b.h || 0 };
     for (const e of existing || []) {
-      if (!e || e.type === 'connector' || e.type === 'mapPin' || e.type === 'draw') continue;
+      if (!e || e.type === 'connector' || e.type === 'draw') continue;
       const overlapX = Math.min(box.x + box.w, e.x + e.w) - Math.max(box.x, e.x);
       const overlapY = Math.min(box.y + box.h, e.y + e.h) - Math.max(box.y, e.y);
       if (overlapX > 8 && overlapY > 8) return true;
@@ -10956,7 +10189,7 @@ function aiBoxesOverlap(boxes, ox, oy, existing) {
   return false;
 }
 function aiCreateOffset(created, existingFrames, viewCenter, existingObjects) {
-  const boxes = (created || []).filter(o => o && o.type !== 'connector' && o.type !== 'mapPin');
+  const boxes = (created || []).filter(o => o && o.type !== 'connector');
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const o of boxes) {
     minX = Math.min(minX, o.x); minY = Math.min(minY, o.y);
@@ -11021,9 +10254,7 @@ function aiObjectSchema() {
       parentId: { type: 'string' },
       from: { type: 'object' }, to: { type: 'object' },
       lineType: { type: 'string' }, arrowStart: { type: 'boolean' }, arrowEnd: { type: 'boolean' },
-      dashed: { type: 'boolean' },
-      lat: { type: 'number' }, lng: { type: 'number' }, zoom: { type: 'number' },
-      weather: { type: 'boolean' }, notes: { type: 'string' }
+      dashed: { type: 'boolean' }
     }
   };
 }
@@ -11061,7 +10292,7 @@ function aiSystemPrompt() {
     '{"create":[objects],"update":[{"id":"existing","patch":{}}],"delete":["existing-id"]}.',
     'Objects use the board format. create ids are temporary: letters, digits, and hyphens, 1 to 40 characters. The app replaces them with fresh ids.',
     'Connectors reference ids from this same response or existing ids in the context. from and to are {"type":"obj","id":"...","anchor":"t"|"r"|"b"|"l"} or {"type":"point","x":number,"y":number}. lineType is straight, elbow, or curved. arrowEnd defaults to true.',
-    'parentId may point at a frame or map id in this response, or at an existing frame or map.',
+    'parentId may point at a frame id in this response, or at an existing frame.',
     'Create coordinates are a local layout around 0,0. Do not copy view coordinates. A group with no frame stays inside about 900 by 700 and the app centers it in the view. A group that includes a frame is snapped onto the next free frame slot instead.',
     'update patches existing ids only and uses the board coordinates already in the context. Omit x and y unless the user asked to move that object. Never change type or id.',
     'delete lists existing ids only. Prefer create when the user asks to add something.',
@@ -11079,8 +10310,6 @@ function aiSystemPrompt() {
     'Frames: continue board.style.frames.numbering (pattern and nextNumber). Use the digest frame size and gap. Put the first new frame at 0,0 in a local layout; the app moves the group to frames.nextOrigin so it continues the grid without overlapping. Keep every object in that create list in the same coordinate space.',
     'Frame text is the title. fill is transparent unless the digest fill is a palette color.',
     'Shape uses shape one of: ' + SHAPE_NAMES.join(', ') + ', plus fill, stroke, strokeWidth, and optional text.',
-    'Map uses lat, lng, zoom from 1 to 18, a short text title, w about 460, and h about 320.',
-    'mapPin uses parentId of a map, lat, lng, text, and optional notes. A pin is placed from lat and lng, not from x and y.',
     'Allowed create types: ' + types.join(', ') + '. Do not create images, files, videos, embeds, comments, or emoji.' + (sticky ? '' : ' Do not create sticky objects.') + (pen ? '' : ' Do not create draw objects.'),
     timeline,
     'If a request is ambiguous, add a small labeled text layout and do not delete existing objects.',
@@ -11134,15 +10363,6 @@ function aiBrief(o) {
     row.lineType = o.lineType || 'elbow';
     if (o.text) row.text = String(o.text).slice(0, 80);
   }
-  if (o.type === 'map') {
-    row.lat = o.lat; row.lng = o.lng; row.zoom = o.zoom;
-    row.text = (o.text || 'Map').slice(0, 80);
-  }
-  if (o.type === 'mapPin') {
-    row.lat = o.lat; row.lng = o.lng;
-    row.text = (o.text || 'Pin').slice(0, 80);
-    if (o.notes) row.notes = String(o.notes).slice(0, 160);
-  }
   if (o.type === 'timeline') {
     if (o.start != null) row.start = o.start;
     if (o.end != null) row.end = o.end;
@@ -11165,10 +10385,8 @@ function aiContextParts() {
   } else {
     const set = new Set();
     for (const o of state.objects) {
-      if (o.type === 'mapPin' && o.mapHidden) continue;
       if (rectsOverlap(aabbOne(o), view)) set.add(o.id);
     }
-    for (const o of state.objects) if (o.type === 'mapPin' && set.has(o.parentId)) set.add(o.id);
     pool = state.objects.filter(o => set.has(o.id));
   }
   return { selected, pool, view, truncated: pool.length > 40 };
@@ -11228,8 +10446,8 @@ function parseAiPayload(raw) {
   };
 }
 function aiNoun(type, n) {
-  const one = { sticky: 'sticky', shape: 'shape', text: 'text box', connector: 'connector', frame: 'frame', map: 'map', mapPin: 'pin', timeline: 'timeline', draw: 'stroke' };
-  const many = { sticky: 'stickies', shape: 'shapes', text: 'text boxes', connector: 'connectors', frame: 'frames', map: 'maps', mapPin: 'pins', timeline: 'timelines', draw: 'strokes' };
+  const one = { sticky: 'sticky', shape: 'shape', text: 'text box', connector: 'connector', frame: 'frame', timeline: 'timeline', draw: 'stroke' };
+  const many = { sticky: 'stickies', shape: 'shapes', text: 'text boxes', connector: 'connectors', frame: 'frames', timeline: 'timelines', draw: 'strokes' };
   return n === 1 ? (one[type] || type) : (many[type] || (type + 's'));
 }
 function aiSummaryText(result) {
@@ -11261,7 +10479,7 @@ function applyAiOps(payload, userText) {
   const allowed = new Set(aiAllowedTypes(request));
   const stickyOk = aiWantsSticky(request);
   const penOk = aiWantsPen(request);
-  const rank = { frame: 0, map: 1, sticky: 2, shape: 2, text: 2, timeline: 2, draw: 2, connector: 3, mapPin: 4 };
+  const rank = { frame: 0, sticky: 2, shape: 2, text: 2, timeline: 2, draw: 2, connector: 3 };
   const incoming = ops.create.filter(o => {
     if (!o || typeof o !== 'object') return false;
     if (o.type === 'sticky' && !stickyOk) return false;
@@ -11349,13 +10567,6 @@ function applyAiOps(payload, userText) {
   const batch = prepared.filter(item => {
     const o = item.clean;
     if (o.type === 'connector') return aiEndOk(o.from) && aiEndOk(o.to);
-    if (o.type === 'mapPin') {
-      const parent = o.parentId && tempSet[o.parentId];
-      if (parent && parent.type === 'map') return true;
-      const live = obj(o.parentId);
-      if (live && live.type === 'map' && !deleteIdsWanted.has(live.id)) return true;
-      return prepared.filter(p => p.clean.type === 'map').length === 1;
-    }
     return true;
   });
   const hasUpdate = ops.update.some(u => u && typeof u.id === 'string' && u.patch && typeof u.patch === 'object' && !Array.isArray(u.patch) && !deleteIdsWanted.has(u.id) && canMutateObject(obj(u.id)));
@@ -11417,15 +10628,11 @@ function applyAiOps(payload, userText) {
       idMap[item.temp] = o.id;
       made.push(o);
     }
-    const maps = made.filter(o => o.type === 'map');
     for (const o of made) {
       if (o.parentId && idMap[o.parentId]) o.parentId = idMap[o.parentId];
-      else if (o.type === 'mapPin') {
-        const parent = o.parentId && obj(o.parentId);
-        if (!(parent && parent.type === 'map')) o.parentId = maps.length === 1 ? maps[0].id : null;
-      } else if (o.parentId) {
+      else if (o.parentId) {
         const parent = obj(o.parentId);
-        if (!(parent && (parent.type === 'frame' || parent.type === 'map'))) o.parentId = null;
+        if (!(parent && parent.type === 'frame')) o.parentId = null;
       }
       if (o.type === 'connector') {
         const from = remapAiEnd(o.from, idMap);
@@ -11436,7 +10643,6 @@ function applyAiOps(payload, userText) {
     }
     for (const o of made) {
       if (o._drop) continue;
-      if (o.type === 'mapPin' && !o.parentId) continue;
       delete o._drop;
       addObject(o);
       result.ids.push(o.id);
@@ -11447,16 +10653,8 @@ function applyAiOps(payload, userText) {
     for (const o of made) {
       if (!obj(o.id)) continue;
       if (o.type === 'connector') commitConnectorBox(o);
-      if (!o.parentId && o.type !== 'frame' && o.type !== 'connector' && o.type !== 'mapPin') parentNew(o);
+      if (!o.parentId && o.type !== 'frame' && o.type !== 'connector') parentNew(o);
     }
-    const touchedMaps = new Set();
-    for (const id of result.ids) {
-      const o = obj(id);
-      if (!o) continue;
-      if (o.type === 'map') touchedMaps.add(o.id);
-      if (o.type === 'mapPin' && o.parentId) touchedMaps.add(o.parentId);
-    }
-    for (const id of touchedMaps) if (obj(id)) layoutMapPins(obj(id));
     if (result.ids.length) state.selection = result.ids.slice();
   });
   if (!changed) {
@@ -12242,51 +11440,24 @@ function runSelfTest() {
     const resetSticky = placeSticky(9200, 8000);
     check(resetSticky.fill === '#FFF9B1' && resetSticky.fontSizeMode === 'auto' && !resetSticky.fontFamily, 'reset restores builtin sticky defaults');
     openDefaultsPanel(false);
-    const map = placeMap(1000, 3000, 400, 300);
-    check(map.type === 'map' && Math.abs(map.lat - 40.758) < 1e-6 && Math.abs(map.zoom - 13) < 1e-6, 'map stores center and zoom');
-    check(!canRotate(map), 'maps do not rotate');
-    const keptMap = sanitizeObject({ type: 'map', x: 0, y: 0, w: 200, h: 150, lat: 51.5, lng: -0.12, zoom: 11, weather: true, geojson: 'https://example.com/a.geojson', text: 'London' });
-    check(keptMap && keptMap.lat === 51.5 && keptMap.lng === -0.12 && keptMap.zoom === 11 && keptMap.weather === true && keptMap.geojson === 'https://example.com/a.geojson', 'map center, weather, and geojson survive sanitize');
-    const badGeo = sanitizeObject({ type: 'map', x: 0, y: 0, w: 160, h: 120, geojson: 'javascript:alert(1)' });
-    check(badGeo && badGeo.geojson === '', 'map rejects a non-http geojson url');
-    const pin = dropMapPin(map, map.lat, map.lng, 'Center');
-    check(pin && pin.type === 'mapPin' && pin.parentId === map.id, 'a pin is a board object linked to the map');
-    check(Math.abs((pin.x + pin.w / 2) - (map.x + map.w / 2)) < 0.6, 'a pin on the center sits over the map center');
-    check(Math.abs((pin.y + pin.h) - (map.y + map.h / 2)) < 0.6, 'the pin tip is the geographic point');
-    const hitPin = hitTest(pin.x + pin.w / 2, pin.y + pin.h - 2);
-    check(hitPin && hitPin.id === pin.id, 'a visible pin can be selected');
-    const beforePinX = pin.x;
-    map.lng += 0.02;
-    layoutMapPins(map);
-    check(Math.abs(pin.x - beforePinX) > 2, 'panning the map moves the pin');
-    const back = mapLocalToLatLng(map, mapPointToLocal(map, map.lat, map.lng).x, mapPointToLocal(map, map.lat, map.lng).y);
-    check(Math.abs(back.lat - map.lat) < 1e-6 && Math.abs(back.lng - map.lng) < 1e-6, 'map projection round-trips');
-    const outside = dropMapPin(map, 0, 0, 'Far');
-    check(outside && outside.mapHidden === true, 'a pin outside the view is hidden');
-    const hitFar = hitTest(outside.x + outside.w / 2, outside.y + outside.h / 2);
-    check(!hitFar || hitFar.id !== outside.id, 'a hidden pin is not hit');
-    state.selection = [map.id];
-    copySelection();
-    check(clipboard.some(o => o.type === 'mapPin' && o.parentId === map.id), 'copy includes the map pins');
-    const dup = duplicateIds([map.id], 48, 24);
-    const dupMap = state.objects.find(o => dup.indexOf(o.id) >= 0 && o.type === 'map');
-    const dupPins = state.objects.filter(o => o.type === 'mapPin' && dupMap && o.parentId === dupMap.id);
-    check(!!dupMap && dupPins.length === 2 && dupPins.every(p => Math.abs((p.y + p.h) - (dupMap.y + mapPointToLocal(dupMap, p.lat, p.lng).y)) < 0.6), 'duplicating a map copies its pins onto the copy');
-    const mapNote = placeSticky(map.x + map.w + 90, map.y + 30, 140, 90);
-    mapNote.text = 'Meet here';
-    const mapLink = makeBase('connector', { from: { type: 'obj', id: pin.id, anchor: 'r' }, to: { type: 'obj', id: mapNote.id, anchor: 'l' }, lineType: 'elbow', arrowEnd: true, stroke: '#33ff66', strokeWidth: 2 });
-    addObject(mapLink);
-    check(canAttach(pin) && connectorGeom(mapLink).pts.length >= 2, 'a connector can attach to a map pin');
-    check(objectSVG(map).indexOf('MAP') > 0 && objectSVG(pin).indexOf('Center') > 0, 'svg export draws the map and the pin');
-    if (historyBefore) endGesture();
-    beginGesture();
-    deleteIds([pin.id]);
-    endGesture();
-    check(!obj(pin.id), 'delete removes a pin');
-    undo();
-    check(!!obj(pin.id) && obj(pin.id).parentId === map.id, 'undo restores the pin');
-    const mapBtn = toolbar.querySelector('[data-tool="map"]');
-    check(!!mapBtn && mapBtn.title.indexOf('W') > 0 && $('shortcutCard').textContent.indexOf('Map') > 0, 'map tool is on the toolbar and in help');
+    const retiredMap = sanitizeObject({ type: 'map', x: 0, y: 0, w: 200, h: 150, lat: 51.5, lng: -0.12, zoom: 11, weather: true, geojson: 'https://example.com/a.geojson', text: 'London' });
+    const retiredPin = sanitizeObject({ type: 'mapPin', x: 12, y: 18, w: 72, h: 48, lat: 51.5, lng: -0.12, text: 'Pin', notes: 'Old', parentId: 'city' });
+    check(!retiredMap && !retiredPin, 'old map and pin objects are dropped when a board is read');
+    const legacyBefore = state.objects.length;
+    const legacySnap = JSON.parse(snapshot());
+    legacySnap.objects.push({ id: 'legacyMap', type: 'map', x: 40, y: 40, w: 220, h: 160, lat: 10, lng: 20, zoom: 4, weather: true, text: 'Old map' });
+    legacySnap.objects.push({ id: 'legacyPin', type: 'mapPin', x: 80, y: 70, w: 72, h: 48, lat: 10, lng: 20, text: 'Old pin', parentId: 'legacyMap' });
+    const linked = state.objects.find(o => o.type !== 'connector' && o.type !== 'frame');
+    if (linked) {
+      legacySnap.objects.push({ id: 'legacyLink', type: 'connector', x: 0, y: 0, w: 10, h: 10, from: { type: 'obj', id: 'legacyPin', anchor: 'r' }, to: { type: 'obj', id: linked.id, anchor: 'l' }, lineType: 'straight', arrowEnd: true, stroke: '#33ff66', strokeWidth: 2 });
+    }
+    applySnap(JSON.stringify(legacySnap));
+    check(state.objects.length === legacyBefore + (linked ? 1 : 0) && !state.objects.some(o => o.type === 'map' || o.type === 'mapPin'), 'a board that still contains a map loads the other objects');
+    const keptLink = linked && obj('legacyLink');
+    check(!linked || (keptLink && keptLink.from && keptLink.from.type === 'point'), 'a connector that used a map pin keeps a plain endpoint');
+    check(!document.querySelector('.obj-map, .obj-mapPin, .map-leaflet, link[data-leaflet]') && ![...document.scripts].some(s => /leaflet/i.test(s.src || '')), 'loading a map does not render it or request Leaflet');
+    check(!toolbar.querySelector('[data-tool="map"]') && $('shortcutCard').textContent.indexOf('Map') < 0 && $('shortcutCard').textContent.indexOf('>W<') < 0, 'map tool is gone from the toolbar and help');
+    check(!!$('minimap') && !!$('minimapWrap'), 'the board navigator stays');
     if (historyBefore) endGesture();
     const aiView = viewportCenter();
     const aiBefore = state.objects.length;
@@ -12307,15 +11478,12 @@ function runSelfTest() {
     const aiMade = aiApplied.ids.map(obj).filter(Boolean);
     const aiNotes = aiMade.filter(o => o.type === 'sticky');
     const aiConn = aiMade.find(o => o.type === 'connector');
-    const aiMap = aiMade.find(o => o.type === 'map');
-    const aiPin = aiMade.find(o => o.type === 'mapPin');
-    const aiBoxes = aiMade.filter(o => o.type !== 'connector' && o.type !== 'mapPin');
+    const aiBoxes = aiMade.filter(o => o.type !== 'connector');
     const aiUnion = unionAabb(aiBoxes);
-    check(aiApplied.ok && aiApplied.created === 5 && !aiMade.some(o => o.type === 'image'), 'mocked AI response creates the allowed objects');
+    check(aiApplied.ok && aiApplied.created === 3 && !aiMade.some(o => o.type === 'image' || o.type === 'map' || o.type === 'mapPin'), 'mocked AI response creates the allowed objects and ignores maps');
     check(aiNotes.length === 2 && aiNotes.every(o => o.id !== 'note-a' && o.id !== 'note-b'), 'AI command assigns fresh ids');
     check(!!aiConn && aiNotes.some(o => o.id === aiConn.from.id) && aiNotes.some(o => o.id === aiConn.to.id), 'AI connector uses the new object ids');
     check(Math.abs((aiUnion.x + aiUnion.w / 2) - aiView.x) < 2 && Math.abs((aiUnion.y + aiUnion.h / 2) - aiView.y) < 2, 'AI places the new group at the view center');
-    check(!!aiMap && !!aiPin && aiPin.parentId === aiMap.id && Math.abs(aiPin.lat - 51.507) < 1e-5, 'AI map pin stays on the new map');
     check(undoStack.length === aiUndo + 1, 'AI command is one undo step');
     undo();
     check(state.objects.length === aiBefore && !state.objects.some(o => o.text === 'AI Ada'), 'undo removes the AI command');
@@ -12389,7 +11557,7 @@ function runSelfTest() {
     const styleEnum = styleReq.response_format.json_schema.schema.properties.create.items.properties.type.enum;
     check(styleUser.board && styleUser.board.style && styleUser.board.style.palette && styleUser.board.style.retroFonts.indexOf('Special Elite') >= 0, 'the AI request sends the style digest');
     check(styleReq.messages[0].content.indexOf('Do not create sticky') >= 0 && styleReq.messages[0].content.indexOf('VT323') >= 0 && styleReq.messages[0].content.indexOf('pen') >= 0, 'the system prompt matches the board and defaults to text');
-    check(styleEnum.indexOf('text') >= 0 && styleEnum.indexOf('sticky') < 0 && styleEnum.indexOf('draw') < 0, 'a normal command cannot create stickies or pen strokes');
+    check(styleEnum.indexOf('text') >= 0 && styleEnum.indexOf('sticky') < 0 && styleEnum.indexOf('draw') < 0 && styleEnum.indexOf('map') < 0 && styleEnum.indexOf('mapPin') < 0, 'a normal command cannot create stickies, pen strokes, or maps');
     check(aiAllowedTypes('add a sticky note').indexOf('sticky') >= 0 && aiAllowedTypes('please sketch a mark').indexOf('draw') >= 0 && aiAllowedTypes('use the pen').indexOf('draw') >= 0, 'sticky notes and pen strokes are allowed only when asked for');
     const dropped = applyAiOps({
       create: [
@@ -12426,7 +11594,7 @@ function runSelfTest() {
     check(sketched.ok && sketched.createdByType.draw === 1, 'a sketch request can create a pen stroke');
     const aiPromptText = aiSystemPrompt();
     const aiSchema = aiResponseSchema();
-    check(aiPromptText.indexOf('"create"') >= 0 && aiPromptText.indexOf('mapPin') >= 0 && aiPromptText.indexOf('connector') >= 0, 'AI system prompt describes the board object format');
+    check(aiPromptText.indexOf('"create"') >= 0 && aiPromptText.indexOf('connector') >= 0 && aiPromptText.indexOf('mapPin') < 0 && aiPromptText.indexOf('Map uses') < 0, 'AI system prompt describes the board object format');
     check(aiSchema.required.join(',') === 'create,update,delete', 'AI schema requires create, update, and delete');
     check(!!toolbar.querySelector('[data-tool="ai"]') && $('shortcutCard').textContent.indexOf('AI command') >= 0 && !!$('aiBar') && !!$('aiKey'), 'AI command is on the toolbar, in help, and has a local key field');
     const aiCtx = aiBoardContext();
