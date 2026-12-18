@@ -83,7 +83,7 @@ try {
   #viewport[data-tool="hand"], #viewport.space { cursor: grab; }
   #viewport.panning { cursor: grabbing !important; }
   #viewport[data-tool="pen"], #viewport[data-tool="highlighter"], #viewport[data-tool="connector"],
-  #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="text"],
+  #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="keyframe"], #viewport[data-tool="text"],
   #viewport[data-tool="sticky"], #viewport[data-tool="comment"], #viewport[data-tool="emoji"] { cursor: crosshair; }
   #viewport[data-tool="eraser"] { cursor: none; }
   #viewport.action-hover { cursor: pointer; }
@@ -498,6 +498,10 @@ try {
     border-color: var(--fg); color: var(--fg);
     box-shadow: inset 0 0 0 1px var(--fg);
   }
+  #presentBar [hidden] { display: none !important; }
+  #shotsPane:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #shotsList { flex: 1; min-height: 0; overflow: auto; }
+  .mini-btn.kf-linked { border-color: #ffb000 !important; color: #ffb000 !important; background: rgba(255, 176, 0, 0.14) !important; }
   body.is-presenting #presentBar { display: flex; }
   body.is-presenting #toolbar, body.is-presenting #topLeft, body.is-presenting #topRight,
   body.is-presenting #zoomCluster, body.is-presenting #minimapWrap, body.is-presenting #framesPanel,
@@ -506,12 +510,92 @@ try {
   body.is-presenting .flyout { display: none !important; }
   #presentShade { display: none; position: fixed; pointer-events: none; z-index: 30; box-shadow: 0 0 0 9999px rgba(18, 20, 28, 0.55); border-radius: 2px; }
   body.is-presenting #presentShade { display: block; }
+  body.is-presenting.present-keyframes #presentShade { display: none !important; }
+  /* Visual Keyframe Shot Path (Edit mode viewfinder & guide arrows; 100% hidden in Present mode) */
+  .obj.obj-keyframe {
+    pointer-events: none;
+    border: 2px dashed #33e6ff;
+    background: rgba(51, 230, 255, 0.035);
+    box-shadow: inset 0 0 0 1px rgba(51, 230, 255, 0.18);
+    border-radius: 2px;
+  }
+  .obj.obj-keyframe.has-trace {
+    border-color: #ffb000;
+    background: rgba(255, 176, 0, 0.035);
+    box-shadow: inset 0 0 0 1px rgba(255, 176, 0, 0.22);
+  }
+  .obj.obj-keyframe .kf-corner {
+    position: absolute; width: 16px; height: 16px; pointer-events: none;
+    border-color: currentColor; border-style: solid; border-width: 0;
+  }
+  .obj.obj-keyframe .kf-corner.tl { left: -2px; top: -2px; border-left-width: 3px; border-top-width: 3px; }
+  .obj.obj-keyframe .kf-corner.tr { right: -2px; top: -2px; border-right-width: 3px; border-top-width: 3px; }
+  .obj.obj-keyframe .kf-corner.bl { left: -2px; bottom: -2px; border-left-width: 3px; border-bottom-width: 3px; }
+  .obj.obj-keyframe .kf-corner.br { right: -2px; bottom: -2px; border-right-width: 3px; border-bottom-width: 3px; }
+  .keyframe-label {
+    position: absolute; font-family: var(--mono, 'IBM Plex Mono', monospace);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 2px 8px; background: #041218; color: #33e6ff; border: 1px solid #33e6ff;
+    white-space: nowrap; user-select: none; box-shadow: 0 0 8px rgba(51, 230, 255, 0.25);
+  }
+  .keyframe-label.has-trace { background: #181002; color: #ffb000; border-color: #ffb000; box-shadow: 0 0 8px rgba(255, 176, 0, 0.25); }
+  .keyframe-label .kf-trace-pill {
+    display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 10px;
+    background: #ffb000; color: #000; border-radius: 1px;
+  }
+  .keyframe-label input {
+    background: transparent; color: inherit; border: none; outline: none;
+    font: inherit; min-width: 64px; text-transform: none;
+  }
+  #shotPathLayer {
+    position: absolute; left: 0; top: 0; width: 1px; height: 1px;
+    overflow: visible; pointer-events: none; z-index: 9990;
+  }
+  body.trace-picking #viewport { cursor: crosshair !important; }
+  body.is-presenting .obj.obj-keyframe,
+  body.is-presenting .keyframe-label,
+  body.is-presenting #shotPathLayer,
+  body.hide-keyframes .obj.obj-keyframe,
+  body.hide-keyframes .keyframe-label,
+  body.hide-keyframes #shotPathLayer {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .panel-tabs { display: flex; gap: 6px; align-items: center; }
+  .panel-tab {
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+    padding: 3px 8px; font: 700 12px/1.2 var(--mono, 'IBM Plex Mono', monospace);
+    cursor: pointer; letter-spacing: 0.05em;
+  }
+  .panel-tab.active { color: var(--fg); border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+  .shots-actions {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line);
+  }
+  .shots-actions .text-btn { font-size: 11px; padding: 4px 7px; }
+  .shot-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .shot-item:hover { background: rgba(51, 255, 102, 0.06); }
+  .shot-item.active { background: rgba(51, 230, 255, 0.12); }
+  .shot-num {
+    min-width: 24px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
+    font: 700 11px/1 var(--mono, 'IBM Plex Mono', monospace);
+    border: 1px solid #33e6ff; color: #33e6ff; background: rgba(51, 230, 255, 0.08);
+  }
+  .shot-item.has-trace .shot-num { border-color: #ffb000; color: #ffb000; background: rgba(255, 176, 0, 0.1); }
+  .shot-trace-tag {
+    display: inline-block; margin-left: 6px; padding: 1px 4px; font-size: 10px; font-weight: 700;
+    background: #ffb000; color: #000; letter-spacing: 0.04em;
+  }
   #presentTitle {
     font-weight: 700; min-width: 120px; max-width: min(70vw, 720px); text-align: center; font-size: 14px;
     letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   body.is-presenting .obj { transition: opacity 240ms ease-out; }
-  body.is-presenting .obj.type-connector { transition: opacity 120ms ease-out; }
+  body.is-presenting .obj.obj-connector { transition: opacity 120ms ease-out; }
   body.is-presenting .obj.reveal-wait,
   body.is-presenting .obj.reveal-wait * { pointer-events: none !important; }
   @keyframes dos-reveal {
@@ -524,16 +608,16 @@ try {
     from { stroke-dashoffset: 24; }
     to { stroke-dashoffset: 0; }
   }
-  body.is-presenting.present-trace-on .obj.type-connector.conn-dashed:not(.reveal-wait):not(.tracing) path.conn-path {
+  body.is-presenting.present-trace-on .obj.obj-connector.conn-dashed:not(.reveal-wait):not(.tracing) path.conn-path {
     animation: conn-flow 1.1s linear infinite;
   }
-  .obj.type-connector .trace-halo { pointer-events: none; opacity: 0.42; }
-  .obj.type-connector .trace-spark { pointer-events: none; filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 12px currentColor); }
+  .obj.obj-connector .trace-halo { pointer-events: none; opacity: 0.42; }
+  .obj.obj-connector .trace-spark { pointer-events: none; filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 12px currentColor); }
   @media (prefers-reduced-motion: reduce) {
     body.is-presenting .obj,
-    body.is-presenting .obj.type-connector { transition: none; }
+    body.is-presenting .obj.obj-connector { transition: none; }
     body.is-presenting .obj.reveal-pop { animation: none; }
-    body.is-presenting.present-trace-on .obj.type-connector.conn-dashed path.conn-path { animation: none; }
+    body.is-presenting.present-trace-on .obj.obj-connector.conn-dashed path.conn-path { animation: none; }
   }
   #shortcuts {
     display: none; position: fixed; inset: 0; z-index: 80; background: rgba(18, 20, 28, 0.35);
@@ -1202,6 +1286,7 @@ try {
 <div id="viewport" data-tool="select">
   <div id="world">
     <div id="draft"></div>
+    <svg id="shotPathLayer" aria-hidden="true"></svg>
     <div id="labelLayer"></div>
     <div id="marquee"></div>
     <div id="hoverBox"></div>
@@ -1227,6 +1312,7 @@ try {
   <button type="button" id="syncPill" data-state="offline" title="Boards and sync">Offline</button>
   <button type="button" class="text-btn" id="focusBtn" title="Focus mode (M)" aria-pressed="false" aria-label="Focus mode">[ FOCUS ]</button>
   <button type="button" class="text-btn" id="framesBtn" title="Frames" aria-label="Frames">[ FRAME ]</button>
+  <button type="button" class="text-btn" id="shotsBtn" title="Keyframe Shots (K)" aria-label="Keyframe Shots">[ SHOTS ]</button>
   <button type="button" class="text-btn" id="layersBtn" title="Layers (Y)" aria-label="Layers">[ LAYER ]</button>
   <button type="button" class="text-btn" id="presentBtn" title="Present frames" aria-label="Present frames">[ PRESENT ]</button>
   <button type="button" class="text-btn" id="fullBtn" title="Full screen (Shift+F)" aria-pressed="false" aria-label="Full screen">[ FULL ]</button>
@@ -1271,8 +1357,22 @@ try {
 </div>
 <div id="minimapWrap" class="float wb-chrome" title="Navigator"><canvas id="minimap" width="376" height="256"></canvas></div>
 <aside id="framesPanel" class="float wb-chrome">
-  <div class="panel-h"><h3>[ Frames ]</h3><button type="button" class="icon-btn" id="framesClose" title="Close">✕</button></div>
+  <div class="panel-h">
+    <div class="panel-tabs">
+      <button type="button" class="panel-tab active" id="tabFrames">[ FRAMES ]</button>
+      <button type="button" class="panel-tab" id="tabShots">[ SHOTS ]</button>
+    </div>
+    <button type="button" class="icon-btn" id="framesClose" title="Close">✕</button>
+  </div>
   <div class="panel-scroll" id="framesList"></div>
+  <div id="shotsPane" hidden>
+    <div class="shots-actions">
+      <button type="button" class="text-btn" id="shotCaptureBtn" title="Capture current viewport as a keyframe shot">+ Capture View</button>
+      <button type="button" class="text-btn" id="shotPlayBtn" title="Play keyframe shots in Present mode">Play Shots</button>
+      <button type="button" class="text-btn on" id="shotVisBtn" title="Show or hide keyframe boxes while editing">[ SHOTS: ON ]</button>
+    </div>
+    <div class="panel-scroll" id="shotsList"></div>
+  </div>
 </aside>
 <aside id="layersPanel" class="float wb-chrome">
   <div class="panel-h"><h3>[ Layers ]</h3><span><button type="button" class="ly-btn" id="layerAdd" title="Add layer">[+]</button> <button type="button" class="icon-btn" id="layersClose" title="Close">✕</button></span></div>
@@ -1539,6 +1639,7 @@ const GLYPH = {
   pen: 'M10.6 2.8 13.2 5.4 6.2 12.4 3.2 13 3.8 10Z',
   marker: 'M3.4 12.2 8.2 7.4M5.6 13.4 10.4 8.6M8.2 7.4 10.4 8.6M3.4 12.2 5.6 13.4M10.4 8.6 13 6 11.2 4.2 8.6 6.8',
   eraser: 'M5.2 11.5 9.3 3.8 12.7 6.1 8.6 13.8ZM7.7 7.2 11.1 9.6',
+  keyframe: 'M2.6 5.6V2.6H5.6M10.4 2.6H13.4V5.6M13.4 10.4V13.4H10.4M5.6 13.4H2.6V10.4M8 5.2 10.8 8 8 10.8 5.2 8Z',
   frame: 'M3.4 6.2V3.4H6.2M9.8 3.4H12.6V6.2M12.6 9.8V12.6H9.8M6.2 12.6H3.4V9.8',
   comment: 'M3.4 3.4H12.6V9.4H7.2L5 11.8V9.4H3.4Z',
   image: 'M3.2 3.6H12.8V12.4H3.2ZM3.2 9.5 6.2 7.1 8.4 8.9 10.5 7.4 12.8 9.7',
@@ -1613,6 +1714,7 @@ const draftLayer = $('draft');
 const selLayer = $('selLayer');
 const portLayer = $('portLayer');
 const labelLayer = $('labelLayer');
+const shotPathLayer = $('shotPathLayer');
 const marqueeEl = $('marquee');
 const hoverBox = $('hoverBox');
 const guides = $('guides');
@@ -1637,7 +1739,8 @@ const ui = {
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
   presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null,
-  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true
+  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true,
+  presentMode: 'frames', showKeyframes: true, framesTab: 'frames'
 };
 let undoStack = [];
 let redoStack = [];
@@ -3216,7 +3319,7 @@ function sanitizeEnd(e) {
 function sanitizeObject(o) {
   if (!o || typeof o !== 'object') return null;
   if (o.type === 'map' || o.type === 'mapPin') return null;
-  const types = ['sticky','text','shape','draw','connector','frame','image','file','pdfpage','comment','emoji','video','embed'];
+  const types = ['sticky','text','shape','draw','connector','frame','keyframe','image','file','pdfpage','comment','emoji','video','embed'];
   const type = types.includes(o.type) ? o.type : null;
   if (!type) return null;
   const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : ('o' + (state.nextId++));
@@ -3254,6 +3357,15 @@ function sanitizeObject(o) {
       return pt;
     }) : [];
     base.drawMode = o.drawMode === 'highlighter' ? 'highlighter' : 'pen';
+  }
+  if (type === 'keyframe') {
+    base.rotation = 0;
+    base.parentId = null;
+    base.order = Math.max(1, Math.round(num(o.order, 1)));
+    base.traceConnectorId = (typeof o.traceConnectorId === 'string' && /^[\w-]{1,40}$/.test(o.traceConnectorId)) ? o.traceConnectorId : '';
+    base.fill = 'transparent';
+    base.stroke = isColor(o.stroke) ? o.stroke : '#33E6FF';
+    base.strokeWidth = clamp(num(o.strokeWidth, 2), 1, 6);
   }
   if (type === 'connector') {
     base.rotation = 0;
@@ -3670,12 +3782,14 @@ function aabbContainsObj(outer, inner) {
    larger shapes that enclose them, otherwise topmost paint first), then frame borders,
    and with `deep` also the interior of frames underneath. */
 function hitStack(wx, wy, deep) {
-  const ordered = state.objects.filter(layerSelectable).sort((a, b) => comparePaint(b, a));
+  const kfVisible = !ui.presenting && ui.showKeyframes;
+  const ordered = state.objects.filter(o => layerSelectable(o) && (o.type !== 'keyframe' || kfVisible)).sort((a, b) => comparePaint(b, a));
   const stack = [];
+  for (const o of ordered) if (o.type === 'keyframe' && hitFramePart(o, wx, wy) === 'label') stack.push(o);
   for (const o of ordered) if (o.type === 'frame' && hitFramePart(o, wx, wy) === 'label') stack.push(o);
   const items = [];
   for (const o of ordered) {
-    if (o.type === 'frame') continue;
+    if (o.type === 'frame' || o.type === 'keyframe') continue;
     if (objectHitAt(o, wx, wy)) items.push(o);
   }
   // pull nested items ahead of any enclosing larger item that sits before them
@@ -3694,6 +3808,10 @@ function hitStack(wx, wy, deep) {
     if (!moved) break;
   }
   for (const o of items) stack.push(o);
+  for (const o of ordered) {
+    if (o.type !== 'keyframe') continue;
+    if (hitFramePart(o, wx, wy) === 'border') stack.push(o);
+  }
   for (const o of ordered) {
     if (o.type !== 'frame') continue;
     if (hitFramePart(o, wx, wy) === 'border') stack.push(o);
@@ -3809,7 +3927,7 @@ function makeBase(type, extra) {
   return o;
 }
 function parentNew(o) {
-  if (o.type === 'frame' || o.type === 'connector') return;
+  if (o.type === 'frame' || o.type === 'keyframe' || o.type === 'connector') return;
   const c = { x: o.x + o.w / 2, y: o.y + o.h / 2 };
   const f = topFrameAt(c.x, c.y);
   o.parentId = f ? f.id : null;
@@ -4028,6 +4146,12 @@ function buildObjEl(o) {
     el.appendChild(pin);
   } else if (o.type === 'frame') {
     /* frame body only; label is portaled */
+  } else if (o.type === 'keyframe') {
+    for (const c of ['tl', 'tr', 'bl', 'br']) {
+      const k = document.createElement('i');
+      k.className = 'kf-corner ' + c;
+      el.appendChild(k);
+    }
   }
   const badge = document.createElement('div');
   badge.className = 'lockbadge';
@@ -4035,7 +4159,7 @@ function buildObjEl(o) {
   badge.setAttribute('aria-label', 'Locked');
   badge.style.display = 'none';
   el.appendChild(badge);
-  if (o.type !== 'frame') {
+  if (o.type !== 'frame' && o.type !== 'keyframe') {
     const stepBadge = document.createElement('div');
     stepBadge.className = 'step-badge';
     stepBadge.setAttribute('aria-hidden', 'true');
@@ -4064,6 +4188,15 @@ function patchObjEl(o, el) {
     el.style.background = (!o.fill || o.fill === 'transparent') ? 'rgba(66,98,255,0.04)' : o.fill;
     el.style.border = (o.strokeWidth || 2) + 'px solid ' + (o.stroke || '#4262ff');
     el.style.borderRadius = '2px';
+  } else if (o.type === 'keyframe') {
+    const linked = !!(o.traceConnectorId && obj(o.traceConnectorId));
+    el.classList.toggle('has-trace', linked);
+    const col = linked ? '#ffb000' : (o.stroke || '#33e6ff');
+    el.style.color = col;
+    el.style.borderColor = col;
+    el.style.background = linked ? 'rgba(255,176,0,0.035)' : 'rgba(51,230,255,0.035)';
+    el.style.borderStyle = 'dashed';
+    el.style.borderWidth = (o.strokeWidth || 2) + 'px';
   } else if (o.type === 'image' || o.type === 'file') {
     el.style.border = (o.stroke && o.stroke !== 'transparent' && o.strokeWidth) ? (o.strokeWidth + 'px solid ' + o.stroke) : 'none';
     el.classList.toggle('is-cutout', o.type === 'image' && !!o.originalBlobId);
@@ -4289,7 +4422,126 @@ function syncLabels() {
     }
     seen.add(o.id);
   }
-  for (const el of [...labelLayer.children]) if (!seen.has(el.dataset.id)) el.remove();
+  for (const el of [...labelLayer.querySelectorAll('.frame-label')]) if (!seen.has(el.dataset.id)) el.remove();
+  syncKeyframeLabels();
+  syncShotPaths();
+}
+function syncKeyframeLabels() {
+  const kfs = (!ui.presenting && ui.showKeyframes) ? keyframesInOrder() : [];
+  const seen = new Set();
+  kfs.forEach((o, idx) => {
+    const numLabel = o.order || (idx + 1);
+    const linked = !!(o.traceConnectorId && obj(o.traceConnectorId));
+    let el = labelLayer.querySelector('.keyframe-label[data-id="' + CSS.escape(o.id) + '"]');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'keyframe-label';
+      el.dataset.id = o.id;
+      labelLayer.appendChild(el);
+    }
+    el.classList.toggle('has-trace', linked);
+    el.style.left = o.x + 'px';
+    el.style.top = o.y + 'px';
+    el.style.transformOrigin = 'left bottom';
+    el.style.transform = 'translateY(calc(-100% - 6px))';
+    el.style.zIndex = '9992';
+    const editing = state.editingId === o.id;
+    if (editing) {
+      let input = el.querySelector('input');
+      if (!input) {
+        el.textContent = '';
+        input = document.createElement('input');
+        input.value = o.text || '';
+        input.addEventListener('input', () => { o.text = input.value; renderShotsPanel(); scheduleSave(); });
+        input.addEventListener('blur', () => finishEdit());
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+        el.appendChild(input);
+        input.focus();
+        input.select();
+      }
+      el.style.pointerEvents = 'auto';
+    } else {
+      el.style.pointerEvents = 'none';
+      const title = (o.text && o.text.trim()) ? o.text.trim() : ('Shot ' + numLabel);
+      const want = 'SHOT ' + numLabel + (title.toLowerCase() === ('shot ' + numLabel) ? '' : (' · ' + title));
+      el.innerHTML = escapeHtml(want) + (linked ? '<span class="kf-trace-pill">TRACE</span>' : '');
+    }
+    seen.add(o.id);
+  });
+  for (const el of [...labelLayer.querySelectorAll('.keyframe-label')]) if (!seen.has(el.dataset.id)) el.remove();
+}
+function clipRayToBox(cx, cy, tx, ty, b) {
+  const dx = tx - cx, dy = ty - cy;
+  if (Math.hypot(dx, dy) < 1) return { x: cx, y: cy };
+  const hw = b.w / 2, hh = b.h / 2;
+  const sx = dx !== 0 ? Math.abs(hw / dx) : Infinity;
+  const sy = dy !== 0 ? Math.abs(hh / dy) : Infinity;
+  const t = Math.min(1, Math.min(sx, sy));
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+function syncShotPaths() {
+  if (!shotPathLayer) return;
+  shotPathLayer.innerHTML = '';
+  if (ui.presenting || !ui.showKeyframes) return;
+  const kfs = keyframesInOrder();
+  if (!kfs.length) return;
+  for (const sel of selectedObjs()) {
+    if (sel.type === 'keyframe' && sel.traceConnectorId) {
+      const conn = obj(sel.traceConnectorId);
+      if (conn && conn.type === 'connector' && layerVisible(conn)) {
+        const g = connectorGeom(conn);
+        const p = svgEl('path', {
+          d: pathFromGeom(g, 0, 0),
+          fill: 'none',
+          stroke: '#ffb000',
+          'stroke-width': String((conn.strokeWidth || 2) + 8),
+          'stroke-opacity': '0.28',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        });
+        shotPathLayer.appendChild(p);
+      }
+    }
+  }
+  if (kfs.length < 2) return;
+  for (let i = 0; i < kfs.length - 1; i++) {
+    const a = kfs[i], b = kfs[i + 1];
+    const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+    const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const hasTrace = !!(b.traceConnectorId && obj(b.traceConnectorId));
+    const col = hasTrace ? '#ffb000' : '#33e6ff';
+    let p0 = clipRayToBox(ca.x, ca.y, cb.x, cb.y, a);
+    let p1 = clipRayToBox(cb.x, cb.y, ca.x, ca.y, b);
+    if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 16) { p0 = ca; p1 = cb; }
+    const line = svgEl('line', {
+      x1: String(p0.x), y1: String(p0.y), x2: String(p1.x), y2: String(p1.y),
+      stroke: col, 'stroke-width': '2.5', 'stroke-dasharray': '10 6', 'stroke-opacity': '0.88'
+    });
+    shotPathLayer.appendChild(line);
+    const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+    const sz = 12;
+    const a1 = ang + Math.PI * 0.82, a2 = ang - Math.PI * 0.82;
+    const tri = [
+      p1.x + ',' + p1.y,
+      (p1.x + Math.cos(a1) * sz) + ',' + (p1.y + Math.sin(a1) * sz),
+      (p1.x + Math.cos(a2) * sz) + ',' + (p1.y + Math.sin(a2) * sz)
+    ].join(' ');
+    shotPathLayer.appendChild(svgEl('polygon', { points: tri, fill: col }));
+    const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
+    if (hasTrace) {
+      const rw = 52, rh = 18;
+      shotPathLayer.appendChild(svgEl('rect', {
+        x: String(mx - rw / 2), y: String(my - rh / 2), width: String(rw), height: String(rh),
+        fill: '#181002', stroke: '#ffb000', 'stroke-width': '1.2', rx: '2'
+      }));
+      const txt = svgEl('text', {
+        x: String(mx), y: String(my + 4), 'text-anchor': 'middle',
+        fill: '#ffb000', 'font-family': 'IBM Plex Mono, monospace', 'font-size': '10', 'font-weight': '700'
+      });
+      txt.textContent = 'TRACE';
+      shotPathLayer.appendChild(txt);
+    }
+  }
 }
 function handleCursor(name, rotation) {
   const order = ['ns-resize', 'nwse-resize', 'ew-resize', 'nesw-resize'];
@@ -4298,7 +4550,7 @@ function handleCursor(name, rotation) {
   const steps = Math.round((((rotation || 0) % 360) + 360) % 360 / 45);
   return order[(base[name] + steps) % 4];
 }
-function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'comment'); }
+function canRotate(o) { return !!(o && o.type !== 'connector' && o.type !== 'comment' && o.type !== 'keyframe'); }
 function renderSelection() {
   selLayer.innerHTML = '';
   const sels = selectedObjs();
@@ -4471,7 +4723,9 @@ function syncAll() {
   syncLabels();
   renderSelection();
   renderFramesPanel();
+  renderShotsPanel();
   renderLayersPanel();
+  document.body.classList.toggle('hide-keyframes', ui.presenting || !ui.showKeyframes);
   updateEmpty();
   drawMinimap();
   updateUndoUI();
@@ -4669,7 +4923,7 @@ function buildChrome() {
     ['sticky', 'Sticky note', 'N'], ['text', 'Text', 'T'], ['shape', 'Shapes', 'S'],
     ['connector', 'Connector', 'L'], ['pen', 'Pen', 'P'], ['highlighter', 'Highlighter', ''],
     ['eraser', 'Eraser', 'E'], ['sep'],
-    ['frame', 'Frame', 'F'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
+    ['frame', 'Frame', 'F'], ['keyframe', 'Keyframe Shot', 'K'], ['comment', 'Comment', 'C'], ['image', 'Upload file', ''],
     ['emoji', 'Emoji', ''], ['template', 'Templates', ''], ['sep'],
     ['ai', 'AI command', '/'], ['help', 'Shortcuts', '?']
   ];
@@ -5074,6 +5328,7 @@ function buildContextBar() {
   if (sels.some(o => ['sticky', 'text', 'shape', 'connector', 'draw'].includes(o.type))) html += labelBtn('make-default', 'Make default');
   html += revealStepControlHtml(sels);
   html += frameStepActionsHtml(sels);
+  html += keyframeActionsHtml(sels);
   html += iconBtn('dup', 'copy', 'Duplicate');
   html += iconBtn(sels.every(o => o.locked) ? 'unlock' : 'lock', 'lock', 'Lock');
   html += iconBtn('front', 'front', 'Bring to front');
@@ -5286,6 +5541,23 @@ function onContextClick(e) {
     toast(act === 'auto-steps' ? (count ? ('Ordered ' + count + (count === 1 ? ' object' : ' objects')) : 'Nothing in this frame to step') : 'Steps cleared');
     contextKey = '';
     updateContextBar();
+  } else if (act === 'kf-earlier' || act === 'kf-later') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf) moveKeyframeOrder(kf.id, act === 'kf-earlier' ? -1 : 1);
+  } else if (act === 'kf-trace-pick') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf) startTracePick(kf.id);
+  } else if (act === 'kf-trace-clear') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf && kf.traceConnectorId) {
+      mutate(() => { kf.traceConnectorId = ''; });
+      contextKey = '';
+      updateContextBar();
+      toast('Trace arrow cleared');
+    }
+  } else if (act === 'kf-preview') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf) previewKeyframeShot(kf);
   } else if (act.indexOf('align-obj-') === 0) alignObjects(act.slice(10));
 }
 function alignObjects(mode) {
@@ -5325,6 +5597,10 @@ function deleteIds(ids) {
     }
   }
   state.objects = state.objects.filter(o => !set.has(o.id));
+  for (const o of state.objects) {
+    if (o.type === 'keyframe' && o.traceConnectorId && set.has(o.traceConnectorId)) o.traceConnectorId = '';
+  }
+  renumberKeyframes();
   state.selection = state.selection.filter(id => !set.has(id));
   if (state.editingId && set.has(state.editingId)) state.editingId = null;
   scheduleGc();
@@ -5588,6 +5864,9 @@ function finishCreate(kind, x0, y0, x1, y1, shift) {
   } else if (kind === 'frame') {
     if (tiny) o = placeFrame(x0, y0, 360, 240);
     else o = placeFrame(x, y, w, h);
+  } else if (kind === 'keyframe') {
+    if (tiny) o = placeKeyframe(x0 - 320, y0 - 180, 640, 360);
+    else o = placeKeyframe(x, y, Math.max(40, w), Math.max(30, h));
   }
   endGesture();
   clearDraft();
@@ -6066,6 +6345,7 @@ function onPointerDown(e) {
   if (e.button !== 0) return;
   try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
   hoverBox.style.display = 'none';
+  if (tracePick) { pickTraceConnector(e); return; }
   if (linkPick) { pickLinkTarget(e); return; }
   if (liveEmbeds.size && !e.target.closest('.obj-embed.embed-live')) retireEmbeds();
   const dot = ui.tool === 'select' ? e.target.closest('.conn-dot') : null;
@@ -6077,13 +6357,13 @@ function onPointerDown(e) {
     startHandle(handle.dataset.h, wpt, e); return;
   }
   if (ui.presenting) return;
-  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'comment', 'emoji'].includes(ui.tool);
+  const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'keyframe', 'comment', 'emoji'].includes(ui.tool);
   if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'pen' || ui.tool === 'highlighter') { startPen(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'connector') startConnect(wpt, e);
-  else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame') {
+  else if (ui.tool === 'sticky' || ui.tool === 'text' || ui.tool === 'shape' || ui.tool === 'frame' || ui.tool === 'keyframe') {
     interaction = { type: 'create', pid: e.pointerId, kind: ui.tool, x0: wpt.x, y0: wpt.y, shift: e.shiftKey };
     if (ui.tool === 'shape') interaction.hidChrome = armDrawHide(e);
   } else if (ui.tool === 'comment') placeComment(wpt);
@@ -6424,6 +6704,7 @@ function onPointerMove(e) {
       refitAuto(draft); setDraft(draft);
     }
     else if (kind === 'frame') setDraft(previewBase('frame', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Frame', stroke: frameStroke(), strokeWidth: 2, fill: 'transparent' }));
+      else if (kind === 'keyframe') setDraft(previewBase('keyframe', { x, y, w: Math.max(8, w), h: Math.max(8, h), text: 'Shot', stroke: '#33E6FF', strokeWidth: 2, fill: 'transparent' }));
     showMeasure(Math.round(Math.max(w, 0)) + ' × ' + Math.round(Math.max(h, 0)), e.clientX, e.clientY);
   }
 }
@@ -7200,19 +7481,19 @@ function syncFullscreenButton() {
   b.title = on ? 'Exit full screen (Shift+F)' : 'Full screen (Shift+F)';
 }
 function revealStepOf(o) {
-  if (!o || o.type === 'frame') return 0;
+  if (!o || o.type === 'frame' || o.type === 'keyframe') return 0;
   const n = Math.round(+o.revealStep);
   if (!Number.isFinite(n) || n <= 0) return 0;
   return n > 99 ? 99 : n;
 }
 function setRevealStep(o, step) {
-  if (!o || o.type === 'frame') return;
+  if (!o || o.type === 'frame' || o.type === 'keyframe') return;
   const n = Math.round(+step);
   if (!Number.isFinite(n) || n <= 0) delete o.revealStep;
   else o.revealStep = n > 99 ? 99 : n;
 }
 function frameOfObject(o, seen) {
-  if (!o || o.type === 'frame') return null;
+  if (!o || o.type === 'frame' || o.type === 'keyframe') return null;
   const bag = seen || new Set();
   if (bag.has(o.id)) return null;
   bag.add(o.id);
@@ -7289,7 +7570,8 @@ function frameRevealSteps(frame) {
   return [...set].sort((a, b) => a - b);
 }
 function presentHides(o) {
-  if (!ui.presenting || !o || o.type === 'frame') return false;
+  if (!ui.presenting || !o || o.type === 'frame' || o.type === 'keyframe') return false;
+  if (ui.presentMode === 'keyframes') return false;
   const step = revealStepOf(o);
   if (step <= 0) return false;
   const frame = frameOfObject(o);
@@ -7778,10 +8060,10 @@ function startConnectorTraceRide(frame, step, connectors, stepTarget) {
   const vw = Math.max(1, viewport.clientWidth);
   const vh = Math.max(1, viewport.clientHeight);
   const hudOff = -16;
-  const frameCam = presentFrameCamera(frame);
+  const refZoom = frame ? presentFrameCamera(frame).zoom : Math.min(camera.zoom, stepTarget.zoom);
   const rideZoom = clamp(
-    Math.max(stepTarget.zoom * 1.25, frameCam.zoom * 2.1),
-    Math.max(ZMIN, frameCam.zoom * 1.15),
+    Math.max(stepTarget.zoom * 1.25, refZoom * 2.1),
+    Math.max(ZMIN, refZoom * 1.15),
     Math.min(ZMAX, Math.max(3.2, stepTarget.zoom))
   );
   const fromZoom = Math.max(ZMIN, camera.zoom);
@@ -7897,6 +8179,12 @@ function togglePresentCamMode() {
 
 function fitPresentFrame() {
   if (!ui.presenting) return;
+  if (ui.presentMode === 'keyframes') {
+    const kfs = keyframesInOrder();
+    const kf = kfs[ui.presentIndex];
+    if (kf) animatePresentCamera(cameraForBox(kf, 24), { dur: 650, mode: 'fit' });
+    return;
+  }
   const frames = framesInOrder();
   const frame = frames[ui.presentIndex];
   if (!frame) return;
@@ -7971,7 +8259,7 @@ function syncRevealBadges() {
   }
 }
 function revealStepControlHtml(sels) {
-  const targets = sels.filter(o => o.type !== 'frame');
+  const targets = sels.filter(o => o.type !== 'frame' && o.type !== 'keyframe');
   if (!targets.length) return '';
   const steps = targets.map(revealStepOf);
   const same = steps.every(s => s === steps[0]);
@@ -7998,6 +8286,178 @@ function writeRevealStep(step) {
 function framesInOrder() {
   return state.objects.filter(o => o.type === 'frame').sort((a, b) => (a.order || 0) - (b.order || 0) || a.x - b.x || a.y - b.y);
 }
+let tracePick = null;
+function allKeyframesInOrder() {
+  return state.objects.filter(o => o.type === 'keyframe').sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.id).localeCompare(String(b.id)));
+}
+function keyframesInOrder() {
+  return allKeyframesInOrder().filter(layerVisible);
+}
+function renumberKeyframes() {
+  const kfs = allKeyframesInOrder();
+  kfs.forEach((k, i) => { k.order = i + 1; });
+}
+function placeKeyframe(x, y, w, h, label) {
+  const n = allKeyframesInOrder().length + 1;
+  const o = makeBase('keyframe', {
+    x, y, w: Math.max(40, w), h: Math.max(30, h),
+    text: label || ('Shot ' + n),
+    order: n,
+    traceConnectorId: '',
+    fill: 'transparent',
+    stroke: '#33E6FF',
+    strokeWidth: 2,
+    parentId: null
+  });
+  addObject(o);
+  renumberKeyframes();
+  state.selection = [o.id];
+  return o;
+}
+function captureViewKeyframe() {
+  if (!activeLayerWritable()) { toast('Unlock layer to capture shot'); return null; }
+  const r = viewRect();
+  const padX = r.w * 0.03, padY = r.h * 0.03;
+  let created = null;
+  mutate(() => {
+    created = placeKeyframe(r.x + padX, r.y + padY, Math.max(60, r.w - padX * 2), Math.max(45, r.h - padY * 2));
+  });
+  if (created) {
+    ui.showKeyframes = true;
+    setFramesPanelTab('shots');
+    syncAll();
+    toast('Captured Shot ' + created.order);
+  }
+  return created;
+}
+function moveKeyframeOrder(id, dir) {
+  const kfs = allKeyframesInOrder();
+  kfs.forEach((k, i) => { k.order = i + 1; });
+  const i = kfs.findIndex(k => k.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= kfs.length) return;
+  mutate(() => {
+    const tmp = kfs[i].order;
+    kfs[i].order = kfs[j].order;
+    kfs[j].order = tmp;
+    renumberKeyframes();
+  });
+  contextKey = '';
+  updateContextBar();
+}
+function deleteKeyframe(id) {
+  const k = obj(id);
+  if (!k || k.type !== 'keyframe' || !canMutateObject(k)) return;
+  mutate(() => { deleteIds([id]); });
+}
+function toggleShowKeyframes(force) {
+  ui.showKeyframes = force == null ? !ui.showKeyframes : !!force;
+  document.body.classList.toggle('hide-keyframes', ui.presenting || !ui.showKeyframes);
+  if (!ui.showKeyframes) {
+    state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
+  }
+  syncLabels();
+  renderSelection();
+  renderShotsPanel();
+}
+function startTracePick(kfId) {
+  const kf = obj(kfId);
+  if (!kf || kf.type !== 'keyframe') return;
+  tracePick = { kfId: kf.id };
+  document.body.classList.add('trace-picking');
+  toast('Click any arrow on the board to trace into Shot ' + (kf.order || 1) + ', or Esc to cancel', 3600);
+}
+function cancelTracePick() {
+  tracePick = null;
+  document.body.classList.remove('trace-picking');
+}
+function pickTraceConnector(e) {
+  const kf = tracePick ? obj(tracePick.kfId) : null;
+  if (!kf || kf.type !== 'keyframe') { cancelTracePick(); return; }
+  const wpt = eventWorld(e);
+  let conn = hitStack(wpt.x, wpt.y, true).find(o => o.type === 'connector');
+  if (!conn) {
+    let best = null, bestD = 24 / Math.max(0.01, camera.zoom);
+    for (const o of state.objects) {
+      if (o.type !== 'connector' || !layerVisible(o)) continue;
+      const g = connectorGeom(o);
+      for (let i = 1; i < g.pts.length; i++) {
+        const d = distToSeg(wpt.x, wpt.y, g.pts[i - 1].x, g.pts[i - 1].y, g.pts[i].x, g.pts[i].y);
+        if (d < bestD) { bestD = d; best = o; }
+      }
+    }
+    conn = best;
+  }
+  if (!conn) {
+    toast('Click a connector arrow (or Esc to cancel)');
+    return;
+  }
+  cancelTracePick();
+  mutate(() => { kf.traceConnectorId = conn.id; });
+  state.selection = [kf.id];
+  contextKey = '';
+  syncAll();
+  updateContextBar();
+  toast('Linked arrow to Shot ' + (kf.order || 1));
+}
+function previewKeyframeShot(kf) {
+  if (!kf) return;
+  animatePresentCamera(cameraForBox(kf, 24), { dur: 660, mode: 'keyframe' });
+}
+function keyframeActionsHtml(sels) {
+  if (sels.length !== 1 || sels[0].type !== 'keyframe') return '';
+  const kf = sels[0];
+  const hasTrace = !!(kf.traceConnectorId && obj(kf.traceConnectorId));
+  return '<span class="vsep"></span>' +
+    '<span class="step-ctl">' +
+      '<button type="button" class="mini-btn" data-act="kf-earlier" title="Move shot earlier">‹</button>' +
+      '<span class="step-lab">SHOT ' + (kf.order || 1) + '</span>' +
+      '<button type="button" class="mini-btn" data-act="kf-later" title="Move shot later">›</button>' +
+    '</span>' +
+    '<button type="button" class="mini-btn text-act' + (hasTrace ? ' kf-linked' : '') + '" data-act="kf-trace-pick" title="Pick a connector arrow to trace into this shot">TRACE ARROW</button>' +
+    (hasTrace ? '<button type="button" class="mini-btn text-act" data-act="kf-trace-clear" title="Remove linked trace arrow">CLEAR TRACE</button>' : '') +
+    '<button type="button" class="mini-btn text-act" data-act="kf-preview" title="Preview camera framing for this shot">PREVIEW</button>';
+}
+function setFramesPanelTab(tab) {
+  ui.framesTab = tab === 'shots' ? 'shots' : 'frames';
+  const isShots = ui.framesTab === 'shots';
+  if ($('tabFrames')) $('tabFrames').classList.toggle('active', !isShots);
+  if ($('tabShots')) $('tabShots').classList.toggle('active', isShots);
+  if ($('framesList')) $('framesList').hidden = isShots;
+  if ($('shotsPane')) $('shotsPane').hidden = !isShots;
+  if (isShots) renderShotsPanel();
+  else renderFramesPanel();
+}
+function renderShotsPanel() {
+  const host = $('shotsList');
+  if (!host) return;
+  const visBtn = $('shotVisBtn');
+  if (visBtn) {
+    visBtn.textContent = ui.showKeyframes ? '[ SHOTS: ON ]' : '[ SHOTS: OFF ]';
+    visBtn.classList.toggle('on', !!ui.showKeyframes);
+  }
+  const kfs = allKeyframesInOrder();
+  const playBtn = $('shotPlayBtn');
+  if (playBtn) playBtn.disabled = !kfs.length;
+  if (!kfs.length) {
+    host.innerHTML = '<p style="color:#6b7280;font-size:13px;padding:10px">No keyframe shots yet. Press <b>K</b> and drag a viewfinder box, or click <b>+ Capture View</b> to lock the current screen.</p>';
+    return;
+  }
+  host.innerHTML = kfs.map((k, i) => {
+    const n = k.order || (i + 1);
+    const linked = !!(k.traceConnectorId && obj(k.traceConnectorId));
+    const active = state.selection.includes(k.id) || (ui.presenting && ui.presentMode === 'keyframes' && i === ui.presentIndex);
+    return '<div class="shot-item' + (active ? ' active' : '') + (linked ? ' has-trace' : '') + '" data-shot="' + k.id + '">' +
+      '<span class="shot-num">' + n + '</span>' +
+      '<div style="flex:1;min-width:0"><div class="nm">' + escapeHtml(k.text || ('Shot ' + n)) + (linked ? '<span class="shot-trace-tag">TRACE</span>' : '') + '</div>' +
+      '<div class="sub">' + Math.round(k.w) + ' × ' + Math.round(k.h) + '</div></div>' +
+      '<div class="ord">' +
+        '<button type="button" data-shot-ord="-1" data-id="' + k.id + '" title="Move earlier" aria-label="Earlier">' + icon('chevU', 14) + '</button>' +
+        '<button type="button" data-shot-ord="1" data-id="' + k.id + '" title="Move later" aria-label="Later">' + icon('chevD', 14) + '</button>' +
+        '<button type="button" data-shot-del="' + k.id + '" title="Delete shot" aria-label="Delete">×</button>' +
+      '</div></div>';
+  }).join('');
+}
 function renderFramesPanel() {
   const frames = framesInOrder();
   const host = $('framesList');
@@ -8017,21 +8477,31 @@ function moveFrameOrder(id, dir) {
   mutate(() => { const t = frames[i].order; frames[i].order = frames[j].order; frames[j].order = t; });
 }
 function startPresent() {
+  const kfs = keyframesInOrder();
   const frames = framesInOrder();
-  if (!frames.length) { toast('Add a frame to present'); return; }
+  if (!kfs.length && !frames.length) { toast('Add a frame or keyframe shot to present'); return; }
+  cancelTracePick();
   cancelPresentAnimations();
   stopConnectorTraces(true);
   ui.camBefore = { x: camera.x, y: camera.y, zoom: camera.zoom };
   ui.presenting = true;
+  ui.presentMode = kfs.length ? 'keyframes' : 'frames';
   ui.presentIndex = 0;
   ui.presentStep = 0;
   ui.presentPopMin = null;
   hoverRevealId = null;
   document.body.classList.add('is-presenting');
+  document.body.classList.toggle('present-keyframes', ui.presentMode === 'keyframes');
   document.body.classList.toggle('present-trace-on', !!ui.presentTraceOn);
   state.selection = [];
   closeTransient();
-  focusFrame(frames[0], 50);
+  if (ui.presentMode === 'keyframes') {
+    const cam0 = cameraForBox(kfs[0], 24);
+    camera.x = cam0.x; camera.y = cam0.y; camera.zoom = cam0.zoom;
+    updateCamera();
+  } else {
+    focusFrame(frames[0], 50);
+  }
   syncAll();
   updatePresentUI();
 }
@@ -8040,10 +8510,11 @@ function stopPresent() {
   stopConnectorTraces(true);
   presentSynth.stopAll();
   ui.presenting = false;
+  ui.presentMode = 'frames';
   ui.presentStep = 0;
   ui.presentPopMin = null;
   hoverRevealId = null;
-  document.body.classList.remove('is-presenting', 'present-trace-on');
+  document.body.classList.remove('is-presenting', 'present-keyframes', 'present-trace-on');
   $('presentShade').style.display = 'none';
   if (ui.camBefore) { camera.x = ui.camBefore.x; camera.y = ui.camBefore.y; camera.zoom = ui.camBefore.zoom; }
   updateCamera();
@@ -8051,6 +8522,35 @@ function stopPresent() {
 }
 function stepPresent(dir) {
   if (!ui.presenting) return;
+  if (ui.presentMode === 'keyframes') {
+    const kfs = keyframesInOrder();
+    if (!kfs.length) return;
+    const nextIdx = ui.presentIndex + (dir > 0 ? 1 : -1);
+    if (nextIdx < 0 || nextIdx >= kfs.length) return;
+    ui.presentIndex = nextIdx;
+    const targetKf = kfs[nextIdx];
+    const targetCam = cameraForBox(targetKf, 24);
+    stopConnectorTraces(true);
+    const conn = (dir > 0 && targetKf.traceConnectorId) ? obj(targetKf.traceConnectorId) : null;
+    if (conn && conn.type === 'connector' && layerVisible(conn) && ui.presentTraceOn && !prefersReducedMotion()) {
+      startConnectorTraceRide(null, 0, [conn], targetCam);
+      updatePresentUI();
+      return;
+    }
+    const vw = Math.max(1, viewport.clientWidth);
+    const curCx = (vw / 2 - camera.x) / Math.max(ZMIN, camera.zoom);
+    const curCy = (Math.max(1, viewport.clientHeight) / 2 - camera.y) / Math.max(ZMIN, camera.zoom);
+    const dstCx = targetKf.x + targetKf.w / 2, dstCy = targetKf.y + targetKf.h / 2;
+    const span = vw / Math.min(Math.max(ZMIN, camera.zoom), targetCam.zoom);
+    const isFar = Math.hypot(dstCx - curCx, dstCy - curCy) > span * 0.45;
+    animatePresentCamera(targetCam, { dur: isFar ? 780 : 700, arc: isFar, mode: 'keyframe' });
+    if (dir > 0) {
+      if (isFar) presentSynth.playTraceRideCue(1.9);
+      else presentSynth.playStepZoomCue();
+    }
+    updatePresentUI();
+    return;
+  }
   const frames = framesInOrder();
   if (!frames.length) return;
   ui.presentIndex = clamp(ui.presentIndex, 0, frames.length - 1);
@@ -8137,23 +8637,42 @@ function togglePresentSteps() {
   updatePresentUI();
 }
 function updatePresentUI() {
-  const frames = framesInOrder();
-  const f = frames[ui.presentIndex];
-  const prog = f ? presentProgress(f) : { shown: 0, total: 0, done: false, steps: [] };
+  const isKf = ui.presentMode === 'keyframes';
+  const kfs = isKf ? keyframesInOrder() : [];
+  const frames = isKf ? [] : framesInOrder();
   let label = 'Frames';
-  if (f) {
-    label = (f.text || 'Frame') + '  ·  FRAME ' + (ui.presentIndex + 1) + '/' + frames.length;
-    if (prog.total) label += '  ·  STEP ' + prog.shown + '/' + prog.total;
+  let atStart = false, atEnd = false;
+  let prog = { shown: 0, total: 0, done: false, steps: [] };
+  if (isKf) {
+    const kf = kfs[ui.presentIndex];
+    if (kf) {
+      const linked = !!(kf.traceConnectorId && obj(kf.traceConnectorId));
+      label = (kf.text || ('Shot ' + (ui.presentIndex + 1))) + '  ·  SHOT ' + (ui.presentIndex + 1) + '/' + kfs.length + (linked ? '  ·  TRACE' : '');
+    } else {
+      label = 'Shots';
+    }
+    atStart = ui.presentIndex <= 0;
+    atEnd = !kfs.length || ui.presentIndex >= kfs.length - 1;
+    $('presentPrev').title = 'Previous shot';
+    $('presentNext').title = 'Next shot';
+  } else {
+    const f = frames[ui.presentIndex];
+    prog = f ? presentProgress(f) : prog;
+    if (f) {
+      label = (f.text || 'Frame') + '  ·  FRAME ' + (ui.presentIndex + 1) + '/' + frames.length;
+      if (prog.total) label += '  ·  STEP ' + prog.shown + '/' + prog.total;
+    }
+    atStart = ui.presentIndex <= 0 && !(ui.presentStep > 0);
+    atEnd = !frames.length || (ui.presentIndex >= frames.length - 1 && (!prog.total || prog.done));
+    $('presentPrev').title = (ui.presentStep > 0) ? 'Previous step' : 'Previous frame';
+    $('presentNext').title = (prog.total && !prog.done) ? 'Next step' : 'Next frame';
   }
   $('presentTitle').textContent = label;
-  const atStart = ui.presentIndex <= 0 && !(ui.presentStep > 0);
-  const atEnd = !frames.length || (ui.presentIndex >= frames.length - 1 && (!prog.total || prog.done));
   $('presentPrev').disabled = atStart;
   $('presentNext').disabled = atEnd;
-  $('presentPrev').title = (ui.presentStep > 0) ? 'Previous step' : 'Previous frame';
-  $('presentNext').title = (prog.total && !prog.done) ? 'Next step' : 'Next frame';
   const camBtn = $('presentCam');
   if (camBtn) {
+    camBtn.hidden = isKf;
     const isAuto = ui.presentCamMode === 'auto';
     camBtn.textContent = isAuto ? '[ CAM: AUTO ]' : '[ CAM: FRAME ]';
     camBtn.classList.toggle('on', isAuto);
@@ -8170,12 +8689,13 @@ function updatePresentUI() {
   }
   const allBtn = $('presentAll');
   if (allBtn) {
-    allBtn.hidden = !prog.total;
+    allBtn.hidden = isKf || !prog.total;
     allBtn.textContent = prog.done ? '[ HIDE ]' : '[ ALL ]';
     allBtn.title = prog.done ? 'Hide stepped objects' : 'Reveal every step in this frame';
   }
   positionShade();
   renderFramesPanel();
+  renderShotsPanel();
 }
 function positionShade() {
   const shade = $('presentShade');
@@ -8229,6 +8749,7 @@ function onKeyDown(e) {
     if ($('aiImport') && !$('aiImport').classList.contains('hidden')) { closeAiImport(); return; }
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (linkDialogOpen()) { closeLinkDialog(); return; }
+    if (tracePick) { cancelTracePick(); toast('Trace arrow pick cancelled'); return; }
     if (linkPick) { cancelLinkPick(); toast('Link cancelled'); return; }
     if ($('shareMenu').classList.contains('open') || $('moreMenu').classList.contains('open')) {
       toggleShare(false);
@@ -8311,7 +8832,12 @@ function onKeyDown(e) {
   if (e.shiftKey && (e.key === '2' || e.code === 'Digit2') && state.selection.length) { zoomToFit(selectedObjs()); return; }
   if (!meta && !e.altKey && key === 'g') { e.preventDefault(); toggleGrid(); return; }
   if (!meta && !e.altKey && e.shiftKey && key === 'f') { e.preventDefault(); toggleFullscreen(); return; }
-  if (!meta && !e.altKey && !e.shiftKey && key === 'k') { e.preventDefault(); inkShortcut(); return; }
+  if (!meta && !e.altKey && !e.shiftKey && key === 'k') {
+    e.preventDefault();
+    if (typeof isPenInk === 'function' && selectedObjs().some(isPenInk)) inkShortcut();
+    else setTool('keyframe');
+    return;
+  }
   if (!meta && !e.altKey && !e.shiftKey && key === 'y') { e.preventDefault(); toggleLayersPanel(); return; }
   if (!meta && !e.altKey && !e.shiftKey && key === 'm') { e.preventDefault(); applyFocusMode(!focusMode); return; }
   if (meta || e.altKey) return;
@@ -10216,11 +10742,43 @@ function wire() {
     await openCloudBoard(data.id);
   });
   $('framesBtn').addEventListener('click', () => {
-    $('framesPanel').classList.toggle('open');
+    const panel = $('framesPanel');
+    const wasOpen = panel.classList.contains('open') && ui.framesTab === 'frames';
+    panel.classList.toggle('open', !wasOpen);
     $('templatesPanel').classList.remove('open');
     $('defaultsPanel').classList.remove('open');
     if (window.innerWidth < 760) $('layersPanel').classList.remove('open');
-    renderFramesPanel();
+    setFramesPanelTab('frames');
+  });
+  $('shotsBtn').addEventListener('click', () => {
+    const panel = $('framesPanel');
+    const wasOpen = panel.classList.contains('open') && ui.framesTab === 'shots';
+    panel.classList.toggle('open', !wasOpen);
+    $('templatesPanel').classList.remove('open');
+    $('defaultsPanel').classList.remove('open');
+    if (window.innerWidth < 760) $('layersPanel').classList.remove('open');
+    setFramesPanelTab('shots');
+  });
+  $('tabFrames').addEventListener('click', () => setFramesPanelTab('frames'));
+  $('tabShots').addEventListener('click', () => setFramesPanelTab('shots'));
+  $('shotCaptureBtn').addEventListener('click', () => captureViewKeyframe());
+  $('shotPlayBtn').addEventListener('click', () => startPresent());
+  $('shotVisBtn').addEventListener('click', () => toggleShowKeyframes());
+  $('shotsList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-shot-del]');
+    if (del) { deleteKeyframe(del.dataset.shotDel); return; }
+    const ord = e.target.closest('[data-shot-ord]');
+    if (ord) { moveKeyframeOrder(ord.dataset.id, +ord.dataset.shotOrd); return; }
+    const item = e.target.closest('[data-shot]');
+    if (!item) return;
+    const kf = obj(item.dataset.shot);
+    if (kf) {
+      if (!ui.showKeyframes) toggleShowKeyframes(true);
+      state.selection = [kf.id];
+      previewKeyframeShot(kf);
+      renderSelection();
+      renderShotsPanel();
+    }
   });
   $('framesClose').addEventListener('click', () => $('framesPanel').classList.remove('open'));
   $('layersBtn').addEventListener('click', () => toggleLayersPanel());
@@ -10312,7 +10870,7 @@ function wire() {
       if (field) { field.focus(); field.select(); }
       return;
     }
-    if (hasText(hit) || hit.type === 'frame') startEdit(hit);
+    if (hasText(hit) || hit.type === 'frame' || hit.type === 'keyframe') startEdit(hit);
   });
   viewport.addEventListener('contextmenu', (e) => {
     if (!viewport.contains(e.target)) return;
@@ -15131,6 +15689,120 @@ async function runSelfTest() {
       ui.presentSfxOn = keepP.sfxOn;
       state.objects = keepP.objects; state.selection = keepP.selection; state.nextId = keepP.nextId; state.nextZ = keepP.nextZ;
       camera.x = keepP.cam.x; camera.y = keepP.cam.y; camera.zoom = keepP.cam.zoom;
+      updateCamera();
+      syncAll();
+    }
+  }
+  // Visual Keyframe Shot Path: tool, + Capture View, auto-numbering, reorder, delete, TRACE ARROW link, edit toggle, Present mode & persistence
+  {
+    const keepK = {
+      objects: structuredClone(state.objects),
+      selection: state.selection.slice(),
+      nextId: state.nextId,
+      nextZ: state.nextZ,
+      undo: undoStack.slice(),
+      redo: redoStack.slice(),
+      cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
+      showKf: ui.showKeyframes,
+      traceOn: ui.presentTraceOn,
+      sfxOn: ui.presentSfxOn
+    };
+    try {
+      state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
+      undoStack = []; redoStack = [];
+      ui.showKeyframes = true;
+      ui.presentTraceOn = true;
+      ui.presentSfxOn = true;
+
+      const b1 = placeShape(80, 120, 420, 260);
+      b1.text = 'START HUB';
+      const b2 = placeShape(1500, 780, 240, 140);
+      b2.text = 'TARGET DETAIL';
+      const kConn = makeBase('connector', {
+        x: 0, y: 0, w: 20, h: 20,
+        lineType: 'elbow', stroke: '#FFB000', strokeWidth: 4, dashed: true, arrowEnd: true,
+        from: { type: 'obj', id: b1.id, anchor: 'r' },
+        to: { type: 'obj', id: b2.id, anchor: 'l' }
+      });
+      addObject(kConn);
+
+      state.selection = [];
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+      check(ui.tool === 'keyframe', 'keyframes: K hotkey selects keyframe tool');
+      setTool('select');
+
+      let s1, s2;
+      mutate(() => {
+        s1 = placeKeyframe(0, 0, 2000, 1100, 'Macro Board');
+        s2 = placeKeyframe(140, 180, 140, 80, 'Micro Detail');
+      });
+      camera.zoom = 1; camera.x = -1100; camera.y = -480; updateCamera();
+      const s3 = captureViewKeyframe();
+      check(s1.order === 1 && s2.order === 2 && s3 && s3.order === 3, 'keyframes: sequential auto-numbering 1, 2, 3');
+      check(keyframesInOrder().length === 3, 'keyframes: keyframesInOrder returns all 3 shots');
+
+      moveKeyframeOrder(s3.id, -1);
+      check(obj(s3.id).order === 2 && obj(s2.id).order === 3, 'keyframes: reorder swaps shot numbers cleanly');
+      moveKeyframeOrder(s3.id, 1);
+      check(obj(s2.id).order === 2 && obj(s3.id).order === 3, 'keyframes: reorder back restores 1, 2, 3');
+
+      state.selection = [s3.id];
+      contextKey = '';
+      updateContextBar();
+      check(!!contextBar.querySelector('[data-act="kf-trace-pick"]'), 'keyframes: context bar shows TRACE ARROW button');
+      mutate(() => { obj(s3.id).traceConnectorId = kConn.id; });
+      syncAll();
+      check(shotPathLayer.querySelectorAll('line').length === 2, 'keyframes: edit-mode camera path renders 2 directional legs for 3 shots');
+      check(shotPathLayer.textContent.indexOf('TRACE') >= 0, 'keyframes: traced leg shows TRACE badge on camera path');
+
+      toggleShowKeyframes(false);
+      check(!ui.showKeyframes && document.body.classList.contains('hide-keyframes') && shotPathLayer.children.length === 0, 'keyframes: edit-mode visibility toggle hides boxes and path');
+      toggleShowKeyframes(true);
+      check(ui.showKeyframes && !document.body.classList.contains('hide-keyframes') && shotPathLayer.querySelectorAll('line').length === 2, 'keyframes: edit-mode visibility toggle restores boxes and path');
+
+      const ser = sanitizeObject(JSON.parse(JSON.stringify(obj(s3.id))));
+      check(ser && ser.type === 'keyframe' && ser.order === 3 && ser.traceConnectorId === kConn.id, 'keyframes: sanitizeObject preserves keyframe order and traceConnectorId');
+
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes' && ui.presentIndex === 0, 'keyframes: Present mode enters keyframe shot mode at Shot 1');
+      check($('presentTitle').textContent.indexOf('SHOT 1/3') >= 0, 'keyframes: Present HUD displays SHOT 1/3');
+      check(document.body.classList.contains('hide-keyframes') && shotPathLayer.children.length === 0 && getComputedStyle(elMap.get(s1.id)).display === 'none', 'keyframes: all keyframe boxes and path guides are hidden in Present mode');
+      const s1Zoom = camera.zoom;
+
+      stepPresent(1);
+      const stKf2 = presentAnimState();
+      check(ui.presentIndex === 1 && $('presentTitle').textContent.indexOf('SHOT 2/3') >= 0, 'keyframes: advancing moves to Shot 2');
+      check(stKf2.camAnim && stKf2.camAnim.target.zoom > s1Zoom * 3, 'keyframes: tiny Shot 2 zooms dramatically tighter than huge Shot 1');
+
+      stepPresent(1);
+      const stKf3 = presentAnimState();
+      check(ui.presentIndex === 2 && $('presentTitle').textContent.indexOf('SHOT 3/3') >= 0, 'keyframes: advancing moves to Shot 3');
+      check(activeTraces.has(kConn.id) && stKf3.traceRide && stKf3.traceRide.connectorId === kConn.id, 'keyframes: traced shot triggers Follow-the-Tip Trace Cam and live connector trace');
+      check(presentSynth.lastCue && presentSynth.lastCue.kind === 'trace-ride', 'keyframes: traced shot triggers 80s synth trace-ride cue');
+
+      stepPresent(-1);
+      check(ui.presentIndex === 1 && !presentTraceRide, 'keyframes: stepping backward cancels trace ride and returns to Shot 2');
+
+      stopPresent();
+      check(!ui.presenting && ui.presentMode === 'frames', 'keyframes: stopPresent exits keyframe mode cleanly');
+
+      deleteKeyframe(s2.id);
+      check(keyframesInOrder().length === 2 && obj(s1.id).order === 1 && obj(s3.id).order === 2, 'keyframes: deleting Shot 2 re-sequences remaining shots to 1, 2');
+      undo();
+      check(keyframesInOrder().length === 3 && obj(s2.id).order === 2 && obj(s3.id).order === 3, 'keyframes: undo restores deleted keyframe and original numbering');
+      redo();
+      check(keyframesInOrder().length === 2 && obj(s3.id).order === 2, 'keyframes: redo re-deletes keyframe and re-sequences');
+    } finally {
+      if (ui.presenting) stopPresent();
+      cancelTracePick();
+      cancelPresentAnimations();
+      stopConnectorTraces(true);
+      ui.showKeyframes = keepK.showKf;
+      ui.presentTraceOn = keepK.traceOn;
+      ui.presentSfxOn = keepK.sfxOn;
+      state.objects = keepK.objects; state.selection = keepK.selection; state.nextId = keepK.nextId; state.nextZ = keepK.nextZ;
+      undoStack = keepK.undo; redoStack = keepK.redo;
+      camera.x = keepK.cam.x; camera.y = keepK.cam.y; camera.zoom = keepK.cam.zoom;
       updateCamera();
       syncAll();
     }
