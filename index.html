@@ -491,7 +491,12 @@ try {
   .tpl-preview i, .pv i { position: absolute; border-radius: 2px; }
   #presentBar {
     display: none; position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70;
-    align-items: center; gap: 8px; padding: 6px 8px;
+    align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px;
+    width: max-content; max-width: calc(100vw - 24px);
+  }
+  #presentBar .text-btn.on {
+    border-color: var(--fg); color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--fg);
   }
   body.is-presenting #presentBar { display: flex; }
   body.is-presenting #toolbar, body.is-presenting #topLeft, body.is-presenting #topRight,
@@ -505,17 +510,30 @@ try {
     font-weight: 700; min-width: 120px; max-width: min(70vw, 720px); text-align: center; font-size: 14px;
     letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  body.is-presenting .obj { transition: opacity 180ms steps(3, end); }
+  body.is-presenting .obj { transition: opacity 240ms ease-out; }
+  body.is-presenting .obj.type-connector { transition: opacity 120ms ease-out; }
   body.is-presenting .obj.reveal-wait,
   body.is-presenting .obj.reveal-wait * { pointer-events: none !important; }
   @keyframes dos-reveal {
-    from { opacity: 0; filter: contrast(1.8) brightness(1.7); }
-    to { opacity: 1; filter: none; }
+    0% { opacity: 0; scale: 0.94; filter: contrast(1.6) brightness(1.5); }
+    55% { opacity: 1; scale: 1.012; filter: contrast(1.15) brightness(1.12); }
+    100% { opacity: 1; scale: 1; filter: none; }
   }
-  body.is-presenting .obj.reveal-pop { animation: dos-reveal 180ms steps(3, end); }
+  body.is-presenting .obj.reveal-pop { animation: dos-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes conn-flow {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  body.is-presenting.present-trace-on .obj.type-connector.conn-dashed:not(.reveal-wait):not(.tracing) path.conn-path {
+    animation: conn-flow 1.1s linear infinite;
+  }
+  .obj.type-connector .trace-halo { pointer-events: none; opacity: 0.42; }
+  .obj.type-connector .trace-spark { pointer-events: none; filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 12px currentColor); }
   @media (prefers-reduced-motion: reduce) {
-    body.is-presenting .obj { transition: none; }
+    body.is-presenting .obj,
+    body.is-presenting .obj.type-connector { transition: none; }
     body.is-presenting .obj.reveal-pop { animation: none; }
+    body.is-presenting.present-trace-on .obj.type-connector.conn-dashed path.conn-path { animation: none; }
   }
   #shortcuts {
     display: none; position: fixed; inset: 0; z-index: 80; background: rgba(18, 20, 28, 0.35);
@@ -1273,6 +1291,10 @@ try {
   <button type="button" class="icon-btn" id="presentPrev" title="Previous step">‹</button>
   <div id="presentTitle">Frame</div>
   <button type="button" class="icon-btn" id="presentNext" title="Next step">›</button>
+  <button type="button" class="text-btn" id="presentCam" title="Toggle auto-zoom camera (Z)">[ CAM: AUTO ]</button>
+  <button type="button" class="text-btn" id="presentFit" title="Fit whole frame (0)">[ FIT ]</button>
+  <button type="button" class="text-btn" id="presentTrace" title="Toggle live connector trace animations (T)">[ TRACE: ON ]</button>
+  <button type="button" class="text-btn" id="presentSfx" title="Toggle 80s synth soundtrack stings (M)">[ SFX: ON ]</button>
   <button type="button" class="text-btn" id="presentAll" hidden title="Reveal every step in this frame">[ ALL ]</button>
   <button type="button" class="text-btn" id="presentExit">Exit</button>
 </div>
@@ -1614,7 +1636,8 @@ const ui = {
   tool: 'select', shape: 'rect', stickyColor: '#FFF9B1', penColor: '#33FF66', penWidth: 3,
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
-  presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null
+  presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null,
+  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true
 };
 let undoStack = [];
 let redoStack = [];
@@ -3405,13 +3428,14 @@ function connectorGeom(o) {
     const a1 = ang + Math.PI * 0.82, a2 = ang - Math.PI * 0.82;
     return [tip, { x: tip.x + Math.cos(a1) * size, y: tip.y + Math.sin(a1) * size }, { x: tip.x + Math.cos(a2) * size, y: tip.y + Math.sin(a2) * size }];
   }
-  if (o.arrowEnd !== false && pts.length >= 2) arrows.push(head(pts[pts.length - 1], pts[pts.length - 2]));
-  if (o.arrowStart && pts.length >= 2) arrows.push(head(pts[0], pts[1]));
+  const arrowKinds = [];
+  if (o.arrowEnd !== false && pts.length >= 2) { arrows.push(head(pts[pts.length - 1], pts[pts.length - 2])); arrowKinds.push('end'); }
+  if (o.arrowStart && pts.length >= 2) { arrows.push(head(pts[0], pts[1])); arrowKinds.push('start'); }
   const all = pts.concat.apply(pts, arrows);
   const bb = boundsOfPts(all.length ? all : [{ x: 0, y: 0 }]);
   const pad = (o.strokeWidth || 2) + 6;
   bb.x -= pad; bb.y -= pad; bb.w += pad * 2; bb.h += pad * 2;
-  return { kind, pts, c1, c2, arrows, bbox: bb };
+  return { kind, pts, c1, c2, arrows, arrowKinds, bbox: bb };
 }
 function commitConnectorBox(o) {
   const b = connectorGeom(o).bbox;
@@ -3424,6 +3448,88 @@ function pathFromGeom(g, ox, oy) {
     return 'M ' + P[0].x + ' ' + P[0].y + ' C ' + (g.c1.x - ox) + ' ' + (g.c1.y - oy) + ' ' + (g.c2.x - ox) + ' ' + (g.c2.y - oy) + ' ' + P[P.length - 1].x + ' ' + P[P.length - 1].y;
   }
   return P.map((p, i) => (i ? 'L ' : 'M ') + p.x + ' ' + p.y).join(' ');
+}
+function connectorPathLength(g) {
+  if (!g || !g.pts || g.pts.length < 2) return 0;
+  if (g.kind === 'curved' && g.c1 && g.c2) {
+    const p0 = g.pts[0], p3 = g.pts[g.pts.length - 1];
+    let len = 0, prev = p0;
+    const steps = 24;
+    for (let i = 1; i <= steps; i++) {
+      const pt = cubic(p0, g.c1, g.c2, p3, i / steps);
+      len += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+      prev = pt;
+    }
+    return len;
+  }
+  let len = 0;
+  for (let i = 1; i < g.pts.length; i++) {
+    len += Math.hypot(g.pts[i].x - g.pts[i - 1].x, g.pts[i].y - g.pts[i - 1].y);
+  }
+  return len;
+}
+function partialConnectorGeom(g, ox, oy, progress) {
+  const p = clamp(progress == null ? 1 : progress, 0, 1);
+  if (!g || !g.pts || !g.pts.length) return { d: '', tip: { x: ox, y: oy }, start: { x: ox, y: oy }, length: 0 };
+  const start = g.pts[0];
+  const end = g.pts[g.pts.length - 1];
+  const totalLen = connectorPathLength(g);
+  if (p >= 1 || g.pts.length < 2 || totalLen < 0.001) {
+    return { d: pathFromGeom(g, ox, oy), tip: end, start, length: totalLen };
+  }
+  if (p <= 0) {
+    return { d: 'M ' + (start.x - ox) + ' ' + (start.y - oy), tip: start, start, length: totalLen };
+  }
+  if (g.kind === 'curved' && g.c1 && g.c2) {
+    const p0 = start, p1 = g.c1, p2 = g.c2, p3 = end;
+    const steps = 24;
+    const cum = [0];
+    let prev = p0, acc = 0;
+    for (let i = 1; i <= steps; i++) {
+      const pt = cubic(p0, p1, p2, p3, i / steps);
+      acc += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+      cum.push(acc);
+      prev = pt;
+    }
+    const target = p * acc;
+    let t = p;
+    for (let i = 1; i <= steps; i++) {
+      if (cum[i] >= target) {
+        const seg = cum[i] - cum[i - 1];
+        const frac = seg > 1e-6 ? (target - cum[i - 1]) / seg : 0;
+        t = ((i - 1) + frac) / steps;
+        break;
+      }
+    }
+    const lerp = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    const q0 = lerp(p0, p1, t), q1 = lerp(p1, p2, t), q2 = lerp(p2, p3, t);
+    const r0 = lerp(q0, q1, t), r1 = lerp(q1, q2, t);
+    const s = lerp(r0, r1, t);
+    const d = 'M ' + (p0.x - ox) + ' ' + (p0.y - oy) +
+      ' C ' + (q0.x - ox) + ' ' + (q0.y - oy) +
+      ' ' + (r0.x - ox) + ' ' + (r0.y - oy) +
+      ' ' + (s.x - ox) + ' ' + (s.y - oy);
+    return { d, tip: s, start, length: totalLen };
+  }
+  const target = p * totalLen;
+  let acc = 0;
+  const out = [{ x: start.x, y: start.y }];
+  let tip = start;
+  for (let i = 1; i < g.pts.length; i++) {
+    const a = g.pts[i - 1], b = g.pts[i];
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (acc + seg >= target) {
+      const frac = seg > 1e-6 ? (target - acc) / seg : 0;
+      tip = { x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac };
+      out.push(tip);
+      break;
+    }
+    out.push(b);
+    tip = b;
+    acc += seg;
+  }
+  const d = out.map((pt, i) => (i ? 'L ' : 'M ') + (pt.x - ox) + ' ' + (pt.y - oy)).join(' ');
+  return { d, tip, start, length: totalLen };
 }
 function distToSeg(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
@@ -4042,8 +4148,10 @@ function patchObjEl(o, el) {
     const svg = el.querySelector('svg');
     svg.setAttribute('viewBox', '0 0 ' + o.w + ' ' + o.h);
     svg.style.width = '100%'; svg.style.height = '100%'; svg.style.overflow = 'visible';
-    let path = svg.querySelector('path');
+    el.classList.toggle('conn-dashed', !!o.dashed);
+    let path = svg.querySelector('path.conn-path') || svg.querySelector('path');
     if (!path) { path = svgEl('path'); svg.appendChild(path); }
+    path.setAttribute('class', 'conn-path');
     path.setAttribute('d', pathFromGeom(g, o.x, o.y));
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', o.stroke || '#1C1E24');
@@ -4052,12 +4160,20 @@ function patchObjEl(o, el) {
     path.setAttribute('stroke-linejoin', 'round');
     if (o.dashed) path.setAttribute('stroke-dasharray', '7 5'); else path.removeAttribute('stroke-dasharray');
     svg.querySelectorAll('polygon').forEach(n => n.remove());
-    for (const tri of g.arrows) {
+    for (let ai = 0; ai < g.arrows.length; ai++) {
+      const tri = g.arrows[ai];
       const poly = svgEl('polygon', {
         points: tri.map(p => (p.x - o.x) + ',' + (p.y - o.y)).join(' '),
-        fill: o.stroke || '#1C1E24'
+        fill: o.stroke || '#1C1E24',
+        'data-arrow': (g.arrowKinds && g.arrowKinds[ai]) || 'end'
       });
       svg.appendChild(poly);
+    }
+    const tr = activeTraces.get(o.id);
+    if (tr && !tr.done && ui.presenting) applyConnectorTraceVisual(o, el, tr.progress);
+    else {
+      el.classList.remove('tracing');
+      svg.querySelectorAll('.trace-spark, .trace-halo').forEach(n => n.remove());
     }
     let label = el.querySelector('.conn-label');
     if (o.text) {
@@ -4625,7 +4741,7 @@ function buildChrome() {
     ['Double-click', 'Edit text or add a sticky'],
     ['/ or Ctrl/Cmd + K', 'AI command bar'],
     ['[ MORE ]', 'Copy AI Prompt, or Import AI JSON'],
-    ['Present', 'Space, click, → or ↓ reveals the next step. ← ↑ or Backspace goes back. [ ALL ] shows every step.'],
+    ['Present', 'Space, Enter, click, scroll, → or ↓ reveals the next step. ← ↑ or Backspace goes back. Z toggles Auto-Zoom, 0 fits frame, T toggles Trace, M toggles 80s SFX, Ctrl+scroll zooms, drag pans, [ ALL ] shows every step.'],
     ['?', 'Show this help'], ['Esc', 'Close tool options, cancel, or deselect'],
     ['Ctrl/Cmd + click, or the link mark', 'Open a link'], ['Long-press', 'Object menu with a pen or finger']
   ].map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table><p style="color:#6b7280;font-size:13px">Boards autosave in this browser. Use Share to export PNG, SVG, or JSON.</p>';
@@ -5915,7 +6031,7 @@ function onPointerDown(e) {
       closeTransient();
       if (state.editingId) finishEdit();
       try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
-      interaction = { type: 'present', pid: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+      interaction = { type: 'present', pid: e.pointerId, sx: e.clientX, sy: e.clientY, cx: camera.x, cy: camera.y, moved: false };
       return;
     }
   }
@@ -6168,7 +6284,16 @@ function onPointerMove(e) {
     return;
   }
   if (interaction.type === 'present') {
-    if (Math.hypot(e.clientX - interaction.sx, e.clientY - interaction.sy) > 8) interaction.moved = true;
+    const dx = e.clientX - interaction.sx, dy = e.clientY - interaction.sy;
+    if (!interaction.moved && Math.hypot(dx, dy) > 8) {
+      interaction.moved = true;
+      cancelPresentAnimations();
+    }
+    if (interaction.moved) {
+      camera.x = interaction.cx + dx;
+      camera.y = interaction.cy + dy;
+      updateCamera();
+    }
     return;
   }
   const wpt = eventWorld(e);
@@ -7194,12 +7319,625 @@ function applyRevealVisibility(o, el) {
   if (hidden) el.setAttribute('aria-hidden', 'true');
   else if (el.getAttribute('aria-hidden') === 'true') el.removeAttribute('aria-hidden');
 }
+const activeTraces = new Map();
+let traceRafId = 0;
+let presentCamAnim = null;
+let presentTraceRide = null;
+let presentWheelCooldownUntil = 0;
+
+function prefersReducedMotion() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (err) {
+    return false;
+  }
+}
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// Procedural 80s VHS educational synth engine (pure Web Audio API, zero external files)
+const presentSynth = {
+  ctx: null,
+  master: null,
+  lastCue: null,
+  cueCount: 0,
+  stepPhase: 0,
+  canStartAudio() {
+    try {
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
+    } catch (err) {}
+    return true;
+  },
+  ensure() {
+    if (!ui.presentSfxOn) return null;
+    if (!this.canStartAudio()) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      if (!this.ctx) {
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.16;
+        this.master.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === 'suspended') {
+        const p = this.ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+      if (this.ctx.state !== 'running') return null;
+      return this.ctx;
+    } catch (err) {
+      return null;
+    }
+  },
+  stopAll() {
+    if (!this.ctx || !this.master) return;
+    try {
+      const now = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(0.0001, now, 0.025);
+      setTimeout(() => {
+        if (this.ctx && this.master && ui.presentSfxOn) {
+          try { this.master.gain.setTargetAtTime(0.16, this.ctx.currentTime, 0.03); } catch (e) {}
+        }
+      }, 90);
+    } catch (err) {}
+  },
+  playTraceRideCue(durSec) {
+    if (!ui.presentSfxOn) return false;
+    const dur = clamp(durSec || 2.2, 1.6, 3.0);
+    this.lastCue = { kind: 'trace-ride', dur, at: performance.now() };
+    this.cueCount += 1;
+    const ctx = this.ensure();
+    if (!ctx) return true;
+    try {
+      const now = ctx.currentTime + 0.01;
+      const chords = [
+        [261.63, 329.63, 392.00, 493.88, 587.33],
+        [220.00, 261.63, 329.63, 392.00, 493.88],
+        [174.61, 220.00, 261.63, 329.63, 392.00],
+        [196.00, 246.94, 293.66, 392.00, 440.00]
+      ];
+      const notes = chords[(this.stepPhase++) % chords.length];
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.linearRampToValueAtTime(0.9, now + 0.28);
+      bus.gain.setValueAtTime(0.85, now + Math.max(0.4, dur - 0.65));
+      bus.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(520, now);
+      lp.frequency.exponentialRampToValueAtTime(2100, now + dur * 0.45);
+      lp.frequency.exponentialRampToValueAtTime(640, now + dur);
+      lp.connect(bus);
+      bus.connect(this.master);
+
+      for (let i = 0; i < 4; i++) {
+        const freq = notes[i];
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc1.type = 'sawtooth';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq, now);
+        osc1.detune.setValueAtTime(-6, now);
+        osc2.detune.setValueAtTime(6, now);
+        g.gain.value = 0.085;
+        osc1.connect(g);
+        osc2.connect(g);
+        g.connect(lp);
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + dur + 0.05);
+        osc2.stop(now + dur + 0.05);
+      }
+
+      const arpNotes = [notes[0] * 2, notes[1] * 2, notes[2] * 2, notes[3] * 2, notes[4] * 2, notes[2] * 2];
+      const stepGap = Math.min(0.2, (dur - 0.45) / arpNotes.length);
+      for (let i = 0; i < arpNotes.length; i++) {
+        const t0 = now + 0.14 + i * stepGap;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(arpNotes[i], t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.14, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(t0);
+        osc.stop(t0 + 0.46);
+      }
+
+      const len = Math.max(1, Math.floor(ctx.sampleRate * Math.min(1.2, dur * 0.6)));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.35;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(360, now);
+      bp.frequency.exponentialRampToValueAtTime(1400, now + dur * 0.38);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(0.035, now + 0.25);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(1.2, dur * 0.6));
+      noise.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.master);
+      noise.start(now);
+    } catch (err) {}
+    return true;
+  },
+  playStepZoomCue() {
+    if (!ui.presentSfxOn) return false;
+    this.lastCue = { kind: 'step-zoom', dur: 0.62, at: performance.now() };
+    this.cueCount += 1;
+    const ctx = this.ensure();
+    if (!ctx) return true;
+    try {
+      const now = ctx.currentTime + 0.01;
+      const roots = [261.63, 293.66, 329.63, 392.00];
+      const root = roots[(this.stepPhase++) % roots.length];
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1350, now);
+      lp.frequency.exponentialRampToValueAtTime(520, now + 0.6);
+      lp.connect(this.master);
+
+      const freqs = [root, root * 1.5, root * 2];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = i === 2 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freqs[i], now + i * 0.035);
+        osc.detune.setValueAtTime(i === 1 ? 5 : -4, now);
+        g.gain.setValueAtTime(0.0001, now + i * 0.035);
+        g.gain.linearRampToValueAtTime(i === 2 ? 0.09 : 0.12, now + i * 0.035 + 0.055);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(now + i * 0.035);
+        osc.stop(now + 0.66);
+      }
+    } catch (err) {}
+    return true;
+  }
+};
+
+function applyConnectorTraceVisual(o, el, progress) {
+  if (!o || o.type !== 'connector' || !el) return null;
+  const svg = el.querySelector('svg');
+  if (!svg) return null;
+  const g = connectorGeom(o);
+  const p = clamp(progress == null ? 1 : progress, 0, 1);
+  const part = partialConnectorGeom(g, o.x, o.y, p);
+  const path = svg.querySelector('path.conn-path') || svg.querySelector('path');
+  if (path) path.setAttribute('d', part.d);
+  const tracing = p < 1;
+  el.classList.toggle('tracing', tracing);
+
+  const polys = svg.querySelectorAll('polygon');
+  polys.forEach(poly => {
+    const kind = poly.getAttribute('data-arrow') || 'end';
+    if (!tracing) {
+      poly.style.opacity = '1';
+    } else if (kind === 'start') {
+      poly.style.opacity = p > 0.05 ? '1' : '0';
+    } else {
+      const a = clamp((p - 0.88) / 0.12, 0, 1);
+      poly.style.opacity = String(a);
+    }
+  });
+  const label = el.querySelector('.conn-label');
+  if (label) {
+    label.style.opacity = tracing ? String(clamp((p - 0.55) / 0.35, 0, 1)) : '1';
+  }
+
+  let halo = svg.querySelector('circle.trace-halo');
+  let spark = svg.querySelector('circle.trace-spark');
+  if (tracing && p > 0.005) {
+    const color = o.stroke || '#33FF66';
+    const sw = Math.max(2, o.strokeWidth || 2);
+    const lx = part.tip.x - o.x;
+    const ly = part.tip.y - o.y;
+    if (!halo) {
+      halo = svgEl('circle', { class: 'trace-halo', fill: color });
+      svg.appendChild(halo);
+    }
+    if (!spark) {
+      spark = svgEl('circle', { class: 'trace-spark', fill: '#ffffff', stroke: color, 'stroke-width': '2' });
+      svg.appendChild(spark);
+    }
+    halo.setAttribute('cx', String(lx));
+    halo.setAttribute('cy', String(ly));
+    halo.setAttribute('r', String(sw * 2.6 + 4));
+    halo.setAttribute('fill', color);
+    spark.setAttribute('cx', String(lx));
+    spark.setAttribute('cy', String(ly));
+    spark.setAttribute('r', String(sw * 1.15 + 2.2));
+    spark.setAttribute('stroke', color);
+    spark.style.color = color;
+  } else {
+    if (halo) halo.remove();
+    if (spark) spark.remove();
+  }
+  return part.tip;
+}
+
+function stopConnectorTraces(restore) {
+  if (traceRafId) { cancelAnimationFrame(traceRafId); traceRafId = 0; }
+  if (restore) {
+    for (const id of activeTraces.keys()) {
+      const o = obj(id);
+      const el = elMap.get(id);
+      if (o && el) applyConnectorTraceVisual(o, el, 1);
+    }
+  }
+  activeTraces.clear();
+}
+
+function tickConnectorTraces(now) {
+  traceRafId = 0;
+  let anyActive = false;
+  for (const [id, tr] of [...activeTraces.entries()]) {
+    const o = obj(id);
+    const el = elMap.get(id);
+    if (!o || !el || !ui.presenting || presentHides(o)) {
+      if (o && el) applyConnectorTraceVisual(o, el, 1);
+      activeTraces.delete(id);
+      continue;
+    }
+    const raw = clamp((now - tr.t0) / Math.max(1, tr.dur), 0, 1);
+    const eased = tr.ride ? easeInOutCubic(raw) : easeOutCubic(raw);
+    tr.raw = raw;
+    tr.progress = eased;
+    tr.tip = applyConnectorTraceVisual(o, el, eased);
+    if (raw >= 1) {
+      tr.done = true;
+      tr.progress = 1;
+      applyConnectorTraceVisual(o, el, 1);
+      activeTraces.delete(id);
+    } else {
+      anyActive = true;
+    }
+  }
+  if (anyActive) traceRafId = requestAnimationFrame(tickConnectorTraces);
+}
+
+function startConnectorTraces(connectors, opts) {
+  opts = opts || {};
+  if (!connectors || !connectors.length) return;
+  const instant = !!opts.instant || !ui.presentTraceOn || prefersReducedMotion();
+  const dur = opts.dur || 640;
+  const now = performance.now();
+  for (const o of connectors) {
+    commitConnectorBox(o);
+    const el = elMap.get(o.id);
+    if (!el) continue;
+    if (instant) {
+      activeTraces.delete(o.id);
+      applyConnectorTraceVisual(o, el, 1);
+      continue;
+    }
+    const tip = applyConnectorTraceVisual(o, el, 0.01);
+    activeTraces.set(o.id, {
+      id: o.id,
+      t0: now,
+      dur: opts.durFor ? opts.durFor(o) : dur,
+      raw: 0,
+      progress: 0.01,
+      tip,
+      ride: !!opts.ride,
+      done: false
+    });
+  }
+  if (activeTraces.size && !traceRafId) {
+    traceRafId = requestAnimationFrame(tickConnectorTraces);
+  }
+}
+
+function cancelPresentAnimations() {
+  glideToken++;
+  presentCamAnim = null;
+  presentTraceRide = null;
+}
+
+function presentFrameCamera(frame) {
+  if (!frame) return { x: camera.x, y: camera.y, zoom: camera.zoom };
+  return cameraForBox(frame, 50);
+}
+
+function presentStepObjects(frame, step) {
+  if (!frame || !(step > 0)) return [];
+  const out = [];
+  for (const o of state.objects) {
+    if (!layerVisible(o)) continue;
+    if (revealStepOf(o) === step && belongsToFrame(o, frame)) {
+      if (o.type === 'connector') commitConnectorBox(o);
+      out.push(o);
+    }
+  }
+  return out;
+}
+
+function presentStepCamera(frame, step) {
+  if (!frame || !(step > 0)) return presentFrameCamera(frame);
+  const objs = presentStepObjects(frame, step);
+  if (!objs.length) return presentFrameCamera(frame);
+  const b = unionAabb(objs);
+  const m = clamp(Math.max(b.w, b.h) * 0.12, 18, 64);
+  const box = { x: b.x - m, y: b.y - m, w: b.w + m * 2, h: b.h + m * 2 };
+  const vw = Math.max(1, viewport.clientWidth);
+  const vh = Math.max(1, viewport.clientHeight);
+  const hudBottom = 68;
+  const padX = clamp(vw * 0.08, 48, 120);
+  const padY = clamp(vh * 0.08, 48, 100);
+  const availW = Math.max(120, vw - padX * 2);
+  const availH = Math.max(120, vh - padY * 2 - hudBottom * 0.5);
+  const frameCam = presentFrameCamera(frame);
+  const rawZ = Math.min(availW / Math.max(1, box.w), availH / Math.max(1, box.h));
+  const minZ = Math.max(ZMIN, frameCam.zoom * 0.92);
+  const maxZ = Math.min(ZMAX, Math.max(6, frameCam.zoom * 16));
+  const z = clamp(rawZ, minZ, maxZ);
+  const cyOff = -hudBottom * 0.25;
+  return {
+    zoom: z,
+    x: (vw - box.w * z) / 2 - box.x * z,
+    y: (vh - box.h * z) / 2 + cyOff - box.y * z,
+    box
+  };
+}
+
+function animatePresentCamera(target, opts) {
+  opts = opts || {};
+  const token = ++glideToken;
+  presentTraceRide = null;
+  if (!target) { presentCamAnim = null; return; }
+  if (opts.instant || prefersReducedMotion()) {
+    camera.x = target.x;
+    camera.y = target.y;
+    camera.zoom = clamp(target.zoom, ZMIN, ZMAX);
+    presentCamAnim = null;
+    updateCamera();
+    return;
+  }
+  const vw = Math.max(1, viewport.clientWidth);
+  const vh = Math.max(1, viewport.clientHeight);
+  const from = { x: camera.x, y: camera.y, zoom: Math.max(ZMIN, camera.zoom) };
+  const to = { x: target.x, y: target.y, zoom: clamp(target.zoom, ZMIN, ZMAX) };
+  const cx0 = (vw / 2 - from.x) / from.zoom;
+  const cy0 = (vh / 2 - from.y) / from.zoom;
+  const cx1 = (vw / 2 - to.x) / to.zoom;
+  const cy1 = (vh / 2 - to.y) / to.zoom;
+  const lz0 = Math.log(from.zoom);
+  const lz1 = Math.log(to.zoom);
+  let arcDip = 0;
+  if (opts.arc) {
+    const dist = Math.hypot(cx1 - cx0, cy1 - cy0);
+    const span = vw / Math.min(from.zoom, to.zoom);
+    if (dist > span * 0.35) {
+      arcDip = -clamp(Math.log(1 + dist / Math.max(200, span)) * 0.38, 0.14, 0.65);
+    }
+  }
+  const t0 = performance.now();
+  const dur = opts.dur || (opts.arc ? 760 : 700);
+  presentCamAnim = {
+    token,
+    mode: opts.arc ? 'frame-fly' : (opts.mode || 'step'),
+    from,
+    target: to,
+    t0,
+    dur,
+    progress: 0
+  };
+  function step(now) {
+    if (token !== glideToken) {
+      if (presentCamAnim && presentCamAnim.token === token) presentCamAnim = null;
+      return;
+    }
+    const raw = clamp((now - t0) / dur, 0, 1);
+    const e = easeInOutCubic(raw);
+    const cx = cx0 + (cx1 - cx0) * e;
+    const cy = cy0 + (cy1 - cy0) * e;
+    const lz = lz0 + (lz1 - lz0) * e + (arcDip ? Math.sin(Math.PI * raw) * arcDip : 0);
+    const z = clamp(Math.exp(lz), ZMIN, ZMAX);
+    camera.zoom = z;
+    camera.x = vw / 2 - cx * z;
+    camera.y = vh / 2 - cy * z;
+    if (presentCamAnim && presentCamAnim.token === token) presentCamAnim.progress = raw;
+    updateCamera();
+    if (raw < 1) requestAnimationFrame(step);
+    else if (presentCamAnim && presentCamAnim.token === token) presentCamAnim = null;
+  }
+  requestAnimationFrame(step);
+}
+
+function startConnectorTraceRide(frame, step, connectors, stepTarget) {
+  let lead = connectors[0];
+  let leadLen = 0;
+  for (const c of connectors) {
+    const l = connectorPathLength(connectorGeom(c));
+    if (l >= leadLen) { leadLen = l; lead = c; }
+  }
+  const traceDur = clamp(950 + leadLen * 0.55, 1100, 1600);
+  const settleDur = 560;
+  startConnectorTraces(connectors, { dur: traceDur, ride: true });
+
+  const token = ++glideToken;
+  presentCamAnim = null;
+  const vw = Math.max(1, viewport.clientWidth);
+  const vh = Math.max(1, viewport.clientHeight);
+  const hudOff = -16;
+  const frameCam = presentFrameCamera(frame);
+  const rideZoom = clamp(
+    Math.max(stepTarget.zoom * 1.25, frameCam.zoom * 2.1),
+    Math.max(ZMIN, frameCam.zoom * 1.15),
+    Math.min(ZMAX, Math.max(3.2, stepTarget.zoom))
+  );
+  const fromZoom = Math.max(ZMIN, camera.zoom);
+  const startCx = (vw / 2 - camera.x) / fromZoom;
+  const startCy = (vh / 2 + hudOff - camera.y) / fromZoom;
+  const lz0 = Math.log(fromZoom);
+  const lzRide = Math.log(rideZoom);
+  const toCx = (vw / 2 - stepTarget.x) / stepTarget.zoom;
+  const toCy = (vh / 2 - stepTarget.y) / stepTarget.zoom;
+  const lzTo = Math.log(Math.max(ZMIN, stepTarget.zoom));
+  const t0 = performance.now();
+  const leadGeom = connectorGeom(lead);
+  const initTip = leadGeom.pts[0] || { x: startCx, y: startCy };
+
+  presentTraceRide = {
+    token,
+    connectorId: lead.id,
+    phase: 'riding',
+    progress: 0,
+    tip: { x: initTip.x, y: initTip.y },
+    rideZoom,
+    target: stepTarget,
+    t0,
+    traceDur,
+    settleDur
+  };
+  presentSynth.playTraceRideCue((traceDur + settleDur) / 1000);
+
+  let settleFrom = null;
+  function stepRide(now) {
+    if (token !== glideToken || !ui.presenting) {
+      if (presentTraceRide && presentTraceRide.token === token) presentTraceRide = null;
+      return;
+    }
+    const elapsed = now - t0;
+    if (elapsed <= traceDur) {
+      const raw = clamp(elapsed / traceDur, 0, 1);
+      const eased = easeInOutCubic(raw);
+      const g = connectorGeom(lead);
+      const part = partialConnectorGeom(g, lead.x, lead.y, eased);
+      const tip = part.tip;
+      const lockIn = easeOutCubic(clamp(raw / 0.24, 0, 1));
+      const zoomIn = easeInOutCubic(clamp(raw / 0.34, 0, 1));
+      const cx = startCx + (tip.x - startCx) * lockIn;
+      const cy = startCy + (tip.y - startCy) * lockIn;
+      const z = clamp(Math.exp(lz0 + (lzRide - lz0) * zoomIn), ZMIN, ZMAX);
+      camera.zoom = z;
+      camera.x = vw / 2 - cx * z;
+      camera.y = vh / 2 + hudOff - cy * z;
+      if (presentTraceRide && presentTraceRide.token === token) {
+        presentTraceRide.phase = 'riding';
+        presentTraceRide.progress = raw;
+        presentTraceRide.tip = { x: tip.x, y: tip.y };
+      }
+      updateCamera();
+      requestAnimationFrame(stepRide);
+      return;
+    }
+    if (!settleFrom) {
+      const curZ = Math.max(ZMIN, camera.zoom);
+      settleFrom = {
+        cx: (vw / 2 - camera.x) / curZ,
+        cy: (vh / 2 - camera.y) / curZ,
+        lz: Math.log(curZ)
+      };
+    }
+    const sRaw = clamp((elapsed - traceDur) / settleDur, 0, 1);
+    const se = easeInOutCubic(sRaw);
+    const cx = settleFrom.cx + (toCx - settleFrom.cx) * se;
+    const cy = settleFrom.cy + (toCy - settleFrom.cy) * se;
+    const z = clamp(Math.exp(settleFrom.lz + (lzTo - settleFrom.lz) * se), ZMIN, ZMAX);
+    camera.zoom = z;
+    camera.x = vw / 2 - cx * z;
+    camera.y = vh / 2 - cy * z;
+    if (presentTraceRide && presentTraceRide.token === token) {
+      presentTraceRide.phase = 'settling';
+      presentTraceRide.progress = 1;
+      presentTraceRide.settleProgress = sRaw;
+    }
+    updateCamera();
+    if (sRaw < 1) requestAnimationFrame(stepRide);
+    else if (presentTraceRide && presentTraceRide.token === token) presentTraceRide = null;
+  }
+  requestAnimationFrame(stepRide);
+}
+
+function presentAnimState() {
+  return {
+    camMode: ui.presentCamMode,
+    traceOn: ui.presentTraceOn,
+    sfxOn: ui.presentSfxOn,
+    camAnim: presentCamAnim ? { ...presentCamAnim } : null,
+    traceRide: presentTraceRide ? { ...presentTraceRide } : null,
+    activeTraceIds: [...activeTraces.keys()],
+    lastCue: presentSynth.lastCue ? { ...presentSynth.lastCue } : null,
+    cueCount: presentSynth.cueCount
+  };
+}
+
+function togglePresentCamMode() {
+  ui.presentCamMode = ui.presentCamMode === 'auto' ? 'frame' : 'auto';
+  updatePresentUI();
+  if (!ui.presenting) return;
+  const frames = framesInOrder();
+  const frame = frames[ui.presentIndex];
+  if (!frame) return;
+  if (ui.presentCamMode === 'frame' || !(ui.presentStep > 0)) {
+    animatePresentCamera(presentFrameCamera(frame), { dur: 660, mode: 'frame' });
+  } else {
+    animatePresentCamera(presentStepCamera(frame, ui.presentStep), { dur: 680, mode: 'step' });
+  }
+}
+
+function fitPresentFrame() {
+  if (!ui.presenting) return;
+  const frames = framesInOrder();
+  const frame = frames[ui.presentIndex];
+  if (!frame) return;
+  animatePresentCamera(presentFrameCamera(frame), { dur: 650, mode: 'fit' });
+}
+
+function togglePresentTrace() {
+  ui.presentTraceOn = !ui.presentTraceOn;
+  document.body.classList.toggle('present-trace-on', ui.presenting && ui.presentTraceOn);
+  if (!ui.presentTraceOn) stopConnectorTraces(true);
+  updatePresentUI();
+}
+
+function togglePresentSfx() {
+  ui.presentSfxOn = !ui.presentSfxOn;
+  if (!ui.presentSfxOn) presentSynth.stopAll();
+  updatePresentUI();
+}
+
 function refreshPresentVisibility() {
+  const revealedConns = [];
+  const frame = framesInOrder()[ui.presentIndex];
   for (const o of state.objects) {
     const el = elMap.get(o.id);
-    if (el) applyRevealVisibility(o, el);
+    if (!el) continue;
+    const prevMin = ui.presentPopMin;
+    applyRevealVisibility(o, el);
+    if (o.type === 'connector') {
+      if (presentHides(o)) {
+        if (activeTraces.has(o.id)) {
+          activeTraces.delete(o.id);
+          applyConnectorTraceVisual(o, el, 1);
+        }
+      } else if (prevMin != null && frame && belongsToFrame(o, frame)) {
+        const step = revealStepOf(o);
+        if (step > prevMin && step <= (ui.presentStep || 0)) revealedConns.push(o);
+      }
+    }
   }
   ui.presentPopMin = null;
+  return revealedConns;
 }
 function presentProgress(frame) {
   const steps = frameRevealSteps(frame);
@@ -7281,6 +8019,8 @@ function moveFrameOrder(id, dir) {
 function startPresent() {
   const frames = framesInOrder();
   if (!frames.length) { toast('Add a frame to present'); return; }
+  cancelPresentAnimations();
+  stopConnectorTraces(true);
   ui.camBefore = { x: camera.x, y: camera.y, zoom: camera.zoom };
   ui.presenting = true;
   ui.presentIndex = 0;
@@ -7288,6 +8028,7 @@ function startPresent() {
   ui.presentPopMin = null;
   hoverRevealId = null;
   document.body.classList.add('is-presenting');
+  document.body.classList.toggle('present-trace-on', !!ui.presentTraceOn);
   state.selection = [];
   closeTransient();
   focusFrame(frames[0], 50);
@@ -7295,11 +8036,14 @@ function startPresent() {
   updatePresentUI();
 }
 function stopPresent() {
+  cancelPresentAnimations();
+  stopConnectorTraces(true);
+  presentSynth.stopAll();
   ui.presenting = false;
   ui.presentStep = 0;
   ui.presentPopMin = null;
   hoverRevealId = null;
-  document.body.classList.remove('is-presenting');
+  document.body.classList.remove('is-presenting', 'present-trace-on');
   $('presentShade').style.display = 'none';
   if (ui.camBefore) { camera.x = ui.camBefore.x; camera.y = ui.camBefore.y; camera.zoom = ui.camBefore.zoom; }
   updateCamera();
@@ -7318,16 +8062,31 @@ function stepPresent(dir) {
     if (next != null) {
       ui.presentPopMin = cur;
       ui.presentStep = next;
-      refreshPresentVisibility();
+      const revealedConns = refreshPresentVisibility();
+      const stepTarget = presentStepCamera(frame, next);
+      if (ui.presentCamMode === 'auto') {
+        if (revealedConns.length && ui.presentTraceOn && !prefersReducedMotion()) {
+          startConnectorTraceRide(frame, next, revealedConns, stepTarget);
+        } else {
+          if (revealedConns.length) startConnectorTraces(revealedConns, { dur: 640 });
+          animatePresentCamera(stepTarget, { dur: 700, mode: 'step' });
+          presentSynth.playStepZoomCue();
+        }
+      } else {
+        if (revealedConns.length) startConnectorTraces(revealedConns, { dur: 640 });
+        presentSynth.playStepZoomCue();
+      }
       updatePresentUI();
       return;
     }
     if (ui.presentIndex >= frames.length - 1) return;
+    stopConnectorTraces(true);
     ui.presentIndex += 1;
     ui.presentStep = 0;
     ui.presentPopMin = null;
-    focusFrame(frames[ui.presentIndex], 50);
     refreshPresentVisibility();
+    animatePresentCamera(presentFrameCamera(frames[ui.presentIndex]), { dur: 780, arc: true });
+    presentSynth.playTraceRideCue(1.9);
     updatePresentUI();
     return;
   }
@@ -7337,16 +8096,23 @@ function stepPresent(dir) {
     ui.presentStep = prev;
     ui.presentPopMin = null;
     refreshPresentVisibility();
+    if (ui.presentCamMode === 'auto') {
+      const target = prev > 0 ? presentStepCamera(frame, prev) : presentFrameCamera(frame);
+      animatePresentCamera(target, { dur: 680, mode: prev > 0 ? 'step' : 'frame' });
+    }
     updatePresentUI();
     return;
   }
   if (ui.presentIndex <= 0) return;
+  stopConnectorTraces(true);
   ui.presentIndex -= 1;
-  const prevSteps = frameRevealSteps(frames[ui.presentIndex]);
+  const prevFrame = frames[ui.presentIndex];
+  const prevSteps = frameRevealSteps(prevFrame);
   ui.presentStep = prevSteps.length ? prevSteps[prevSteps.length - 1] : 0;
   ui.presentPopMin = null;
-  focusFrame(frames[ui.presentIndex], 50);
   refreshPresentVisibility();
+  animatePresentCamera(presentFrameCamera(prevFrame), { dur: 780, arc: true });
+  presentSynth.playTraceRideCue(1.9);
   updatePresentUI();
 }
 function togglePresentSteps() {
@@ -7356,14 +8122,18 @@ function togglePresentSteps() {
   if (!frame) return;
   const prog = presentProgress(frame);
   if (!prog.total) return;
+  stopConnectorTraces(true);
   if (prog.done) {
     ui.presentStep = 0;
     ui.presentPopMin = null;
+    refreshPresentVisibility();
   } else {
     ui.presentPopMin = ui.presentStep || 0;
     ui.presentStep = prog.steps[prog.steps.length - 1];
+    const revealedConns = refreshPresentVisibility();
+    if (revealedConns.length) startConnectorTraces(revealedConns, { dur: 650 });
   }
-  refreshPresentVisibility();
+  animatePresentCamera(presentFrameCamera(frame), { dur: 680, mode: 'frame' });
   updatePresentUI();
 }
 function updatePresentUI() {
@@ -7382,6 +8152,22 @@ function updatePresentUI() {
   $('presentNext').disabled = atEnd;
   $('presentPrev').title = (ui.presentStep > 0) ? 'Previous step' : 'Previous frame';
   $('presentNext').title = (prog.total && !prog.done) ? 'Next step' : 'Next frame';
+  const camBtn = $('presentCam');
+  if (camBtn) {
+    const isAuto = ui.presentCamMode === 'auto';
+    camBtn.textContent = isAuto ? '[ CAM: AUTO ]' : '[ CAM: FRAME ]';
+    camBtn.classList.toggle('on', isAuto);
+  }
+  const trBtn = $('presentTrace');
+  if (trBtn) {
+    trBtn.textContent = ui.presentTraceOn ? '[ TRACE: ON ]' : '[ TRACE: OFF ]';
+    trBtn.classList.toggle('on', !!ui.presentTraceOn);
+  }
+  const sfxBtn = $('presentSfx');
+  if (sfxBtn) {
+    sfxBtn.textContent = ui.presentSfxOn ? '[ SFX: ON ]' : '[ SFX: OFF ]';
+    sfxBtn.classList.toggle('on', !!ui.presentSfxOn);
+  }
   const allBtn = $('presentAll');
   if (allBtn) {
     allBtn.hidden = !prog.total;
@@ -7469,8 +8255,14 @@ function onKeyDown(e) {
     state.selection = []; renderSelection(); return;
   }
   if (ui.presenting) {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); stepPresent(1); }
+    const pk = e.key.toLowerCase();
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stepPresent(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); stepPresent(-1); }
+    else if (pk === 'z') { e.preventDefault(); togglePresentCamMode(); }
+    else if (e.key === '0') { e.preventDefault(); fitPresentFrame(); }
+    else if (pk === 't') { e.preventDefault(); togglePresentTrace(); }
+    else if (pk === 'm') { e.preventDefault(); togglePresentSfx(); }
+    else if (pk === 'a') { e.preventDefault(); togglePresentSteps(); }
     return;
   }
   if (e.code === 'Space' && !typingTarget(e.target)) {
@@ -9454,6 +10246,10 @@ function wire() {
   $('presentBtn').addEventListener('click', startPresent);
   $('presentPrev').addEventListener('click', () => stepPresent(-1));
   $('presentNext').addEventListener('click', () => stepPresent(1));
+  $('presentCam').addEventListener('click', togglePresentCamMode);
+  $('presentFit').addEventListener('click', fitPresentFrame);
+  $('presentTrace').addEventListener('click', togglePresentTrace);
+  $('presentSfx').addEventListener('click', togglePresentSfx);
   $('presentAll').addEventListener('click', togglePresentSteps);
   $('presentExit').addEventListener('click', stopPresent);
   $('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') $('shortcuts').classList.remove('open'); });
@@ -9467,6 +10263,22 @@ function wire() {
   window.addEventListener('pointercancel', onPointerUp);
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (ui.presenting) {
+      if (e.ctrlKey || e.metaKey) {
+        cancelPresentAnimations();
+        const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+        zoomAt(e.clientX, e.clientY, Math.exp(-delta * 0.0018));
+        return;
+      }
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      if (Math.abs(delta) < 4) return;
+      const now = performance.now();
+      if (now < presentWheelCooldownUntil) return;
+      presentWheelCooldownUntil = now + 400;
+      stepPresent(delta > 0 ? 1 : -1);
+      return;
+    }
+    cancelPresentAnimations();
     if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
       const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       camera.x -= dx;
@@ -14129,6 +14941,197 @@ async function runSelfTest() {
       state.objects = keep.objects; state.selection = keep.selection; state.nextId = keep.nextId; state.nextZ = keep.nextZ;
       undoStack = keep.undo; redoStack = keep.redo; ui.tool = keep.tool;
       camera.x = keep.cam.x; camera.y = keep.cam.y; camera.zoom = keep.cam.zoom; updateCamera();
+      syncAll();
+    }
+  }
+  // Animated Present Mode: macro-to-micro camera, follow-the-tip trace cam, live connector traces, wheel step, and 80s synth SFX
+  {
+    const keepP = {
+      objects: structuredClone(state.objects),
+      selection: state.selection.slice(),
+      nextId: state.nextId,
+      nextZ: state.nextZ,
+      cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
+      camMode: ui.presentCamMode,
+      traceOn: ui.presentTraceOn,
+      sfxOn: ui.presentSfxOn
+    };
+    try {
+      state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
+      ui.presentCamMode = 'auto';
+      ui.presentTraceOn = true;
+      ui.presentSfxOn = true;
+      presentWheelCooldownUntil = 0;
+
+      const f1 = placeFrame(0, 0, 2000, 1200);
+      f1.text = 'Macro Map';
+      f1.order = 0;
+      const huge = placeShape(80, 120, 1600, 800, 'rect');
+      huge.text = 'HUGE OVERVIEW';
+      setRevealStep(huge, 1);
+
+      const tinyA = placeShape(200, 300, 80, 44, 'rect');
+      tinyA.text = 'TINY A';
+      setRevealStep(tinyA, 2);
+
+      const tinyB = placeShape(1680, 960, 90, 48, 'rect');
+      tinyB.text = 'TINY B';
+      setRevealStep(tinyB, 3);
+
+      const connStraight = makeBase('connector', {
+        x: 0, y: 0, w: 20, h: 20,
+        parentId: f1.id,
+        lineType: 'straight',
+        stroke: '#33FF66',
+        strokeWidth: 3,
+        arrowEnd: true,
+        from: { type: 'obj', id: tinyA.id, anchor: 'r' },
+        to: { type: 'obj', id: tinyB.id, anchor: 'l' }
+      });
+      addObject(connStraight);
+      setRevealStep(connStraight, 3);
+
+      const connElbow = makeBase('connector', {
+        x: 0, y: 0, w: 20, h: 20,
+        parentId: f1.id,
+        lineType: 'elbow',
+        stroke: '#FFB000',
+        strokeWidth: 3,
+        dashed: true,
+        arrowEnd: true,
+        from: { type: 'obj', id: tinyA.id, anchor: 'b' },
+        to: { type: 'obj', id: tinyB.id, anchor: 't' }
+      });
+      addObject(connElbow);
+      setRevealStep(connElbow, 4);
+
+      const connCurved = makeBase('connector', {
+        x: 0, y: 0, w: 20, h: 20,
+        parentId: f1.id,
+        lineType: 'curved',
+        stroke: '#33E6FF',
+        strokeWidth: 3,
+        arrowEnd: true,
+        from: { type: 'obj', id: tinyA.id, anchor: 't' },
+        to: { type: 'obj', id: tinyB.id, anchor: 'r' }
+      });
+      addObject(connCurved);
+      setRevealStep(connCurved, 4);
+
+      const f2 = placeFrame(3200, 1800, 1200, 800);
+      f2.text = 'Far Frame';
+      f2.order = 1;
+      const f2Node = placeShape(3500, 2050, 160, 80, 'rect');
+      f2Node.text = 'ARRIVED';
+      setRevealStep(f2Node, 1);
+
+      syncAll();
+
+      for (const c of [connStraight, connElbow, connCurved]) {
+        commitConnectorBox(c);
+        const g = connectorGeom(c);
+        const p0 = partialConnectorGeom(g, c.x, c.y, 0);
+        const p5 = partialConnectorGeom(g, c.x, c.y, 0.5);
+        const p1 = partialConnectorGeom(g, c.x, c.y, 1);
+        check(connectorPathLength(g) > 100, 'animated present: connector has positive path length (' + c.lineType + ')');
+        check(Math.hypot(p0.tip.x - g.pts[0].x, p0.tip.y - g.pts[0].y) < 1, 'animated present: partialConnectorGeom(0) starts at origin (' + c.lineType + ')');
+        check(Math.hypot(p1.tip.x - g.pts[g.pts.length - 1].x, p1.tip.y - g.pts[g.pts.length - 1].y) < 1, 'animated present: partialConnectorGeom(1) ends at destination (' + c.lineType + ')');
+        check(Math.hypot(p5.tip.x - p0.tip.x, p5.tip.y - p0.tip.y) > 50 && Math.hypot(p5.tip.x - p1.tip.x, p5.tip.y - p1.tip.y) > 50, 'animated present: partialConnectorGeom(0.5) is midway along path (' + c.lineType + ')');
+      }
+
+      const macroCam = presentFrameCamera(f1);
+      const hugeCam = presentStepCamera(f1, 1);
+      const tinyCam = presentStepCamera(f1, 2);
+      check(tinyCam.zoom > hugeCam.zoom * 3, 'animated present: tiny item target zoom is dramatically higher than huge item (' + tinyCam.zoom.toFixed(2) + ' vs ' + hugeCam.zoom.toFixed(2) + ')');
+      check(hugeCam.zoom >= macroCam.zoom * 0.9, 'animated present: huge item stays near macro overview zoom');
+
+      startPresent();
+      check($('presentCam').textContent === '[ CAM: AUTO ]', 'animated present: CAM starts in AUTO mode');
+      check($('presentSfx').textContent === '[ SFX: ON ]', 'animated present: SFX starts ON');
+      check($('presentTrace').textContent === '[ TRACE: ON ]', 'animated present: TRACE starts ON');
+
+      const cuesBefore = presentSynth.cueCount;
+      stepPresent(1);
+      check(ui.presentStep === 1 && presentAnimState().camAnim && presentAnimState().camAnim.mode === 'step', 'animated present: step 1 starts smooth step camera animation');
+      check(presentSynth.cueCount === cuesBefore + 1 && presentSynth.lastCue.kind === 'step-zoom', 'animated present: non-connector step triggers step-zoom synth cue');
+
+      stepPresent(1);
+      const st2 = presentAnimState();
+      check(ui.presentStep === 2 && st2.camAnim && st2.camAnim.target.zoom > hugeCam.zoom * 3, 'animated present: step 2 targets high zoom for tiny item');
+
+      stepPresent(1);
+      const st3Start = presentAnimState();
+      check(ui.presentStep === 3 && activeTraces.has(connStraight.id), 'animated present: step 3 starts live connector trace');
+      check(activeTraces.get(connStraight.id).progress < 1, 'animated present: connector trace starts at progress < 1');
+      check(st3Start.traceRide && st3Start.traceRide.connectorId === connStraight.id && st3Start.traceRide.phase === 'riding', 'animated present: follow-the-tip trace cam actively rides the extending connector');
+      check(presentSynth.lastCue && presentSynth.lastCue.kind === 'trace-ride', 'animated present: connector trace ride triggers trace-ride 80s synth cue');
+
+      const startTip = { ...st3Start.traceRide.tip };
+      const startCamX = camera.x, startCamY = camera.y;
+      await new Promise(r => setTimeout(r, 480));
+      const trMid = activeTraces.get(connStraight.id);
+      const rideMid = presentTraceRide;
+      check(!trMid || trMid.progress > 0.08, 'animated present: connector trace advances over time');
+      if (rideMid && rideMid.phase === 'riding') {
+        check(Math.hypot(rideMid.tip.x - startTip.x, rideMid.tip.y - startTip.y) > 80, 'animated present: follow-the-tip cam tracks moving tip coordinates mid-trace');
+        check(Math.hypot(camera.x - startCamX, camera.y - startCamY) > 15, 'animated present: camera actively pans while riding the arrow tip');
+      }
+
+      await new Promise(r => setTimeout(r, 1300));
+      check(!activeTraces.has(connStraight.id), 'animated present: connector trace completes and cleans up');
+      check(!elMap.get(connStraight.id).classList.contains('tracing'), 'animated present: tracing class clears at completion');
+
+      stepPresent(1);
+      check(activeTraces.has(connElbow.id) && activeTraces.has(connCurved.id), 'animated present: elbow and curved connectors both start live traces');
+
+      $('presentAll').click();
+      check(ui.presentStep === 0 && !presentTraceRide && activeTraces.size === 0, 'animated present: ALL/HIDE cancels active trace-ride and restores macro overview');
+      check(presentAnimState().camAnim && Math.abs(presentAnimState().camAnim.target.zoom - macroCam.zoom) < 0.02, 'animated present: returning to step 0 targets macro frame zoom');
+
+      $('presentCam').click();
+      check(ui.presentCamMode === 'frame' && $('presentCam').textContent === '[ CAM: FRAME ]', 'animated present: CAM button toggles to FRAME mode');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
+      check(ui.presentCamMode === 'auto' && $('presentCam').textContent === '[ CAM: AUTO ]', 'animated present: Z hotkey toggles back to AUTO mode');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+      check(!ui.presentSfxOn && $('presentSfx').textContent === '[ SFX: OFF ]', 'animated present: M hotkey toggles SFX OFF');
+      const mutedCueCount = presentSynth.cueCount;
+      stepPresent(1);
+      check(presentSynth.cueCount === mutedCueCount, 'animated present: muted SFX does not fire cues');
+      $('presentSfx').click();
+      check(ui.presentSfxOn && $('presentSfx').textContent === '[ SFX: ON ]', 'animated present: SFX button toggles back ON');
+
+      presentWheelCooldownUntil = 0;
+      const stepBeforeWheel = ui.presentStep;
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+      check(ui.presentStep > stepBeforeWheel, 'animated present: wheel down advances one step');
+      const stepAfterFirstWheel = ui.presentStep;
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+      check(ui.presentStep === stepAfterFirstWheel, 'animated present: rapid second wheel is debounced');
+      const zoomBeforeCtrlWheel = camera.zoom;
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, clientX: 400, clientY: 300, bubbles: true, cancelable: true }));
+      check(camera.zoom > zoomBeforeCtrlWheel && ui.presentStep === stepAfterFirstWheel, 'animated present: Ctrl+wheel zooms manually without changing step');
+
+      $('presentAll').click();
+      stepPresent(1);
+      const flyState = presentAnimState();
+      check(ui.presentIndex === 1 && flyState.camAnim && flyState.camAnim.mode === 'frame-fly', 'animated present: advancing to next frame triggers frame-fly camera glide');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+      check(presentAnimState().camAnim && presentAnimState().camAnim.mode === 'fit', 'animated present: 0 hotkey triggers frame fit');
+
+      stopPresent();
+      check(!presentCamAnim && !presentTraceRide && activeTraces.size === 0, 'animated present: stopPresent cleans up all camera and trace animations');
+    } finally {
+      if (ui.presenting) stopPresent();
+      cancelPresentAnimations();
+      stopConnectorTraces(true);
+      ui.presentCamMode = keepP.camMode;
+      ui.presentTraceOn = keepP.traceOn;
+      ui.presentSfxOn = keepP.sfxOn;
+      state.objects = keepP.objects; state.selection = keepP.selection; state.nextId = keepP.nextId; state.nextZ = keepP.nextZ;
+      camera.x = keepP.cam.x; camera.y = keepP.cam.y; camera.zoom = keepP.cam.zoom;
+      updateCamera();
       syncAll();
     }
   }
