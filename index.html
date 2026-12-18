@@ -11,6 +11,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <script>
 try {
+  var wbHash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  var wbSearch = new URLSearchParams(location.search || '');
+  if (wbHash.get('type') === 'recovery' || wbSearch.get('type') === 'recovery') window.__wbEarlyRecovery = true;
+} catch (e) {}
+try {
   if (localStorage.getItem('whiteboard.theme') === 'amber') document.documentElement.classList.add('theme-amber');
   if (localStorage.getItem('whiteboard.crt') === '0') document.documentElement.classList.add('crt-off');
   if (localStorage.getItem('whiteboard.focus') === '1') document.documentElement.classList.add('wb-focus');
@@ -555,12 +560,13 @@ try {
   #syncPill[data-state="syncing"] { background: #eef2ff; color: #3730a3; }
   #syncPill[data-state="offline"] { background: #f3f4f6; color: #6b7280; }
   #penModeBtn[aria-pressed="true"] { background: #e8f0ff; color: #2457d6; }
-  #authGate, #boardPicker, #importPrompt, #aiImport {
+  #authGate, #boardPicker, #importPrompt, #aiImport, #recoveryGate {
     position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
     background: rgba(18, 20, 28, 0.45); padding: 20px;
   }
   #aiImport { z-index: 110; }
-  #authGate.hidden, #boardPicker.hidden, #importPrompt.hidden, #aiImport.hidden { display: none; }
+  #recoveryGate { z-index: 130; }
+  #authGate.hidden, #boardPicker.hidden, #importPrompt.hidden, #aiImport.hidden, #recoveryGate.hidden { display: none; }
   #aiImport .gate-card { width: min(640px, 100%); }
   #aiImportText {
     width: 100%; min-height: 160px; max-height: 36vh; resize: vertical; margin: 0 0 8px;
@@ -593,7 +599,16 @@ try {
   .gate-actions button, .board-row button { border: 0; border-radius: 10px; height: 40px; padding: 0 14px; font-weight: 700; }
   .gate-actions .primary, .board-row .open { background: var(--blue); color: #fff; }
   .gate-actions .ghost, .board-row .danger { background: #f3f4f7; }
-  #authError { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  #authError, #recoveryError { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  #authError.ok, #recoveryError.ok { color: var(--fg); }
+  #authError.busy, #recoveryError.busy { color: var(--fg-dim); }
+  #authForgot {
+    display: inline-flex; align-items: center; margin-top: 8px; padding: 0 2px; height: auto; min-height: 28px;
+    border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px;
+    letter-spacing: 0.04em; text-transform: uppercase; text-decoration: underline; cursor: pointer;
+  }
+  #authForgot:hover, #authForgot:focus-visible { background: var(--fg); color: #000; text-decoration: none; }
+  #authForgot:disabled { opacity: 0.55; cursor: default; }
   #boardList { max-height: 320px; overflow: auto; margin: 8px 0; }
   .board-row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .board-row strong { flex: 1; font-size: 14px; }
@@ -727,7 +742,8 @@ try {
   }
   .gate-actions button, .board-row button { border-radius: 0; font-size: 18px; font-weight: 400; border: 1px solid var(--fg); }
   .gate-actions .ghost, .board-row .danger, .board-row .ghost { background: #000; color: var(--fg); }
-  #authGate, #boardPicker, #importPrompt, #aiImport { background: rgba(0, 0, 0, 0.82); }
+  #authGate, #boardPicker, #importPrompt, #aiImport, #recoveryGate { background: rgba(0, 0, 0, 0.82); }
+  #authError, #recoveryError { font-size: 16px; letter-spacing: 0.03em; text-transform: uppercase; }
   .dos-switches { display: flex; gap: 8px; margin-top: 14px; }
   #contextBar select, #contextBar input.font-size-field, #contextBar input.step-field, .seg, #commentPop textarea, #commentPop .cp-actions button,
   .ord button, .file-actions button {
@@ -1027,7 +1043,8 @@ try {
   html.wb-focus #focusDock { display: flex; }
   #authGate:not(.hidden) ~ #focusDock,
   #boardPicker:not(.hidden) ~ #focusDock,
-  #importPrompt:not(.hidden) ~ #focusDock { display: none !important; }
+  #importPrompt:not(.hidden) ~ #focusDock,
+  #recoveryGate:not(.hidden) ~ #focusDock { display: none !important; }
   #focusCorner {
     width: 48px; height: 48px; padding: 0;
     border: 1px solid var(--fg); background: rgba(0, 0, 0, 0.42); color: var(--fg);
@@ -1331,6 +1348,7 @@ try {
     <input id="authEmail" type="email" autocomplete="username" required>
     <label for="authPassword">Password</label>
     <input id="authPassword" type="password" autocomplete="current-password" required minlength="6">
+    <button class="dos-link" type="button" id="authForgot">Forgot password?</button>
     <div class="gate-actions">
       <button class="primary" type="submit">[ Sign in ]</button>
       <button class="ghost" type="button" id="authSignUp">[ Create account ]</button>
@@ -1340,7 +1358,22 @@ try {
       <button type="button" class="dos-toggle" data-theme-toggle title="Switch phosphor green or amber">GREEN</button>
       <button type="button" class="dos-toggle" data-crt-toggle title="Toggle CRT scanlines" aria-pressed="true">CRT</button>
     </div>
-    <div id="authError"></div>
+    <div id="authError" role="status" aria-live="polite"></div>
+  </form>
+</div>
+<div id="recoveryGate" class="hidden" role="dialog" aria-modal="true" aria-labelledby="recoveryTitle">
+  <form class="gate-card float" id="recoveryForm" novalidate>
+    <h1 id="recoveryTitle">Set New Password</h1>
+    <p>Choose a new password for this account.</p>
+    <label for="recoveryPassword">New password</label>
+    <input id="recoveryPassword" type="password" autocomplete="new-password" minlength="6">
+    <label for="recoveryConfirm">Confirm new password</label>
+    <input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="6">
+    <div class="gate-actions">
+      <button class="primary" type="submit" id="recoverySubmit">[ Set password ]</button>
+      <button class="ghost" type="button" id="recoveryCancel">[ Cancel ]</button>
+    </div>
+    <div id="recoveryError" role="status" aria-live="polite"></div>
   </form>
 </div>
 <div id="boardPicker" class="hidden">
@@ -1399,6 +1432,33 @@ try {
 
 <script>
 'use strict';
+function authSearchParams(raw) {
+  const text = String(raw || '').replace(/^[?#]/, '');
+  if (!text) return new URLSearchParams();
+  try { return new URLSearchParams(text); } catch (err) { return new URLSearchParams(); }
+}
+function isRecoveryUrl(href) {
+  let hash = '';
+  let search = '';
+  if (href == null) {
+    hash = window.location.hash || '';
+    search = window.location.search || '';
+  } else {
+    const s = String(href);
+    const hashAt = s.indexOf('#');
+    const before = hashAt >= 0 ? s.slice(0, hashAt) : s;
+    hash = hashAt >= 0 ? s.slice(hashAt + 1) : '';
+    const qAt = before.indexOf('?');
+    search = qAt >= 0 ? before.slice(qAt + 1) : '';
+  }
+  const hashParams = authSearchParams(hash);
+  const searchParams = authSearchParams(search);
+  return hashParams.get('type') === 'recovery' || searchParams.get('type') === 'recovery';
+}
+// Captured before createClient. Supabase clears an implicit recovery hash while starting the session.
+const earlyRecovery = window.__wbEarlyRecovery === true || isRecoveryUrl();
+let recoveryUrlConsumed = false;
+let recoveryOpen = false;
 const $ = (id) => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 const KEY = 'whiteboard.board.v1';
@@ -2301,6 +2361,166 @@ async function afterSignIn() {
     markSyncReady();
   }
 }
+function setAuthNotice(text, kind) {
+  const el = $('authError');
+  if (!el) return;
+  el.classList.remove('ok', 'busy');
+  if (kind) el.classList.add(kind);
+  el.textContent = text || '';
+}
+function setRecoveryNotice(text, kind) {
+  const el = $('recoveryError');
+  if (!el) return;
+  el.classList.remove('ok', 'busy');
+  if (kind) el.classList.add(kind);
+  el.textContent = text || '';
+}
+function emailLooksValid(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+function openRecoveryModal() {
+  const box = $('recoveryGate');
+  if (!box) return;
+  recoveryOpen = true;
+  setRecoveryNotice('');
+  const gate = $('authGate');
+  if (gate) gate.classList.add('hidden');
+  box.classList.remove('hidden');
+  const field = $('recoveryPassword');
+  if (field) field.focus();
+}
+function closeRecoveryModal() {
+  recoveryOpen = false;
+  const box = $('recoveryGate');
+  if (box) box.classList.add('hidden');
+  const pw = $('recoveryPassword');
+  const confirm = $('recoveryConfirm');
+  if (pw) pw.value = '';
+  if (confirm) confirm.value = '';
+  setRecoveryNotice('');
+}
+function clearRecoveryUrl() {
+  let url;
+  try { url = new URL(window.location.href); } catch (err) { return; }
+  const searchRecovery = url.searchParams.get('type') === 'recovery';
+  if (searchRecovery) {
+    ['type', 'code', 'token_hash', 'access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type', 'error', 'error_code', 'error_description'].forEach(key => url.searchParams.delete(key));
+  }
+  const hashParams = authSearchParams(url.hash);
+  const hashRecovery = hashParams.get('type') === 'recovery' || hashParams.has('access_token') || hashParams.has('refresh_token');
+  if (hashRecovery) url.hash = '';
+  const next = url.pathname + url.search + url.hash;
+  if (next !== window.location.pathname + window.location.search + window.location.hash) {
+    history.replaceState(history.state, '', next);
+  }
+}
+function maybeOpenRecoveryFromUrl() {
+  if (recoveryUrlConsumed || !earlyRecovery) return;
+  recoveryUrlConsumed = true;
+  openRecoveryModal();
+}
+function cancelRecovery() {
+  recoveryUrlConsumed = true;
+  closeRecoveryModal();
+  clearRecoveryUrl();
+  if (!cloud.user && !authDismissed) {
+    const gate = $('authGate');
+    if (gate) gate.classList.remove('hidden');
+  }
+}
+function handleAuthChange(event, session) {
+  cloud.user = session && session.user || null;
+  if (event === 'PASSWORD_RECOVERY') {
+    openRecoveryModal();
+    return;
+  }
+  if (!session && cloud.ready && !authDismissed && !recoveryOpen) {
+    $('authGate').classList.remove('hidden');
+    setSync('offline');
+  }
+}
+async function sendPasswordReset() {
+  const emailInput = $('authEmail');
+  const email = emailInput ? emailInput.value.trim() : '';
+  if (!email) {
+    setAuthNotice('Enter your email address first.');
+    if (emailInput) emailInput.focus();
+    return;
+  }
+  if (!emailLooksValid(email)) {
+    setAuthNotice('Enter a valid email address.');
+    if (emailInput) emailInput.focus();
+    return;
+  }
+  if (!cloud.client || !cloud.client.auth || !cloud.client.auth.resetPasswordForEmail) {
+    setAuthNotice('Sync is still starting. Try again in a moment.');
+    return;
+  }
+  const btn = $('authForgot');
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+  setAuthNotice('Sending reset link…', 'busy');
+  try {
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await cloud.client.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) {
+      setAuthNotice(error.message || 'Could not send the reset link.');
+      return;
+    }
+    setAuthNotice('Password reset link sent — check your email.', 'ok');
+  } catch (err) {
+    setAuthNotice((err && err.message) || 'Could not send the reset link.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.setAttribute('aria-busy', 'false'); }
+  }
+}
+async function submitNewPassword(e) {
+  if (e) e.preventDefault();
+  const pwInput = $('recoveryPassword');
+  const confirmInput = $('recoveryConfirm');
+  const password = pwInput ? pwInput.value : '';
+  const confirm = confirmInput ? confirmInput.value : '';
+  if (!password) {
+    setRecoveryNotice('Enter a new password.');
+    if (pwInput) pwInput.focus();
+    return;
+  }
+  if (password.length < 6) {
+    setRecoveryNotice('Use at least 6 characters.');
+    if (pwInput) pwInput.focus();
+    return;
+  }
+  if (!confirm || password !== confirm) {
+    setRecoveryNotice('Those passwords do not match.');
+    if (confirmInput) confirmInput.focus();
+    return;
+  }
+  if (!cloud.client || !cloud.client.auth || !cloud.client.auth.updateUser) {
+    setRecoveryNotice('Sync is still starting. Try again in a moment.');
+    return;
+  }
+  const btn = $('recoverySubmit');
+  if (btn) btn.disabled = true;
+  setRecoveryNotice('Updating password…', 'busy');
+  recoveryOpen = true;
+  try {
+    const { error } = await cloud.client.auth.updateUser({ password });
+    if (!recoveryOpen) return;
+    if (error) {
+      setRecoveryNotice(error.message || 'Could not update the password.');
+      return;
+    }
+    recoveryUrlConsumed = true;
+    closeRecoveryModal();
+    clearRecoveryUrl();
+    toast('Password updated.');
+    await afterSignIn();
+  } catch (err) {
+    if (!recoveryOpen) return;
+    setRecoveryNotice((err && err.message) || 'Could not update the password.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 async function signOut() {
   if (cloud.channel && cloud.client) cloud.client.removeChannel(cloud.channel);
   cloud.channel = null;
@@ -2311,7 +2531,10 @@ async function signOut() {
   loadUserDefaultsLocal();
   applyUserDefaultsToUi();
   authDismissed = false;
-  if (cloud.client) await cloud.client.auth.signOut();
+  recoveryUrlConsumed = true;
+  closeRecoveryModal();
+  clearRecoveryUrl();
+  if (cloud.client && cloud.client.auth && cloud.client.auth.signOut) await cloud.client.auth.signOut();
   $('boardPicker').classList.add('hidden');
   $('importPrompt').classList.add('hidden');
   $('authGate').classList.remove('hidden');
@@ -2325,22 +2548,19 @@ async function bootCloud() {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: earlyRecovery,
+        flowType: 'implicit',
         storageKey: mockMode ? 'sb-whiteboard-mock' : 'sb-whiteboard-auth'
       }
     });
     cloud.client.auth.onAuthStateChange((event, session) => {
-      cloud.user = session && session.user || null;
-      if (!session && cloud.ready && !authDismissed) {
-        $('authGate').classList.remove('hidden');
-        setSync('offline');
-      }
+      handleAuthChange(event, session);
     });
     const { data } = await cloud.client.auth.getSession();
     if (data.session && data.session.user) {
       cloud.user = data.session.user;
       await afterSignIn();
-    } else if (!authDismissed) {
+    } else if (!authDismissed && !recoveryOpen) {
       $('authGate').classList.remove('hidden');
       setSync('offline');
     } else {
@@ -2354,7 +2574,7 @@ async function bootCloud() {
     window.addEventListener('offline', () => setSync('offline'));
   } catch (err) {
     setSync('offline');
-    $('authError').textContent = 'Could not reach the sync service. Drawing still saves in this browser.';
+    setAuthNotice('Could not reach the sync service. Drawing still saves in this browser.');
   }
 }
 function saveNow() {
@@ -7128,6 +7348,7 @@ function typingTarget(el) {
 }
 function onKeyDown(e) {
   if (e.key === 'Escape') {
+    if ($('recoveryGate') && !$('recoveryGate').classList.contains('hidden')) { cancelRecovery(); return; }
     if ($('importPrompt') && !$('importPrompt').classList.contains('hidden')) { declineLocalImport(); return; }
     if ($('aiImport') && !$('aiImport').classList.contains('hidden')) { closeAiImport(); return; }
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
@@ -9065,28 +9286,34 @@ function wire() {
   });
   $('authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    $('authError').textContent = '';
-    if (!cloud.client) { $('authError').textContent = 'Sync is still starting. Try again in a moment.'; return; }
+    setAuthNotice('');
+    if (!cloud.client) { setAuthNotice('Sync is still starting. Try again in a moment.'); return; }
     const email = $('authEmail').value.trim();
     const password = $('authPassword').value;
     const { error } = await cloud.client.auth.signInWithPassword({ email, password });
     if (error) {
-      $('authError').textContent = /confirm/i.test(error.message)
+      setAuthNotice(/confirm/i.test(error.message)
         ? 'This project still requires email confirmation. Confirm the address, then sign in.'
-        : error.message;
+        : error.message);
       return;
     }
     await afterSignIn();
   });
+  $('authForgot').addEventListener('click', () => { sendPasswordReset(); });
+  $('recoveryForm').addEventListener('submit', (e) => { submitNewPassword(e); });
+  $('recoveryCancel').addEventListener('click', () => cancelRecovery());
+  $('recoveryGate').addEventListener('click', (e) => {
+    if (e.target === $('recoveryGate')) cancelRecovery();
+  });
   $('authSignUp').addEventListener('click', async () => {
-    $('authError').textContent = '';
-    if (!cloud.client) { $('authError').textContent = 'Sync is still starting. Try again in a moment.'; return; }
+    setAuthNotice('');
+    if (!cloud.client) { setAuthNotice('Sync is still starting. Try again in a moment.'); return; }
     const email = $('authEmail').value.trim();
     const password = $('authPassword').value;
-    if (!email || password.length < 6) { $('authError').textContent = 'Use an email and a password of at least 6 characters.'; return; }
+    if (!email || password.length < 6) { setAuthNotice('Use an email and a password of at least 6 characters.'); return; }
     const { data, error } = await cloud.client.auth.signUp({ email, password });
-    if (error) { $('authError').textContent = error.message; return; }
-    if (!data.session) $('authError').textContent = 'Account created. Confirm the email, then sign in.';
+    if (error) { setAuthNotice(error.message); return; }
+    if (!data.session) setAuthNotice('Account created. Confirm the email, then sign in.');
     else await afterSignIn();
   });
   $('importYes').addEventListener('click', () => importLocalBoard());
@@ -12093,6 +12320,7 @@ function init() {
   syncAll();
   hydrateBlobs().then(() => upgradeLegacyPdfCards()).then(() => schedulePdfRender());
   if (loaded) $('savedHint').textContent = 'Restored from this browser';
+  maybeOpenRecoveryFromUrl();
   if (location.hash === '#selftest') runSelfTest();
   bootCloud();
 }
@@ -13362,6 +13590,137 @@ async function runSelfTest() {
       await afterSignIn();
       check(memFail.stats.boardInserts === 0 && $('importPrompt').classList.contains('hidden'), 'a failed board list does not invent a board or an import prompt for the starter');
       check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'a signed-in account is not Offline when the board list cannot be read');
+
+      const prevAuthUrl = window.location.pathname + window.location.search + window.location.hash;
+      const emailInput = $('authEmail');
+      const forgot = $('authForgot');
+      const prevEmail = emailInput.value;
+      const prevNotice = $('authError').textContent;
+      let releaseReset = null;
+      try {
+        check(isRecoveryUrl('https://boards.example/index.html#access_token=abc&type=recovery'), 'type=recovery in the hash is a recovery redirect');
+        check(isRecoveryUrl('https://boards.example/index.html?code=abc&type=recovery'), 'type=recovery in the search params is a recovery redirect');
+        check(!isRecoveryUrl(window.location.origin + window.location.pathname + '#selftest'), 'the selftest hash is not a recovery redirect');
+        check(earlyRecovery === isRecoveryUrl(), 'the early recovery snapshot matches the URL before Supabase starts');
+        $('importPrompt').classList.add('hidden');
+        $('boardPicker').classList.add('hidden');
+        closeRecoveryModal();
+        $('authGate').classList.remove('hidden');
+        check(!!forgot && forgot.closest('#authGate') && forgot.textContent.indexOf('Forgot password?') >= 0, 'Forgot password? is on the sign-in modal');
+        check(!!$('authSignUp') && !!$('authLater') && $('authForm').textContent.indexOf('[ Sign in ]') >= 0, 'Sign in, Create account, and Not now stay on the card');
+        const forgotBox = forgot.getBoundingClientRect();
+        check(forgotBox.width > 8 && forgotBox.height > 8, 'Forgot password? is visible on the sign-in card');
+        emailInput.value = '';
+        setAuthNotice('');
+        forgot.click();
+        check($('authError').textContent === 'Enter your email address first.' && document.activeElement === emailInput, 'Forgot password? with an empty email focuses the field and explains');
+        emailInput.value = 'not-an-email';
+        forgot.click();
+        check($('authError').textContent === 'Enter a valid email address.' && document.activeElement === emailInput, 'Forgot password? rejects a value that is not an email address');
+
+        const resetCalls = [];
+        const updateCalls = [];
+        const signInCalls = [];
+        const memReset = memoryCloud();
+        memReset.tables.boards.push({
+          id: 'board-recovered', name: 'Plans', updated_at: '2026-12-18T00:00:00.000Z',
+          settings: { background: '#111111', grid: false, layers: defaultLayers(), activeLayer: 'ly1' }
+        });
+        useCloud(memReset);
+        localStorage.setItem(importKey, '1');
+        localStorage.setItem(lastKey, 'board-recovered');
+        memReset.client.auth = {
+          resetPasswordForEmail(addr, opts) {
+            resetCalls.push({ addr, opts });
+            return new Promise(resolve => { releaseReset = () => resolve({ data: {}, error: null }); });
+          },
+          updateUser(body) {
+            updateCalls.push(body);
+            return Promise.resolve({ data: { user: { id: cloudUserId } }, error: null });
+          },
+          signInWithPassword(body) {
+            signInCalls.push(body);
+            return Promise.resolve({ data: { session: null }, error: { message: 'should not sign in' } });
+          },
+          signOut() { return Promise.resolve({ error: null }); }
+        };
+        emailInput.value = 'ada@example.com';
+        setAuthNotice('');
+        forgot.click();
+        check($('authError').textContent === 'Sending reset link…' && forgot.getAttribute('aria-busy') === 'true' && forgot.disabled, 'Forgot password? shows a loading state while sending');
+        check(signInCalls.length === 0, 'Forgot password? does not submit the sign-in form');
+        if (releaseReset) releaseReset();
+        releaseReset = null;
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        const expectedRedirect = window.location.origin + window.location.pathname;
+        check(resetCalls.length === 1 && resetCalls[0].addr === 'ada@example.com' && resetCalls[0].opts && resetCalls[0].opts.redirectTo === expectedRedirect, 'Forgot password? calls resetPasswordForEmail with this page as redirectTo');
+        check($('authError').textContent === 'Password reset link sent — check your email.' && $('authError').classList.contains('ok') && !forgot.disabled, 'a sent reset link says to check email');
+        memReset.client.auth.resetPasswordForEmail = async () => ({ data: null, error: { message: 'Email rate limit exceeded' } });
+        forgot.click();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        check($('authError').textContent === 'Email rate limit exceeded' && !$('authError').classList.contains('ok'), 'a reset failure shows the Supabase error');
+
+        const pw = $('recoveryPassword');
+        const confirmPw = $('recoveryConfirm');
+        check($('recoveryGate').classList.contains('hidden'), 'Set New Password starts closed');
+        handleAuthChange('PASSWORD_RECOVERY', { user: { id: cloudUserId, email: 'ada@example.com' } });
+        check(!$('recoveryGate').classList.contains('hidden') && $('recoveryTitle').textContent === 'Set New Password', 'PASSWORD_RECOVERY opens Set New Password');
+        function submitRecovery() {
+          $('recoveryForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        }
+        pw.value = '';
+        confirmPw.value = '';
+        submitRecovery();
+        check($('recoveryError').textContent === 'Enter a new password.' && updateCalls.length === 0, 'an empty new password is rejected');
+        pw.value = 'short';
+        confirmPw.value = 'short';
+        submitRecovery();
+        check($('recoveryError').textContent === 'Use at least 6 characters.' && updateCalls.length === 0, 'a short new password is rejected');
+        pw.value = 'correct-horse';
+        confirmPw.value = 'other-horse';
+        submitRecovery();
+        check($('recoveryError').textContent === 'Those passwords do not match.' && updateCalls.length === 0 && !$('recoveryGate').classList.contains('hidden'), 'mismatched passwords are rejected');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        check($('recoveryGate').classList.contains('hidden'), 'escape closes Set New Password');
+        handleAuthChange('PASSWORD_RECOVERY', { user: { id: cloudUserId, email: 'ada@example.com' } });
+        check(!$('recoveryGate').classList.contains('hidden'), 'PASSWORD_RECOVERY can open Set New Password again');
+        $('recoveryCancel').click();
+        check($('recoveryGate').classList.contains('hidden') && updateCalls.length === 0, 'cancel closes Set New Password without updating the password');
+        check(getComputedStyle($('recoveryGate')).display === 'none', 'cancel hides the recovery overlay');
+        const mid = document.elementFromPoint(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
+        check(!(mid && mid.closest && mid.closest('#recoveryGate')), 'cancel does not leave the recovery dialog covering the page');
+        check(!!$('authSignUp') && $('authGate').contains($('authForm')), 'cancel leaves the sign-in card in place');
+        const userDuringRecovery = cloud.user;
+        cloud.user = null;
+        handleAuthChange('PASSWORD_RECOVERY', null);
+        check(!$('recoveryGate').classList.contains('hidden') && $('authGate').classList.contains('hidden'), 'Set New Password covers the sign-in card');
+        $('recoveryCancel').click();
+        check($('recoveryGate').classList.contains('hidden') && !$('authGate').classList.contains('hidden'), 'cancel with no session returns to the sign-in card');
+        cloud.user = userDuringRecovery;
+
+        handleAuthChange('PASSWORD_RECOVERY', { user: { id: cloudUserId, email: 'ada@example.com' } });
+        history.replaceState(null, '', window.location.pathname + window.location.search + '#access_token=test-token&refresh_token=test-refresh&type=recovery');
+        pw.value = 'correct-horse';
+        confirmPw.value = 'correct-horse';
+        $('toast').classList.remove('show');
+        $('toast').textContent = '';
+        submitRecovery();
+        for (let i = 0; i < 40 && (updateCalls.length < 1 || cloud.boardId !== 'board-recovered'); i++) await Promise.resolve();
+        check(updateCalls.length === 1 && updateCalls[0] && updateCalls[0].password === 'correct-horse' && Object.keys(updateCalls[0]).length === 1, 'Set New Password submits updateUser({ password })');
+        check($('recoveryGate').classList.contains('hidden'), 'a successful password update closes the modal');
+        check($('toast').textContent === 'Password updated.' && $('toast').classList.contains('show'), 'a successful password update says Password updated.');
+        check(window.location.hash.indexOf('access_token') < 0 && window.location.hash.indexOf('refresh_token') < 0 && window.location.hash.indexOf('type=recovery') < 0, 'a successful password update clears recovery tokens from the URL');
+        check($('authGate').classList.contains('hidden') && cloud.boardId === 'board-recovered', 'a successful password update runs afterSignIn onto the cloud board');
+      } finally {
+        if (releaseReset) releaseReset();
+        closeRecoveryModal();
+        if (forgot) { forgot.disabled = false; forgot.setAttribute('aria-busy', 'false'); }
+        const recoveryBtn = $('recoverySubmit');
+        if (recoveryBtn) recoveryBtn.disabled = false;
+        emailInput.value = prevEmail;
+        setAuthNotice(prevNotice);
+        history.replaceState(null, '', prevAuthUrl);
+      }
     } finally {
       window.confirm = prevConfirm;
       if (onlineDesc) { try { Object.defineProperty(Navigator.prototype, 'onLine', onlineDesc); } catch (err) { /* leave the stub */ } }
@@ -13396,6 +13755,7 @@ async function runSelfTest() {
       $('authGate').classList.toggle('hidden', keptAuth);
       $('importPrompt').classList.toggle('hidden', !keptImportOpen);
       $('boardPicker').classList.toggle('hidden', !keptPicker);
+      closeRecoveryModal();
     }
     const groupKept = {
       objects: state.objects, selection: state.selection.slice(),
