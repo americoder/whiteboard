@@ -465,6 +465,12 @@ try {
     border: 1px solid transparent; border-radius: 10px; padding: 6px; margin-bottom: 4px;
   }
   .layer-item.is-hidden { opacity: 0.62; }
+  .layer-item.is-shots-layer { border-color: rgba(51, 230, 255, 0.55); border-style: dashed; }
+  .layer-name-shots { color: #33e6ff; cursor: default; }
+  .layer-shots-badge {
+    display: inline-block; padding: 0 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+    border: 1px solid #33e6ff; color: #33e6ff; background: #041218;
+  }
   .layer-item.dragging { opacity: 0.45; }
   .layer-name { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 16px; cursor: grab; }
   .layer-ops { display: flex; gap: 4px; width: 100%; }
@@ -2030,7 +2036,8 @@ function currentSettings() {
     background: board.background,
     grid: !!board.grid,
     layers: (board.layers || []).map(l => ({
-      id: l.id, name: l.name, visible: l.visible !== false, locked: !!l.locked, order: l.order
+      id: l.id, name: l.name, visible: l.visible !== false, locked: !!l.locked, order: l.order,
+      ...(isShotsLayer(l) ? { kind: 'shots' } : {})
     })),
     activeLayer: board.activeLayer
   };
@@ -3919,7 +3926,7 @@ function makeBase(type, extra) {
   const o = Object.assign({
     id: 'o' + (state.nextId++), type, x: 0, y: 0, w: 160, h: 120, rotation: 0,
     z: state.nextZ++, locked: false, parentId: null, groupId: null, opacity: 1,
-    layer: board.activeLayer || 'ly1',
+    layer: contentLayerForNew(),
     text: '', fontSize: 18, fontWeight: 'normal', fontStyle: 'normal', textDecoration: 'none',
     textAlign: 'left', color: '#1C1E24', fill: 'transparent', stroke: 'transparent', strokeWidth: 2,
     shape: 'rect', dashed: false, order: 0
@@ -3933,6 +3940,7 @@ function parentNew(o) {
   o.parentId = f ? f.id : null;
 }
 function addObject(o) {
+  if (o) routeObjectLayer(o);
   state.objects.push(o);
   return o;
 }
@@ -4719,6 +4727,7 @@ function retireMapObjects() {
   if (state.editingId && ids.has(state.editingId)) state.editingId = null;
 }
 function syncAll() {
+  enforceShotsLayer();
   syncObjects();
   syncLabels();
   renderSelection();
@@ -5625,6 +5634,7 @@ function duplicateIds(ids, dx, dy) {
     c.z = state.nextZ++;
     c.locked = false;
     if (!c.layer) c.layer = layerOf(o).id;
+    routeObjectLayer(c);
     if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
     if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
     if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -5675,6 +5685,7 @@ function pasteClipboard(at) {
       c.id = 'o' + (state.nextId++);
       c.x += dx; c.y += dy; c.z = state.nextZ++; c.locked = false;
       c.layer = board.activeLayer;
+      routeObjectLayer(c);
       if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
       if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
       if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -6358,7 +6369,8 @@ function onPointerDown(e) {
   }
   if (ui.presenting) return;
   const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'keyframe', 'comment', 'emoji'].includes(ui.tool);
-  if (creates && !activeLayerWritable()) return;
+  if (ui.tool === 'keyframe') { if (!shotsLayerWritable()) return; }
+  else if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'pen' || ui.tool === 'highlighter') { startPen(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
@@ -7114,6 +7126,95 @@ function minimapEvent(e) {
   updateCamera();
 }
 
+const SHOTS_LAYER_ID = 'layer_shots';
+function isShotsLayer(l) { return !!(l && (l.id === SHOTS_LAYER_ID || l.kind === 'shots')); }
+function shotsLayer() { return layerById(SHOTS_LAYER_ID); }
+function hasKeyframes() { return state.objects.some(o => o && o.type === 'keyframe'); }
+// Top regular content layer (never the dedicated Shots layer).
+function topContentLayer() {
+  const list = layersSorted().filter(l => !isShotsLayer(l));
+  return list[list.length - 1] || null;
+}
+function contentLayerForNew() {
+  const active = board.activeLayer || 'ly1';
+  if (active === SHOTS_LAYER_ID || (layerById(active) && isShotsLayer(layerById(active)))) {
+    const top = topContentLayer();
+    return top ? top.id : 'ly1';
+  }
+  return active;
+}
+function ensureShotsLayer() {
+  if (!board.layers || !board.layers.length) board.layers = defaultLayers();
+  let l = shotsLayer();
+  if (!l) {
+    l = { id: SHOTS_LAYER_ID, name: 'Shots', visible: ui.showKeyframes !== false, locked: false, kind: 'shots', order: board.layers.length };
+    board.layers.push(l);
+    reindexLayers();
+  }
+  l.kind = 'shots';
+  return l;
+}
+// Keyframes always live on layer_shots; nothing else ever does.
+function routeObjectLayer(o) {
+  if (!o) return;
+  if (o.type === 'keyframe') {
+    ensureShotsLayer();
+    o.layer = SHOTS_LAYER_ID;
+  } else if (o.layer === SHOTS_LAYER_ID) {
+    const top = topContentLayer();
+    o.layer = top ? top.id : 'ly1';
+  }
+}
+function pinShotsLayerTop() {
+  const l = shotsLayer();
+  if (!l) return;
+  const sorted = layersSorted();
+  if (sorted[sorted.length - 1] === l) return;
+  const rest = sorted.filter(x => x !== l);
+  rest.push(l);
+  rest.forEach((x, i) => { x.order = i; });
+}
+let shotsLayerEnforcing = false;
+function enforceShotsLayer() {
+  if (shotsLayerEnforcing) return;
+  shotsLayerEnforcing = true;
+  try {
+    const kfs = state.objects.filter(o => o && o.type === 'keyframe');
+    if (kfs.length && !shotsLayer()) ensureShotsLayer();
+    const sl = shotsLayer();
+    if (sl) {
+      sl.kind = 'shots';
+      for (const k of kfs) if (k.layer !== SHOTS_LAYER_ID) k.layer = SHOTS_LAYER_ID;
+      for (const o of state.objects) {
+        if (o && o.type !== 'keyframe' && o.layer === SHOTS_LAYER_ID) {
+          const top = topContentLayer();
+          o.layer = top ? top.id : 'ly1';
+        }
+      }
+      pinShotsLayerTop();
+      // The Shots layer eye is the source of truth for [ SHOTS: ON/OFF ].
+      const vis = sl.visible !== false;
+      if (ui.showKeyframes !== vis) {
+        ui.showKeyframes = vis;
+        if (!vis) state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
+      }
+      if (sl.locked) state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
+    } else if (board.activeLayer === SHOTS_LAYER_ID) {
+      board.activeLayer = 'ly1';
+    }
+    ensureActiveLayer();
+  } finally {
+    shotsLayerEnforcing = false;
+  }
+}
+function shotsLayerWritable() {
+  const l = shotsLayer();
+  if (!l) return true;
+  if (l.visible === false) { toast('Shots layer is hidden'); return false; }
+  if (l.locked) { toast('Shots layer is locked'); return false; }
+  return true;
+}
+
 function defaultLayers() {
   return [{ id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }];
 }
@@ -7126,12 +7227,14 @@ function normalizeLayers(list) {
     if (!/^[\w-]{1,40}$/.test(id) || seen.has(id)) continue;
     seen.add(id);
     const name = String(raw.name || 'Layer').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Layer';
-    out.push({
+    const entry = {
       id, name,
       visible: raw.visible !== false,
       locked: !!raw.locked,
       order: Number.isFinite(+raw.order) ? +raw.order : out.length
-    });
+    };
+    if (id === SHOTS_LAYER_ID || raw.kind === 'shots') { entry.kind = 'shots'; entry.name = name === 'Layer' ? 'Shots' : name; }
+    out.push(entry);
   }
   if (!out.length) return defaultLayers();
   out.sort((a, b) => a.order - b.order || String(a.id).localeCompare(String(b.id)));
@@ -7148,7 +7251,9 @@ function layerById(id) {
   return (board.layers || []).find(l => l.id === id) || null;
 }
 function defaultLayer() {
-  return layerById('ly1') || layersSorted()[0] || null;
+  const ly1 = layerById('ly1');
+  if (ly1 && !isShotsLayer(ly1)) return ly1;
+  return layersSorted().find(l => !isShotsLayer(l)) || layersSorted()[0] || null;
 }
 function ensureActiveLayer() {
   if (!board.layers || !board.layers.length) board.layers = defaultLayers();
@@ -7203,7 +7308,9 @@ function reindexLayers() {
 }
 function activeLayerRecord() {
   ensureActiveLayer();
-  return layerById(board.activeLayer) || defaultLayer();
+  const l = layerById(board.activeLayer) || defaultLayer();
+  if (isShotsLayer(l)) return topContentLayer() || defaultLayer() || l;
+  return l;
 }
 function activeLayerWritable() {
   const l = activeLayerRecord();
@@ -7261,6 +7368,7 @@ function toggleLayerVisible(id) {
   if (!layer) return;
   mutate(() => {
     layer.visible = layer.visible === false;
+    if (isShotsLayer(layer)) ui.showKeyframes = layer.visible !== false;
     releaseHiddenSelection();
   });
 }
@@ -7273,12 +7381,17 @@ function toggleLayerLocked(id) {
   });
 }
 function deleteLayer(id) {
+  if (id === SHOTS_LAYER_ID) {
+    if (hasKeyframes()) { toast('The Shots layer holds your keyframe shots and cannot be deleted'); return; }
+  }
+  const regular = (board.layers || []).filter(l => !isShotsLayer(l)).length;
+  if (id !== SHOTS_LAYER_ID && regular <= 1) { toast('Keep at least one layer'); return; }
   if (!board.layers || board.layers.length <= 1) { toast('Keep at least one layer'); return; }
   const sorted = layersSorted();
   const i = sorted.findIndex(l => l.id === id);
   if (i < 0) return;
   const layer = sorted[i];
-  const dest = sorted[i - 1] || sorted[i + 1];
+  const dest = [sorted[i - 1], sorted[i + 1]].concat(sorted).find(l => l && l.id !== id && !isShotsLayer(l));
   if (!dest) return;
   const n = state.objects.filter(o => layerOf(o).id === id).length;
   const msg = n
@@ -7300,9 +7413,18 @@ function moveSelectionToLayer(layerId) {
   const ids = state.selection.filter(id => canMutateObject(obj(id)));
   if (!state.selection.length) { toast('Select something first'); return; }
   if (!ids.length) { toast('Unlock to move'); return; }
-  if (ids.every(id => layerOf(obj(id)).id === dest.id)) return;
+  const movable = ids.filter(id => {
+    const o = obj(id);
+    if (o.type === 'keyframe') return dest.id === SHOTS_LAYER_ID;
+    return !isShotsLayer(dest);
+  });
+  if (!movable.length) {
+    toast(isShotsLayer(dest) ? 'Only keyframe shots live on the Shots layer' : 'Keyframe shots stay on the Shots layer');
+    return;
+  }
+  if (movable.every(id => layerOf(obj(id)).id === dest.id)) return;
   mutate(() => {
-    for (const id of ids) obj(id).layer = dest.id;
+    for (const id of movable) obj(id).layer = dest.id;
     releaseHiddenSelection();
   });
 }
@@ -7325,17 +7447,20 @@ function renderLayersPanel() {
   if (host.querySelector('input.layer-rename') && document.activeElement && host.contains(document.activeElement)) return;
   ensureActiveLayer();
   host.innerHTML = displayedLayers().map(l => {
+    const shots = isShotsLayer(l);
     const active = l.id === board.activeLayer ? ' active' : '';
     const hidden = l.visible === false ? ' is-hidden' : '';
     const count = state.objects.filter(o => layerOf(o).id === l.id).length;
-    const name = layerRenameId === l.id
+    const name = shots
+      ? '<div class="layer-name layer-name-shots" data-id="' + l.id + '" title="Dedicated layer for keyframe shots. Synced with [ SHOTS: ON/OFF ].">' + icon('keyframe', 16) + ' ' + escapeHtml(l.name) + ' <span class="layer-shots-badge">SHOTS</span> <span class="sub">(' + count + ')</span></div>'
+      : layerRenameId === l.id
       ? '<input class="layer-rename" data-id="' + l.id + '" value="' + escapeHtml(l.name) + '" aria-label="Layer name">'
       : '<div class="layer-name" data-id="' + l.id + '" title="Double-click to rename. Drag to reorder.">' + escapeHtml(l.name) + ' <span class="sub">(' + count + ')</span></div>';
-    return '<div class="layer-item' + active + hidden + '" data-layer="' + l.id + '">' +
+    return '<div class="layer-item' + active + hidden + (shots ? ' is-shots-layer' : '') + '" data-layer="' + l.id + '">' +
       '<button type="button" class="ly-btn' + (l.visible === false ? ' on' : '') + '" data-layer-act="vis" data-id="' + l.id + '" title="' + (l.visible === false ? 'Show layer' : 'Hide layer') + '" aria-label="' + (l.visible === false ? 'Show layer' : 'Hide layer') + '">' + icon(l.visible === false ? 'eyeOff' : 'eye', 16) + '</button>' +
       '<button type="button" class="ly-btn' + (l.locked ? ' on' : '') + '" data-layer-act="lock" data-id="' + l.id + '" title="' + (l.locked ? 'Unlock layer' : 'Lock layer') + '" aria-label="' + (l.locked ? 'Unlock layer' : 'Lock layer') + '">' + icon(l.locked ? 'unlock' : 'lock', 16) + '</button>' +
       name +
-      '<button type="button" class="ly-btn" data-layer-act="del" data-id="' + l.id + '" title="Delete layer" aria-label="Delete layer">' + icon('close', 16) + '</button>' +
+      (shots && count ? '' : '<button type="button" class="ly-btn" data-layer-act="del" data-id="' + l.id + '" title="Delete layer" aria-label="Delete layer">' + icon('close', 16) + '</button>') +
       '<div class="layer-ops">' +
       '<button type="button" class="ly-btn" data-layer-act="up" data-id="' + l.id + '" title="Move up" aria-label="Move up">' + icon('chevU', 16) + '</button>' +
       '<button type="button" class="ly-btn" data-layer-act="down" data-id="' + l.id + '" title="Move down" aria-label="Move down">' + icon('chevD', 16) + '</button>' +
@@ -8180,7 +8305,7 @@ function togglePresentCamMode() {
 function fitPresentFrame() {
   if (!ui.presenting) return;
   if (ui.presentMode === 'keyframes') {
-    const kfs = keyframesInOrder();
+    const kfs = presentKeyframes();
     const kf = kfs[ui.presentIndex];
     if (kf) animatePresentCamera(cameraForBox(kf, 24), { dur: 650, mode: 'fit' });
     return;
@@ -8293,6 +8418,10 @@ function allKeyframesInOrder() {
 function keyframesInOrder() {
   return allKeyframesInOrder().filter(layerVisible);
 }
+// Shots that Present mode plays: always every keyframe, even if the Shots layer is hidden while editing.
+function presentKeyframes() {
+  return allKeyframesInOrder();
+}
 function renumberKeyframes() {
   const kfs = allKeyframesInOrder();
   kfs.forEach((k, i) => { k.order = i + 1; });
@@ -8315,7 +8444,9 @@ function placeKeyframe(x, y, w, h, label) {
   return o;
 }
 function captureViewKeyframe() {
-  if (!activeLayerWritable()) { toast('Unlock layer to capture shot'); return null; }
+  const sl0 = shotsLayer();
+  if (sl0 && sl0.locked) { toast('Shots layer is locked'); return null; }
+  if (!ui.showKeyframes) toggleShowKeyframes(true);
   const r = viewRect();
   const padX = r.w * 0.03, padY = r.h * 0.03;
   let created = null;
@@ -8323,7 +8454,7 @@ function captureViewKeyframe() {
     created = placeKeyframe(r.x + padX, r.y + padY, Math.max(60, r.w - padX * 2), Math.max(45, r.h - padY * 2));
   });
   if (created) {
-    ui.showKeyframes = true;
+    toggleShowKeyframes(true);
     setFramesPanelTab('shots');
     syncAll();
     toast('Captured Shot ' + created.order);
@@ -8331,6 +8462,8 @@ function captureViewKeyframe() {
   return created;
 }
 function moveKeyframeOrder(id, dir) {
+  const k = obj(id);
+  if (k && !canMutateObject(k)) { toast('Shots layer is locked'); return; }
   const kfs = allKeyframesInOrder();
   kfs.forEach((k, i) => { k.order = i + 1; });
   const i = kfs.findIndex(k => k.id === id);
@@ -8352,6 +8485,8 @@ function deleteKeyframe(id) {
 }
 function toggleShowKeyframes(force) {
   ui.showKeyframes = force == null ? !ui.showKeyframes : !!force;
+  const sl = shotsLayer();
+  if (sl) sl.visible = !!ui.showKeyframes;
   document.body.classList.toggle('hide-keyframes', ui.presenting || !ui.showKeyframes);
   if (!ui.showKeyframes) {
     state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
@@ -8359,6 +8494,8 @@ function toggleShowKeyframes(force) {
   syncLabels();
   renderSelection();
   renderShotsPanel();
+  renderLayersPanel();
+  scheduleSave();
 }
 function startTracePick(kfId) {
   const kf = obj(kfId);
@@ -8477,7 +8614,7 @@ function moveFrameOrder(id, dir) {
   mutate(() => { const t = frames[i].order; frames[i].order = frames[j].order; frames[j].order = t; });
 }
 function startPresent() {
-  const kfs = keyframesInOrder();
+  const kfs = presentKeyframes();
   const frames = framesInOrder();
   if (!kfs.length && !frames.length) { toast('Add a frame or keyframe shot to present'); return; }
   cancelTracePick();
@@ -8523,7 +8660,7 @@ function stopPresent() {
 function stepPresent(dir) {
   if (!ui.presenting) return;
   if (ui.presentMode === 'keyframes') {
-    const kfs = keyframesInOrder();
+    const kfs = presentKeyframes();
     if (!kfs.length) return;
     const nextIdx = ui.presentIndex + (dir > 0 ? 1 : -1);
     if (nextIdx < 0 || nextIdx >= kfs.length) return;
@@ -8638,7 +8775,7 @@ function togglePresentSteps() {
 }
 function updatePresentUI() {
   const isKf = ui.presentMode === 'keyframes';
-  const kfs = isKf ? keyframesInOrder() : [];
+  const kfs = isKf ? presentKeyframes() : [];
   const frames = isKf ? [] : framesInOrder();
   let label = 'Frames';
   let atStart = false, atEnd = false;
@@ -15705,7 +15842,9 @@ async function runSelfTest() {
       cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
       showKf: ui.showKeyframes,
       traceOn: ui.presentTraceOn,
-      sfxOn: ui.presentSfxOn
+      sfxOn: ui.presentSfxOn,
+      layers: structuredClone(board.layers),
+      activeLayer: board.activeLayer
     };
     try {
       state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
@@ -15798,12 +15937,166 @@ async function runSelfTest() {
       cancelPresentAnimations();
       stopConnectorTraces(true);
       ui.showKeyframes = keepK.showKf;
+      board.layers = structuredClone(keepK.layers); board.activeLayer = keepK.activeLayer;
       ui.presentTraceOn = keepK.traceOn;
       ui.presentSfxOn = keepK.sfxOn;
       state.objects = keepK.objects; state.selection = keepK.selection; state.nextId = keepK.nextId; state.nextZ = keepK.nextZ;
       undoStack = keepK.undo; redoStack = keepK.redo;
       camera.x = keepK.cam.x; camera.y = keepK.cam.y; camera.zoom = keepK.cam.zoom;
       updateCamera();
+      syncAll();
+    }
+  }
+
+  // Dedicated Shots layer: auto-create, routing, visibility/lock sync, migration, Present mode
+  {
+    const keepL = {
+      objects: structuredClone(state.objects), selection: state.selection.slice(),
+      nextId: state.nextId, nextZ: state.nextZ, undo: undoStack.slice(), redo: redoStack.slice(),
+      layers: structuredClone(board.layers), activeLayer: board.activeLayer, showKf: ui.showKeyframes,
+      clip: clipboard
+    };
+    const resetL = () => {
+      if (ui.presenting) stopPresent();
+      state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
+      undoStack = []; redoStack = []; historyBefore = null;
+      board.layers = defaultLayers(); board.activeLayer = 'ly1';
+      ui.showKeyframes = true;
+      syncAll();
+    };
+    const shotsRow = () => $('layersList').querySelector('.layer-item[data-layer="' + SHOTS_LAYER_ID + '"]');
+    const clickLayerAct = (id, act) => { const b = $('layersList').querySelector('[data-layer-act="' + act + '"][data-id="' + id + '"]'); if (b) b.click(); return !!b; };
+    const onContent = (o) => !!o && o.layer !== SHOTS_LAYER_ID && !!layerById(o.layer) && !isShotsLayer(layerById(o.layer));
+    try {
+      resetL();
+      check(!shotsLayer(), 'shots layer: no Shots layer on a board without keyframes');
+      const k1 = placeKeyframe(0, 0, 1200, 700, 'Overview');
+      syncAll();
+      check(!!shotsLayer() && shotsLayer().kind === 'shots' && shotsLayer().name === 'Shots', 'shots layer: creating a keyframe auto-creates layer_shots');
+      check(k1.layer === SHOTS_LAYER_ID, 'shots layer: new keyframe is assigned to layer_shots');
+      check(displayedLayers()[0].id === SHOTS_LAYER_ID, 'shots layer: Shots layer sits at the top of the layer stack');
+      const k2 = placeKeyframe(100, 100, 200, 120, 'Detail');
+      check(k2.layer === SHOTS_LAYER_ID && state.objects.filter(o => o.type === 'keyframe').every(o => o.layer === SHOTS_LAYER_ID), 'shots layer: every keyframe lives on layer_shots');
+
+      setActiveLayer(SHOTS_LAYER_ID);
+      check(board.activeLayer === SHOTS_LAYER_ID, 'shots layer: Shots layer can be selected as active');
+      const rs = placeShape(40, 40, 160, 100);
+      const rt = placeSticky(400, 60);
+      const rf = placeFrame(600, 300, 300, 200);
+      syncAll();
+      check([rs, rt, rf].every(onContent), 'shots layer: regular objects created while Shots is active go to a normal content layer');
+      const rc = makeBase('connector', { from: { type: 'point', x: 0, y: 0 }, to: { type: 'point', x: 50, y: 0 }, lineType: 'straight', arrowEnd: true });
+      addObject(rc);
+      check(onContent(rc), 'shots layer: connectors never land on layer_shots');
+
+      state.selection = [rs.id];
+      copySelection();
+      pasteClipboard();
+      const pasted = selectedObjs();
+      check(pasted.length === 1 && pasted[0].id !== rs.id && onContent(pasted[0]), 'shots layer: pasted regular objects never land on layer_shots');
+      state.selection = [k1.id];
+      copySelection();
+      pasteClipboard();
+      const pastedKf = selectedObjs();
+      check(pastedKf.length === 1 && pastedKf[0].type === 'keyframe' && pastedKf[0].layer === SHOTS_LAYER_ID, 'shots layer: pasted keyframes land on layer_shots');
+      state.selection = [k2.id];
+      duplicateSelection();
+      check(selectedObjs().length === 1 && selectedObjs()[0].type === 'keyframe' && selectedObjs()[0].id !== k2.id && selectedObjs()[0].layer === SHOTS_LAYER_ID, 'shots layer: duplicated keyframes stay on layer_shots');
+
+      board.activeLayer = 'ly1';
+      state.selection = [rs.id];
+      moveSelectionToLayer(SHOTS_LAYER_ID);
+      check(onContent(obj(rs.id)), 'shots layer: regular objects cannot be moved onto layer_shots');
+      addLayer();
+      const extraLayer = board.activeLayer;
+      state.selection = [k1.id];
+      moveSelectionToLayer(extraLayer);
+      check(obj(k1.id).layer === SHOTS_LAYER_ID, 'shots layer: keyframes cannot be moved onto a non-shots layer');
+      syncAll();
+      check(displayedLayers()[0].id === SHOTS_LAYER_ID, 'shots layer: Shots layer stays on top after adding a layer');
+
+      $('layersPanel').classList.add('open');
+      renderLayersPanel();
+      const row = shotsRow();
+      check(!!row && $('layersList').firstElementChild === row && row.textContent.indexOf('SHOTS') >= 0, 'shots layer: Layers panel shows the Shots layer at the top with a SHOTS badge');
+
+      check(clickLayerAct(SHOTS_LAYER_ID, 'vis'), 'shots layer: Shots layer has an eye toggle');
+      check(shotsLayer().visible === false && !ui.showKeyframes && $('shotVisBtn').textContent.indexOf('OFF') >= 0 && document.body.classList.contains('hide-keyframes'), 'shots layer: hiding the Shots layer in Layers syncs [ SHOTS: OFF ]');
+      const k1el = elMap.get(k1.id);
+      check(shotPathLayer.children.length === 0 && (!k1el || getComputedStyle(k1el).display === 'none'), 'shots layer: hiding the Shots layer hides keyframe boxes and camera paths');
+      $('shotVisBtn').click();
+      syncAll();
+      check(ui.showKeyframes && shotsLayer().visible !== false && !document.body.classList.contains('hide-keyframes') && shotPathLayer.querySelectorAll('line').length >= 1, 'shots layer: [ SHOTS ] button shows the Shots layer again');
+      toggleShowKeyframes(false);
+      check(shotsLayer().visible === false, 'shots layer: [ SHOTS: OFF ] hides the Shots layer eye');
+      toggleShowKeyframes(true);
+      check(shotsLayer().visible !== false && shotsRow() && !shotsRow().classList.contains('is-hidden'), 'shots layer: [ SHOTS: ON ] shows the Shots layer eye');
+
+      toggleLayerVisible(SHOTS_LAYER_ID);
+      syncAll();
+      const kfCountAll = allKeyframesInOrder().length;
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes' && $('presentTitle').textContent.indexOf('/' + kfCountAll) >= 0, 'shots layer: Present plays every shot even when the Shots layer is hidden');
+      check(document.body.classList.contains('hide-keyframes'), 'shots layer: keyframe boxes stay invisible in Present mode');
+      stopPresent();
+      toggleLayerVisible(SHOTS_LAYER_ID);
+      syncAll();
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes' && document.body.classList.contains('hide-keyframes') && shotPathLayer.children.length === 0, 'shots layer: keyframe boxes and paths are invisible in Present mode when Shots layer is visible');
+      stopPresent();
+
+      clickLayerAct(SHOTS_LAYER_ID, 'lock');
+      syncAll();
+      check(shotsLayer().locked === true && layerLocked(obj(k1.id)), 'shots layer: locking the Shots layer locks keyframes');
+      const hitK = hitTest(k1.x + 2, k1.y + k1.h / 2);
+      check(!hitK || hitK.type !== 'keyframe', 'shots layer: locked keyframes cannot be selected or dragged');
+      state.selection = [k1.id];
+      const delBefore = allKeyframesInOrder().length;
+      deleteKeyframe(k1.id);
+      check(allKeyframesInOrder().length === delBefore, 'shots layer: locked keyframes cannot be deleted');
+      const ordBefore = obj(k2.id).order;
+      moveKeyframeOrder(k2.id, -1);
+      check(obj(k2.id).order === ordBefore, 'shots layer: locked keyframes cannot be reordered');
+      check(captureViewKeyframe() === null && allKeyframesInOrder().length === delBefore, 'shots layer: locked Shots layer blocks + Capture View');
+      board.activeLayer = 'ly1';
+      const lockedShape = placeShape(900, 500, 100, 80);
+      check(!!obj(lockedShape.id) && onContent(lockedShape), 'shots layer: locking Shots does not block drawing regular objects');
+      clickLayerAct(SHOTS_LAYER_ID, 'lock');
+      syncAll();
+      check(!shotsLayer().locked && layerSelectable(obj(k1.id)), 'shots layer: unlocking the Shots layer unlocks keyframes');
+
+      const realConfirm = window.confirm;
+      window.confirm = () => true;
+      try { deleteLayer(SHOTS_LAYER_ID); } finally { window.confirm = realConfirm; }
+      check(!!shotsLayer() && obj(k1.id).layer === SHOTS_LAYER_ID, 'shots layer: Shots layer cannot be deleted while keyframes exist');
+
+      resetL();
+      const legacyKf = sanitizeObject({ id: 'legacykf1', type: 'keyframe', x: 10, y: 10, w: 500, h: 300, text: 'Old Shot', order: 1 });
+      const legacyKf2 = sanitizeObject({ id: 'legacykf2', type: 'keyframe', x: 40, y: 40, w: 120, h: 80, text: 'Old Shot 2', order: 2, layer: 'ly1' });
+      const legacyShape = sanitizeObject({ id: 'legacyshape', type: 'shape', x: 0, y: 0, w: 80, h: 60, layer: 'layer_shots' });
+      check(!legacyKf.layer, 'shots layer: legacy keyframe loads without a layer id');
+      state.objects = [legacyKf, legacyKf2, legacyShape];
+      readBoardChrome({ layers: [{ id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }], activeLayer: 'ly1' });
+      syncAll();
+      check(!!shotsLayer() && obj('legacykf1').layer === SHOTS_LAYER_ID && obj('legacykf2').layer === SHOTS_LAYER_ID, 'shots layer: legacy keyframes without layer_shots migrate onto layer_shots on load');
+      check(onContent(obj('legacyshape')), 'shots layer: a non-keyframe saved on layer_shots moves back to a content layer');
+      const savedLayers = currentSettings().layers;
+      check(savedLayers.some(l => l.id === SHOTS_LAYER_ID && l.kind === 'shots') && normalizeLayers(savedLayers).some(l => l.id === SHOTS_LAYER_ID && l.kind === 'shots'), 'shots layer: layer_shots round-trips through saved settings');
+      check(JSON.parse(snapshot()).layers.some(l => l.id === SHOTS_LAYER_ID), 'shots layer: undo snapshots keep layer_shots');
+
+      resetL();
+      state.objects = [sanitizeObject({ id: 'hkf', type: 'keyframe', x: 0, y: 0, w: 300, h: 200, order: 1 })];
+      readBoardChrome({ layers: [{ id: 'layer_shots', name: 'Shots', kind: 'shots', visible: false, locked: false, order: 1 }, { id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }], activeLayer: 'ly1' });
+      syncAll();
+      check(!ui.showKeyframes && document.body.classList.contains('hide-keyframes') && obj('hkf').layer === SHOTS_LAYER_ID, 'shots layer: a saved hidden Shots layer loads with shots hidden');
+    } finally {
+      if (ui.presenting) stopPresent();
+      clipboard = keepL.clip;
+      ui.showKeyframes = keepL.showKf;
+      board.layers = keepL.layers; board.activeLayer = keepL.activeLayer;
+      state.objects = keepL.objects; state.selection = keepL.selection; state.nextId = keepL.nextId; state.nextZ = keepL.nextZ;
+      undoStack = keepL.undo; redoStack = keepL.redo;
+      $('layersPanel').classList.remove('open');
       syncAll();
     }
   }
