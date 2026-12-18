@@ -505,6 +505,37 @@ try {
     box-shadow: inset 0 0 0 1px var(--fg);
   }
   #presentBar [hidden] { display: none !important; }
+  #presentBar .present-vol {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 6px;
+    border: 1px solid var(--border); background: rgba(0, 12, 6, 0.55);
+    font-size: 11px; letter-spacing: 0.04em; color: var(--fg); user-select: none;
+  }
+  #presentBar .present-vol span { opacity: 0.85; font-weight: 700; }
+  #presentBar .present-vol input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 64px; height: 14px;
+    background: transparent; margin: 0; padding: 0; cursor: pointer;
+    accent-color: var(--fg);
+  }
+  #presentBar .present-vol input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px; background: rgba(51, 255, 102, 0.45); border: 0;
+  }
+  #presentBar .present-vol input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 8px; height: 12px; margin-top: -5px;
+    background: var(--fg); border: 1px solid #041208; box-shadow: 0 0 6px rgba(51, 255, 102, 0.55);
+    border-radius: 0;
+  }
+  #presentBar .present-vol input[type="range"]::-moz-range-track {
+    height: 2px; background: rgba(51, 255, 102, 0.45); border: 0;
+  }
+  #presentBar .present-vol input[type="range"]::-moz-range-thumb {
+    width: 8px; height: 12px; background: var(--fg); border: 1px solid #041208;
+    box-shadow: 0 0 6px rgba(51, 255, 102, 0.55); border-radius: 0;
+  }
+  #presentBar .present-vol.is-voice input[type="range"]::-webkit-slider-runnable-track { background: rgba(51, 230, 255, 0.45); }
+  #presentBar .present-vol.is-voice input[type="range"]::-webkit-slider-thumb { background: #33e6ff; box-shadow: 0 0 6px rgba(51, 230, 255, 0.6); }
+  #presentBar .present-vol.is-voice input[type="range"]::-moz-range-track { background: rgba(51, 230, 255, 0.45); }
+  #presentBar .present-vol.is-voice input[type="range"]::-moz-range-thumb { background: #33e6ff; box-shadow: 0 0 6px rgba(51, 230, 255, 0.6); }
+  #presentBar .present-vol.is-voice span { color: #33e6ff; }
   #shotsPane:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   #shotsList { flex: 1; min-height: 0; overflow: auto; }
   .mini-btn.kf-linked { border-color: #ffb000 !important; color: #ffb000 !important; background: rgba(255, 176, 0, 0.14) !important; }
@@ -1432,7 +1463,9 @@ try {
   <button type="button" class="text-btn" id="presentTrace" title="Toggle live connector trace animations (T)">[ TRACE: ON ]</button>
   <button type="button" class="text-btn" id="presentSfx" title="Toggle 80s synth soundtrack stings (M)">[ SFX: ON ]</button>
   <button type="button" class="text-btn" id="presentMusic" title="Toggle 80s Juno ambient synth music (B)">[ MUSIC: ON ]</button>
+  <label class="present-vol" id="presentMusicVolWrap" title="Music &amp; synth volume"><span>MUS</span><input type="range" id="presentMusicVol" min="0" max="100" step="1" value="100" aria-label="Music and synth volume"></label>
   <button type="button" class="text-btn" id="presentVoice" hidden title="Toggle shot voiceover narration (V)">[ VOICE: ON ]</button>
+  <label class="present-vol is-voice" id="presentVoiceVolWrap" hidden title="Voiceover narration volume"><span>VOX</span><input type="range" id="presentVoiceVol" min="0" max="100" step="1" value="100" aria-label="Voiceover volume"></label>
   <button type="button" class="text-btn" id="presentAuto" hidden title="Toggle auto-advance after narration ends (A)">[ AUTO: OFF ]</button>
   <button type="button" class="text-btn" id="presentAll" hidden title="Reveal every step in this frame">[ ALL ]</button>
   <button type="button" class="text-btn" id="presentExit">Exit</button>
@@ -1791,7 +1824,7 @@ const ui = {
   tool: 'select', shape: 'rect', stickyColor: '#FFF9B1', penColor: '#33FF66', penWidth: 3,
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
-  presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null,
+  presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, presentShowAll: false, camBefore: null,
   presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true, presentMusicOn: true, presentVoiceOn: true, presentAutoOn: false,
   presentMode: 'frames', showKeyframes: true, framesTab: 'frames'
 };
@@ -3428,6 +3461,11 @@ function sanitizeObject(o) {
     base.traceConnectorId = (typeof o.traceConnectorId === 'string' && /^[\w-]{1,40}$/.test(o.traceConnectorId)) ? o.traceConnectorId : '';
     base.audioUrl = sanitizeAudioUrl(o.audioUrl);
     base.narration = typeof o.narration === 'string' ? o.narration.slice(0, 1000) : '';
+    if (o.revealStep != null && o.revealStep !== '' && Number.isFinite(+o.revealStep) && Math.round(+o.revealStep) >= 0) {
+      base.revealStep = clamp(Math.round(+o.revealStep), 0, 999);
+    } else {
+      base.revealStep = null;
+    }
     base.fill = 'transparent';
     base.stroke = isColor(o.stroke) ? o.stroke : '#33E6FF';
     base.strokeWidth = clamp(num(o.strokeWidth, 2), 1, 6);
@@ -3485,7 +3523,7 @@ function sanitizeObject(o) {
   }
   const link = sanitizeLink(o.link);
   if (link) base.link = link;
-  if (type !== 'frame') {
+  if (type !== 'frame' && type !== 'keyframe') {
     const rawStep = Math.round(num(o.revealStep, 0));
     if (rawStep > 0) base.revealStep = clamp(rawStep, 1, 99);
   }
@@ -7768,11 +7806,41 @@ function frameRevealSteps(frame) {
   }
   return [...set].sort((a, b) => a - b);
 }
+function keyframeRevealStepOf(kf) {
+  if (!kf || kf.type !== 'keyframe') return null;
+  if (kf.revealStep == null || kf.revealStep === '') return null;
+  const n = Math.round(+kf.revealStep);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return clamp(n, 0, 999);
+}
+function boardHasSteppedObjects() {
+  return state.objects.some(o => revealStepOf(o) > 0);
+}
+function keyframeModeUsesReveal() {
+  const kfs = presentKeyframes();
+  return kfs.some(k => keyframeRevealStepOf(k) != null);
+}
+function activeKeyframeRevealMax() {
+  if (ui.presentShowAll) return Infinity;
+  const kfs = presentKeyframes();
+  if (!kfs.length) return Infinity;
+  const cur = kfs[ui.presentIndex];
+  const direct = keyframeRevealStepOf(cur);
+  if (direct != null) return direct;
+  if (!kfs.some(k => keyframeRevealStepOf(k) != null)) return Infinity;
+  for (let i = ui.presentIndex - 1; i >= 0; i--) {
+    const s = keyframeRevealStepOf(kfs[i]);
+    if (s != null) return s;
+  }
+  return 0;
+}
 function presentHides(o) {
   if (!ui.presenting || !o || o.type === 'frame' || o.type === 'keyframe') return false;
-  if (ui.presentMode === 'keyframes') return false;
   const step = revealStepOf(o);
   if (step <= 0) return false;
+  if (ui.presentMode === 'keyframes') {
+    return step > activeKeyframeRevealMax();
+  }
   const frame = frameOfObject(o);
   if (!frame) return false;
   const frames = framesInOrder();
@@ -7789,8 +7857,13 @@ function applyRevealVisibility(o, el) {
   if (!ui.presenting || hidden) el.classList.remove('reveal-pop');
   else if (ui.presentPopMin != null) {
     const step = revealStepOf(o);
-    const frame = framesInOrder()[ui.presentIndex];
-    const pop = step > ui.presentPopMin && step <= (ui.presentStep || 0) && frame && belongsToFrame(o, frame);
+    let pop = false;
+    if (ui.presentMode === 'keyframes') {
+      pop = step > ui.presentPopMin && step <= activeKeyframeRevealMax();
+    } else {
+      const frame = framesInOrder()[ui.presentIndex];
+      pop = step > ui.presentPopMin && step <= (ui.presentStep || 0) && frame && belongsToFrame(o, frame);
+    }
     el.classList.remove('reveal-pop');
     if (pop) {
       void el.offsetWidth;
@@ -7820,6 +7893,19 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+function loadStoredPresentVol(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null || raw === '') return fallback;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return clamp(n > 1 ? n / 100 : n, 0, 1);
+  } catch (err) { return fallback; }
+}
+function saveStoredPresentVol(key, vol) {
+  try { localStorage.setItem(key, String(Math.round(clamp(vol, 0, 1) * 100))); } catch (err) {}
+}
+
 // Procedural 80s VHS educational synth engine + Juno-style Dm9 ambient pad (pure Web Audio API, zero external files)
 const presentSynth = {
   ctx: null,
@@ -7828,6 +7914,7 @@ const presentSynth = {
   cueCount: 0,
   stepPhase: 0,
   ducked: false,
+  musicVol: loadStoredPresentVol('wb_present_music_vol', 1),
   baseGain: 0.16,
   duckGain: 0.055,
   musicPlaying: false,
@@ -7846,8 +7933,24 @@ const presentSynth = {
     { name: 'Gm9', sub: 98.00, notes: [116.54, 146.83, 174.61, 220.00, 293.66, 349.23] },
     { name: 'A7sus4', sub: 110.00, notes: [110.00, 146.83, 164.81, 220.00, 261.63, 329.63] }
   ],
-  targetGain() { return this.ducked ? this.duckGain : this.baseGain; },
-  musicGainTarget() { return this.ducked ? this.musicDuckGain : this.musicBaseGain; },
+  targetGain() { return (this.ducked ? this.duckGain : this.baseGain) * this.musicVol; },
+  musicGainTarget() { return (this.ducked ? this.musicDuckGain : this.musicBaseGain) * this.musicVol; },
+  setMusicVol(v) {
+    const next = clamp(Number(v), 0, 1);
+    if (!Number.isFinite(next)) return;
+    this.musicVol = next;
+    saveStoredPresentVol('wb_present_music_vol', next);
+    this.updateMusicDucking();
+    if (this.ctx && this.master && ui.presentSfxOn) {
+      try {
+        const now = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(now);
+        this.master.gain.setTargetAtTime(this.targetGain(), now, 0.06);
+      } catch (err) {}
+    }
+    const sl = $('presentMusicVol');
+    if (sl && Math.round(Number(sl.value)) !== Math.round(next * 100)) sl.value = String(Math.round(next * 100));
+  },
   isMusicPlaying() { return !!this.musicPlaying; },
   hasActiveMusicResources() {
     return !!(this.musicTimer || this.musicBus || (this.musicNodes && this.musicNodes.length));
@@ -8612,6 +8715,7 @@ function togglePresentMusic() {
 
 const shotAudioPlayer = {
   el: null,
+  volume: loadStoredPresentVol('wb_present_voice_vol', 1),
   activeShotId: '',
   previewId: '',
   startTimer: null,
@@ -8621,9 +8725,21 @@ const shotAudioPlayer = {
   endedCount: 0,
   lastUrl: '',
   endedOnShotId: '',
+  setVolume(v) {
+    const next = clamp(Number(v), 0, 1);
+    if (!Number.isFinite(next)) return;
+    this.volume = next;
+    saveStoredPresentVol('wb_present_voice_vol', next);
+    if (this.el) {
+      try { this.el.volume = next; } catch (err) {}
+    }
+    const sl = $('presentVoiceVol');
+    if (sl && Math.round(Number(sl.value)) !== Math.round(next * 100)) sl.value = String(Math.round(next * 100));
+  },
   createAudio(url) {
     const a = new Audio();
     a.preload = 'auto';
+    a.volume = this.volume;
     a.src = url;
     return a;
   },
@@ -8994,6 +9110,7 @@ function placeKeyframe(x, y, w, h, label) {
     traceConnectorId: '',
     audioUrl: '',
     narration: '',
+    revealStep: null,
     fill: 'transparent',
     stroke: '#33E6FF',
     strokeWidth: 2,
@@ -9192,6 +9309,7 @@ function startPresent() {
   ui.presentIndex = 0;
   ui.presentStep = 0;
   ui.presentPopMin = null;
+  ui.presentShowAll = false;
   hoverRevealId = null;
   document.body.classList.add('is-presenting');
   document.body.classList.toggle('present-keyframes', ui.presentMode === 'keyframes');
@@ -9222,6 +9340,7 @@ function stopPresent() {
   ui.presentMode = 'frames';
   ui.presentStep = 0;
   ui.presentPopMin = null;
+  ui.presentShowAll = false;
   hoverRevealId = null;
   document.body.classList.remove('is-presenting', 'present-keyframes', 'present-trace-on');
   $('presentShade').style.display = 'none';
@@ -9236,7 +9355,11 @@ function stepPresent(dir) {
     if (!kfs.length) return;
     const nextIdx = ui.presentIndex + (dir > 0 ? 1 : -1);
     if (nextIdx < 0 || nextIdx >= kfs.length) return;
+    const prevRevealMax = activeKeyframeRevealMax();
     ui.presentIndex = nextIdx;
+    const nextRevealMax = activeKeyframeRevealMax();
+    ui.presentPopMin = (dir > 0 && Number.isFinite(prevRevealMax) && nextRevealMax > prevRevealMax) ? prevRevealMax : null;
+    refreshPresentVisibility();
     const targetKf = kfs[nextIdx];
     const targetCam = cameraForBox(targetKf, 24);
     stopConnectorTraces(true);
@@ -9329,6 +9452,15 @@ function stepPresent(dir) {
 }
 function togglePresentSteps() {
   if (!ui.presenting) return;
+  if (ui.presentMode === 'keyframes') {
+    if (!keyframeModeUsesReveal() || !boardHasSteppedObjects()) return;
+    const prevMax = activeKeyframeRevealMax();
+    ui.presentShowAll = !ui.presentShowAll;
+    ui.presentPopMin = (ui.presentShowAll && Number.isFinite(prevMax)) ? prevMax : null;
+    refreshPresentVisibility();
+    updatePresentUI();
+    return;
+  }
   const frames = framesInOrder();
   const frame = frames[ui.presentIndex];
   if (!frame) return;
@@ -9416,11 +9548,26 @@ function updatePresentUI() {
     autoBtn.textContent = ui.presentAutoOn ? '[ AUTO: ON ]' : '[ AUTO: OFF ]';
     autoBtn.classList.toggle('on', !!ui.presentAutoOn);
   }
+  const musicVolSl = $('presentMusicVol');
+  if (musicVolSl) musicVolSl.value = String(Math.round(presentSynth.musicVol * 100));
+  const voiceVolWrap = $('presentVoiceVolWrap');
+  if (voiceVolWrap) voiceVolWrap.hidden = !isKf;
+  const voiceVolSl = $('presentVoiceVol');
+  if (voiceVolSl) voiceVolSl.value = String(Math.round(shotAudioPlayer.volume * 100));
   const allBtn = $('presentAll');
   if (allBtn) {
-    allBtn.hidden = isKf || !prog.total;
-    allBtn.textContent = prog.done ? '[ HIDE ]' : '[ ALL ]';
-    allBtn.title = prog.done ? 'Hide stepped objects' : 'Reveal every step in this frame';
+    if (isKf) {
+      const hasSteps = keyframeModeUsesReveal() && boardHasSteppedObjects();
+      allBtn.hidden = !hasSteps;
+      allBtn.textContent = ui.presentShowAll ? '[ STEP REVEAL ]' : '[ ALL STEPS ]';
+      allBtn.classList.toggle('on', !!ui.presentShowAll);
+      allBtn.title = ui.presentShowAll ? 'Return to per-shot progressive reveal (S)' : 'Reveal all stepped objects across all shots (S)';
+    } else {
+      allBtn.hidden = !prog.total;
+      allBtn.textContent = prog.done ? '[ HIDE ]' : '[ ALL ]';
+      allBtn.classList.toggle('on', !!prog.done);
+      allBtn.title = prog.done ? 'Hide stepped objects' : 'Reveal every step in this frame';
+    }
   }
   positionShade();
   renderFramesPanel();
@@ -9514,6 +9661,7 @@ function onKeyDown(e) {
     else if (pk === 'm') { e.preventDefault(); togglePresentSfx(); }
     else if (pk === 'b') { e.preventDefault(); togglePresentMusic(); }
     else if (pk === 'v' && ui.presentMode === 'keyframes') { e.preventDefault(); togglePresentVoice(); }
+    else if (pk === 's') { e.preventDefault(); togglePresentSteps(); }
     else if (pk === 'a') { e.preventDefault(); if (ui.presentMode === 'keyframes') togglePresentAuto(); else togglePresentSteps(); }
     return;
   }
@@ -11540,7 +11688,11 @@ function wire() {
   $('presentTrace').addEventListener('click', togglePresentTrace);
   $('presentSfx').addEventListener('click', togglePresentSfx);
   $('presentMusic').addEventListener('click', togglePresentMusic);
+  $('presentMusicVol').addEventListener('input', (e) => presentSynth.setMusicVol(Number(e.target.value) / 100));
+  $('presentMusicVol').addEventListener('change', (e) => { presentSynth.setMusicVol(Number(e.target.value) / 100); e.target.blur(); });
   $('presentVoice').addEventListener('click', togglePresentVoice);
+  $('presentVoiceVol').addEventListener('input', (e) => shotAudioPlayer.setVolume(Number(e.target.value) / 100));
+  $('presentVoiceVol').addEventListener('change', (e) => { shotAudioPlayer.setVolume(Number(e.target.value) / 100); e.target.blur(); });
   $('presentAuto').addEventListener('click', togglePresentAuto);
   $('presentAll').addEventListener('click', togglePresentSteps);
   $('shotAudioCancelBtn').addEventListener('click', closeShotAudioDialog);
@@ -16869,6 +17021,86 @@ async function runSelfTest() {
       check(presentSynth.isMusicPlaying(), 'autoplay music: ambient music active before stopPresent');
       stopPresent();
       check(!shotAudioPlayer.el && presentSynth.ducked === false && !ui.presentAutoOn && !presentSynth.isMusicPlaying() && !presentSynth.hasActiveMusicResources(), 'shot narration: stopPresent stops audio, unducks synth, resets AUTO, and cleans up ambient music');
+
+      // Progressive per-shot reveal + live Voice & Music volume controls
+      const prevVoiceVol = shotAudioPlayer.volume;
+      const prevMusicVol = presentSynth.musicVol;
+      const prevLsVoice = localStorage.getItem('wb_present_voice_vol');
+      const prevLsMusic = localStorage.getItem('wb_present_music_vol');
+      try {
+        const sKf0 = sanitizeObject({ id: 'sk0', type: 'keyframe', x: 0, y: 0, w: 400, h: 300, order: 1, revealStep: 0 });
+        const sKf1 = sanitizeObject({ id: 'sk1', type: 'keyframe', x: 0, y: 0, w: 400, h: 300, order: 2, revealStep: 12 });
+        const sKfNull = sanitizeObject({ id: 'skn', type: 'keyframe', x: 0, y: 0, w: 400, h: 300, order: 3 });
+        check(sKf0.revealStep === 0 && sKf1.revealStep === 12 && sKfNull.revealStep === null, 'shot reveal: sanitizeObject preserves keyframe.revealStep (0, positive int, and null)');
+
+        const hdr = makeBase('text', { id: 'rv_hdr', x: 20, y: 20, w: 200, h: 40, text: 'Header' });
+        const card1 = makeBase('shape', { id: 'rv_c1', x: 20, y: 100, w: 120, h: 80, text: 'Card 1', revealStep: 1 });
+        const card2 = makeBase('shape', { id: 'rv_c2', x: 200, y: 100, w: 120, h: 80, text: 'Card 2', revealStep: 2 });
+        const conn2 = makeBase('connector', { id: 'rv_e2', from: { type: 'obj', id: 'rv_c1', anchor: 'r' }, to: { type: 'obj', id: 'rv_c2', anchor: 'l' }, revealStep: 2 });
+        const rk0 = makeBase('keyframe', { id: 'rk_0', x: 0, y: 0, w: 400, h: 250, text: 'Intro', order: 1, revealStep: 0, audioUrl: 'https://example.com/rv_0.mp3' });
+        const rk1 = makeBase('keyframe', { id: 'rk_1', x: 0, y: 80, w: 180, h: 120, text: 'Card 1', order: 2, revealStep: 1, audioUrl: 'https://example.com/rv_1.mp3' });
+        const rk2 = makeBase('keyframe', { id: 'rk_2', x: 180, y: 80, w: 180, h: 120, text: 'Card 2', order: 3, revealStep: 2, audioUrl: 'https://example.com/rv_2.mp3' });
+        state.objects = [hdr, card1, card2, conn2, rk0, rk1, rk2];
+        syncAll();
+
+        // JSON export/import round-trip + Undo/Redo for keyframe.revealStep
+        const exported = JSON.stringify(state.objects);
+        const reimported = JSON.parse(exported).map(sanitizeObject);
+        const rk1Round = reimported.find(o => o.id === 'rk_1');
+        const rk0Round = reimported.find(o => o.id === 'rk_0');
+        check(rk0Round && rk0Round.revealStep === 0 && rk1Round && rk1Round.revealStep === 1, 'shot reveal: keyframe.revealStep round-trips through JSON export/import');
+        mutate(() => { obj('rk_1').revealStep = 7; });
+        check(obj('rk_1').revealStep === 7, 'shot reveal: mutate updates keyframe.revealStep');
+        undo();
+        check(obj('rk_1').revealStep === 1, 'shot reveal: Undo restores keyframe.revealStep');
+        redo();
+        check(obj('rk_1').revealStep === 7, 'shot reveal: Redo reapplies keyframe.revealStep');
+        undo();
+
+        // Step-by-step progressive reveal in Keyframe Present mode
+        startPresent();
+        check(!elMap.get('rv_hdr').classList.contains('reveal-wait'), 'shot reveal: step-0 header stays visible on revealStep 0 shot');
+        check(elMap.get('rv_c1').classList.contains('reveal-wait') && elMap.get('rv_c2').classList.contains('reveal-wait') && elMap.get('rv_e2').classList.contains('reveal-wait'), 'shot reveal: stepped cards and connectors start hidden on revealStep 0 shot');
+        check(!$('presentAll').hidden && $('presentAll').textContent === '[ ALL STEPS ]', 'shot reveal: [ ALL STEPS ] button is visible in keyframe reveal mode');
+
+        stepPresent(1);
+        check(!elMap.get('rv_c1').classList.contains('reveal-wait') && elMap.get('rv_c2').classList.contains('reveal-wait') && elMap.get('rv_e2').classList.contains('reveal-wait'), 'shot reveal: stepping to revealStep 1 reveals Card 1 while Card 2 and its arrow stay hidden');
+
+        stepPresent(1);
+        check(!elMap.get('rv_c1').classList.contains('reveal-wait') && !elMap.get('rv_c2').classList.contains('reveal-wait') && !elMap.get('rv_e2').classList.contains('reveal-wait'), 'shot reveal: stepping to revealStep 2 reveals Card 2 and its incoming connector');
+
+        stepPresent(-1);
+        check(!elMap.get('rv_c1').classList.contains('reveal-wait') && elMap.get('rv_c2').classList.contains('reveal-wait') && elMap.get('rv_e2').classList.contains('reveal-wait'), 'shot reveal: stepping back to revealStep 1 hides Card 2 and its arrow again');
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+        check(ui.presentShowAll === true && !elMap.get('rv_c2').classList.contains('reveal-wait') && $('presentAll').textContent === '[ STEP REVEAL ]', 'shot reveal: S hotkey toggles [ ALL STEPS ] and reveals all stepped objects');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+        check(ui.presentShowAll === false && elMap.get('rv_c2').classList.contains('reveal-wait') && $('presentAll').textContent === '[ ALL STEPS ]', 'shot reveal: pressing S again returns to per-shot reveal');
+
+        // Live Voice & Music volume sliders + ducked gain scaling + localStorage persistence
+        const voiceSl = $('presentVoiceVol');
+        const musicSl = $('presentMusicVol');
+        check(!!voiceSl && !!musicSl && !$('presentVoiceVolWrap').hidden, 'volume controls: Voice and Music sliders are rendered and visible in keyframe Present mode');
+        voiceSl.value = '42';
+        voiceSl.dispatchEvent(new Event('input', { bubbles: true }));
+        check(Math.abs(shotAudioPlayer.volume - 0.42) < 0.001 && Math.abs(shotAudioPlayer.el.volume - 0.42) < 0.001 && localStorage.getItem('wb_present_voice_vol') === '42', 'volume controls: Voice slider live-updates active audio volume and persists to localStorage');
+
+        presentSynth.startMusic();
+        presentSynth.setDucked(true);
+        musicSl.value = '50';
+        musicSl.dispatchEvent(new Event('input', { bubbles: true }));
+        check(Math.abs(presentSynth.musicVol - 0.5) < 0.001 && Math.abs(presentSynth.musicTargetGain - presentSynth.musicDuckGain * 0.5) < 0.0001 && Math.abs(presentSynth.targetGain() - presentSynth.duckGain * 0.5) < 0.0001 && localStorage.getItem('wb_present_music_vol') === '50', 'volume controls: Music slider scales ducked music and SFX gains cleanly and persists to localStorage');
+
+        presentSynth.setDucked(false);
+        check(Math.abs(presentSynth.musicTargetGain - presentSynth.musicBaseGain * 0.5) < 0.0001, 'volume controls: unducking restores scaled base gain at current Music slider level');
+        stopPresent();
+      } finally {
+        if (ui.presenting) stopPresent();
+        shotAudioPlayer.setVolume(prevVoiceVol);
+        presentSynth.setMusicVol(prevMusicVol);
+        if (prevLsVoice == null) localStorage.removeItem('wb_present_voice_vol'); else localStorage.setItem('wb_present_voice_vol', prevLsVoice);
+        if (prevLsMusic == null) localStorage.removeItem('wb_present_music_vol'); else localStorage.setItem('wb_present_music_vol', prevLsMusic);
+      }
     } finally {
       if (ui.presenting) stopPresent();
       shotAudioPlayer.stop({ quiet: true });
