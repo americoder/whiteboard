@@ -1584,6 +1584,7 @@ let contextKey = '';
 let commentFor = null;
 let saveEnabled = true;
 let starterUntouched = false;
+let holdCloudBoot = false;
 let authDismissed = false;
 let quotaWarned = false;
 const elMap = new Map();
@@ -1741,6 +1742,10 @@ function setSync(mode) {
   el.dataset.state = mode;
   el.textContent = mode === 'synced' ? 'Synced' : mode === 'syncing' ? 'Syncing…' : 'Offline';
 }
+function markSyncReady() {
+  if (!cloud.user || !cloud.client) return;
+  setSync(navigator.onLine ? 'synced' : 'offline');
+}
 function objectSig(o) {
   return JSON.stringify(storedObject(o));
 }
@@ -1780,7 +1785,8 @@ function rowFor(id, now) {
   return { board_id: cloud.boardId, id, owner_id: cloud.user.id, data: (prev && prev.data) || {}, z: 0, deleted: true, updated_at: now, updated_by: deviceId() };
 }
 async function flushCloud() {
-  if (!cloud.client || !cloud.boardId || !cloud.user || cloud.flushing) return;
+  if (!cloud.client || !cloud.user || cloud.flushing) return;
+  if (!cloud.boardId) { markSyncReady(); return; }
   const ids = [...cloud.dirty];
   cloud.dirty.clear();
   const now = new Date().toISOString();
@@ -2062,9 +2068,9 @@ async function openCloudBoard(id) {
   else setSync('synced');
 }
 async function refreshBoards() {
-  if (!cloud.client) return;
+  if (!cloud.client) return false;
   const { data, error } = await cloud.client.from('boards').select('id,name,updated_at,settings').order('updated_at', { ascending: false });
-  if (error) { toast(error.message || 'Could not list boards'); return; }
+  if (error) { toast(error.message || 'Could not list boards'); return false; }
   cloud.boards = data || [];
   const list = $('boardList');
   list.innerHTML = '';
@@ -2101,16 +2107,132 @@ async function refreshBoards() {
         cloud.boardId = null;
         if (cloud.channel) cloud.client.removeChannel(cloud.channel);
         cloud.channel = null;
+        markSyncReady();
       }
       refreshBoards();
     });
     row.append(name, open, ren, del);
     list.appendChild(row);
   }
+  return true;
 }
 function localHasContent() {
   if (starterUntouched) return false;
   return state.objects.some(o => o && !o.deleted);
+}
+const FIRST_CLOUD_BOARD_NAME = 'Welcome / Bring Your Own AI';
+function offerLocalImport() {
+  $('importSummary').textContent = '“' + (state.name || 'Untitled board') + '” is saved in this browser, including its files. Copy it into your account?';
+  $('importPrompt').classList.remove('hidden');
+  markSyncReady();
+}
+function restoreBoardBackup(backup) {
+  cloud.boardId = null;
+  cloud.dirty = new Set();
+  cloud.settingsDirty = false;
+  undoStack = backup.undo;
+  redoStack = backup.redo;
+  historyBefore = backup.historyBefore;
+  applySnap(backup.snap);
+  camera.x = backup.cam.x;
+  camera.y = backup.cam.y;
+  camera.zoom = backup.cam.zoom;
+  starterUntouched = backup.starterUntouched;
+  updateCamera();
+}
+async function createWelcomeCloudBoard(opts) {
+  if (!cloud.client || !cloud.user) return false;
+  if (cloud.creatingBoard) return true;
+  cloud.creatingBoard = true;
+  const fresh = !!(opts && opts.fresh);
+  const previousName = state.name;
+  const backup = fresh ? {
+    snap: snapshot(),
+    cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
+    starterUntouched: starterUntouched,
+    undo: undoStack,
+    redo: redoStack,
+    historyBefore: historyBefore
+  } : null;
+  try {
+    let installed = false;
+    if (fresh || !state.objects.some(o => o && !o.deleted)) {
+      state.objects = [];
+      state.selection = [];
+      state.editingId = null;
+      undoStack = [];
+      redoStack = [];
+      historyBefore = null;
+      board.layers = defaultLayers();
+      board.activeLayer = 'ly1';
+      ensureActiveLayer();
+      installFreshStarter();
+      installed = true;
+    }
+    state.name = FIRST_CLOUD_BOARD_NAME;
+    nameInput.value = state.name;
+    document.title = state.name + ' — Whiteboard';
+    const { data, error } = await cloud.client.from('boards').insert({
+      name: state.name,
+      settings: currentSettings()
+    }).select().single();
+    if (error || !data) {
+      if (backup) restoreBoardBackup(backup);
+      else if (!installed) {
+        state.name = previousName;
+        nameInput.value = previousName;
+        document.title = previousName + ' — Whiteboard';
+      }
+      toast((error && error.message) || 'Could not create your first board');
+      markSyncReady();
+      return false;
+    }
+    cloud.boardId = data.id;
+    cloud.shadow = new Map();
+    cloud.dirty = new Set();
+    for (const o of state.objects) if (o && !o.deleted) cloud.dirty.add(o.id);
+    cloud.settingsSig = '';
+    cloud.settingsDirty = true;
+    localStorage.setItem('whiteboard.lastBoard.' + cloud.user.id, data.id);
+    await flushCloud();
+    await refreshBoards();
+    await openCloudBoard(data.id);
+    undoStack = [];
+    redoStack = [];
+    historyBefore = null;
+    if (cloud.boardId !== data.id) markSyncReady();
+    return cloud.boardId === data.id;
+  } catch (err) {
+    if (backup) restoreBoardBackup(backup);
+    markSyncReady();
+    return false;
+  } finally {
+    cloud.creatingBoard = false;
+  }
+}
+async function provisionFirstCloudBoard() {
+  const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
+  const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
+  if (!offered && !alreadyCloud && localHasContent()) {
+    offerLocalImport();
+    return;
+  }
+  const ok = await createWelcomeCloudBoard({ fresh: localHasContent() });
+  if (!ok) {
+    if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+  }
+}
+async function declineLocalImport() {
+  if (cloud.user) localStorage.setItem('whiteboard.imported.' + cloud.user.id, '1');
+  $('importPrompt').classList.add('hidden');
+  if (cloud.boards && cloud.boards[0]) {
+    await openCloudBoard(cloud.boards[0].id);
+    if (!cloud.boardId) markSyncReady();
+    return;
+  }
+  const ok = await createWelcomeCloudBoard({ fresh: true });
+  if (!ok && !starterUntouched) $('boardPicker').classList.remove('hidden');
 }
 async function importLocalBoard() {
   const { data, error } = await cloud.client.from('boards').insert({
@@ -2148,18 +2270,35 @@ async function afterSignIn() {
   $('authGate').classList.add('hidden');
   cloud.ready = true;
   try { await pullUserDefaults(); } catch (err) { /* keep the local cache */ }
-  await refreshBoards();
+  const listed = await refreshBoards();
+  if (!listed) {
+    const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
+    const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
+    if (!offered && !alreadyCloud && localHasContent()) {
+      offerLocalImport();
+      return;
+    }
+    if (!starterUntouched && !cloud.boardId) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+    return;
+  }
+  if (!cloud.boards.length) {
+    await provisionFirstCloudBoard();
+    return;
+  }
   const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
   const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
   if (!offered && !alreadyCloud && localHasContent()) {
-    $('importSummary').textContent = '“' + (state.name || 'Untitled board') + '” is saved in this browser, including its files. Copy it into your account?';
-    $('importPrompt').classList.remove('hidden');
+    offerLocalImport();
     return;
   }
   const last = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
   if (last && cloud.boards.some(b => b.id === last)) await openCloudBoard(last);
   else if (cloud.boards[0]) await openCloudBoard(cloud.boards[0].id);
-  else if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+  else {
+    if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+  }
 }
 async function signOut() {
   if (cloud.channel && cloud.client) cloud.client.removeChannel(cloud.channel);
@@ -2178,6 +2317,7 @@ async function signOut() {
   setSync('offline');
 }
 async function bootCloud() {
+  if (holdCloudBoot) return;
   try {
     const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm');
     cloud.client = mod.createClient(SB_URL, SUPABASE_KEY, {
@@ -2205,7 +2345,11 @@ async function bootCloud() {
     } else {
       setSync('offline');
     }
-    window.addEventListener('online', () => { setSync('syncing'); flushCloud(); });
+    window.addEventListener('online', () => {
+      if (cloud.user && cloud.client && !cloud.boardId) { markSyncReady(); return; }
+      setSync('syncing');
+      flushCloud();
+    });
     window.addEventListener('offline', () => setSync('offline'));
   } catch (err) {
     setSync('offline');
@@ -2220,7 +2364,8 @@ function saveNow() {
       background: board.background, grid: board.grid,
       layers: board.layers, activeLayer: board.activeLayer,
       camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
-      objects: state.objects.map(storedObject), nextId: state.nextId, nextZ: state.nextZ
+      objects: state.objects.map(storedObject), nextId: state.nextId, nextZ: state.nextZ,
+      starterUntouched: !!starterUntouched
     };
     localStorage.setItem(KEY, JSON.stringify(data));
     const t = new Date();
@@ -2248,6 +2393,7 @@ function loadNow() {
     }
     readBoardChrome(data);
     nameInput.value = state.name;
+    starterUntouched = starterSaveIsUntouched(data);
     return true;
   } catch (err) {
     return false;
@@ -6849,6 +6995,7 @@ function typingTarget(el) {
 }
 function onKeyDown(e) {
   if (e.key === 'Escape') {
+    if ($('importPrompt') && !$('importPrompt').classList.contains('hidden')) { declineLocalImport(); return; }
     if ($('aiImport') && !$('aiImport').classList.contains('hidden')) { closeAiImport(); return; }
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (linkDialogOpen()) { closeLinkDialog(); return; }
@@ -8817,11 +8964,9 @@ function wire() {
     else await afterSignIn();
   });
   $('importYes').addEventListener('click', () => importLocalBoard());
-  $('importNo').addEventListener('click', () => {
-    if (cloud.user) localStorage.setItem('whiteboard.imported.' + cloud.user.id, '1');
-    $('importPrompt').classList.add('hidden');
-    if (cloud.boards && cloud.boards[0]) openCloudBoard(cloud.boards[0].id);
-    else $('boardPicker').classList.remove('hidden');
+  $('importNo').addEventListener('click', () => { declineLocalImport(); });
+  $('importPrompt').addEventListener('click', (e) => {
+    if (e.target === $('importPrompt')) declineLocalImport();
   });
   $('boardPickerClose').addEventListener('click', () => $('boardPicker').classList.add('hidden'));
   $('newBoardForm').addEventListener('submit', async (e) => {
@@ -11418,15 +11563,36 @@ function byoAiPrompt() {
     '[{"id":"f1","type":"frame","x":0,"y":40,"w":720,"h":280,"text":"1. Example","fontFamily":"VT323","fontSize":18,"color":"#33FF66","fill":"#1C1E24","stroke":"#33FF66","strokeWidth":3},{"id":"t1","type":"text","parentId":"f1","x":24,"y":80,"w":670,"h":80,"text":"Hello from any AI.","fontFamily":"VT323","fontSize":22,"color":"#FFFFFF","fill":"transparent","textAlign":"left"}]'
   ].join('\n');
 }
-function savedBoardPresent() {
+function readSavedBoard() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return false;
+    if (!raw) return null;
     const data = JSON.parse(raw);
-    return !!(data && Array.isArray(data.objects));
+    if (!data || !Array.isArray(data.objects)) return null;
+    return data;
   } catch (err) {
-    return false;
+    return null;
   }
+}
+function looksLikeUntouchedStarter(data) {
+  if (!data || (data.name !== 'Quick start' && data.name !== FIRST_CLOUD_BOARD_NAME)) return false;
+  if (String(data.background || '').toLowerCase() !== '#305d1f') return false;
+  const objs = (data.objects || []).filter(o => o && o.type !== 'map' && o.type !== 'mapPin');
+  if (!objs.length) return false;
+  if (objs.some(o => o.type === 'sticky' || o.type === 'draw' || o.type === 'image' || o.type === 'file' || o.type === 'comment' || o.type === 'emoji' || o.type === 'video' || o.type === 'embed')) return false;
+  const text = objs.map(o => String(o.text || '')).join('\n');
+  return text.indexOf('BRING YOUR OWN AI') >= 0 && text.indexOf('Copy AI Prompt') >= 0 && text.indexOf('Import AI JSON') >= 0;
+}
+function starterSaveIsUntouched(data) {
+  if (!data || !Array.isArray(data.objects)) return false;
+  if (data.starterUntouched === true) return true;
+  if (data.starterUntouched === false) return false;
+  return looksLikeUntouchedStarter(data);
+}
+function savedBoardPresent() {
+  const data = readSavedBoard();
+  if (!data) return false;
+  return !starterSaveIsUntouched(data);
 }
 function tryParseJson(text) {
   try { return JSON.parse(text); } catch (err) { return null; }
@@ -11613,6 +11779,11 @@ function installFreshStarter() {
 }
 function loadFreshStarterIfNeeded() {
   if (savedBoardPresent()) return false;
+  const data = readSavedBoard();
+  if (data && starterSaveIsUntouched(data)) {
+    loadNow();
+    return false;
+  }
   installFreshStarter();
   return true;
 }
@@ -11787,6 +11958,7 @@ function init() {
 }
 
 async function runSelfTest() {
+  holdCloudBoot = true;
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   try {
@@ -12744,6 +12916,285 @@ async function runSelfTest() {
     starterUntouched = false;
     if (keyBackup == null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, keyBackup);
+
+    const cloudUserId = 'selftest-user';
+    const importKey = 'whiteboard.imported.' + cloudUserId;
+    const lastKey = 'whiteboard.lastBoard.' + cloudUserId;
+    const defaultsKey = USER_DEFAULTS_LS + '.' + cloudUserId;
+    const keptKey = localStorage.getItem(KEY);
+    const keptDefaultsBlob = localStorage.getItem(USER_DEFAULTS_LS);
+    const keptUserDefaults = localStorage.getItem(defaultsKey);
+    const keptPending = localStorage.getItem('whiteboard.settingsPending.v1');
+    const keptImport = localStorage.getItem(importKey);
+    const keptLast = localStorage.getItem(lastKey);
+    const keptSnap = snapshot();
+    const keptCam = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    const keptStarter = starterUntouched;
+    const keptSave = saveEnabled;
+    const keptPill = { state: $('syncPill').dataset.state, text: $('syncPill').textContent };
+    const keptAuth = $('authGate').classList.contains('hidden');
+    const keptImportOpen = !$('importPrompt').classList.contains('hidden');
+    const keptPicker = !$('boardPicker').classList.contains('hidden');
+    const keptCloud = {
+      client: cloud.client, user: cloud.user, boardId: cloud.boardId, boards: cloud.boards,
+      ready: cloud.ready, shadow: cloud.shadow, dirty: cloud.dirty, files: cloud.files,
+      settingsDirty: cloud.settingsDirty, settingsSig: cloud.settingsSig, channel: cloud.channel,
+      flushing: cloud.flushing, creatingBoard: cloud.creatingBoard
+    };
+    let onlineDesc = null;
+    try { onlineDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine'); } catch (err) { onlineDesc = null; }
+    const prevConfirm = window.confirm;
+    function memoryCloud() {
+      const tables = { boards: [], board_objects: [], user_prefs: [] };
+      const stats = { boardInserts: 0, failBoardList: false };
+      let n = 0;
+      function listFor(table) {
+        if (!tables[table]) tables[table] = [];
+        return tables[table];
+      }
+      function run(q, mode) {
+        const list = listFor(q.table);
+        const match = (row) => q.filters.every(([col, val]) => row[col] === val);
+        if (q.op === 'insert') {
+          const row = Object.assign({ id: q.table === 'boards' ? ('board-' + (++n)) : ('row-' + (++n)), updated_at: new Date().toISOString() }, q.payload || {});
+          if (q.table === 'boards') stats.boardInserts++;
+          list.unshift(row);
+          return { data: row, error: null };
+        }
+        if (q.op === 'upsert') {
+          const incoming = Array.isArray(q.payload) ? q.payload : [q.payload];
+          for (const src of incoming) {
+            if (!src) continue;
+            const i = list.findIndex(row => q.table === 'board_objects'
+              ? row.board_id === src.board_id && row.id === src.id
+              : (src.user_id ? row.user_id === src.user_id : row.id === src.id));
+            if (i >= 0) list[i] = Object.assign({}, list[i], src);
+            else list.push(Object.assign({}, src));
+          }
+          return { data: q.payload, error: null };
+        }
+        if (q.op === 'update') {
+          const hits = list.filter(match);
+          hits.forEach(row => Object.assign(row, q.payload || {}));
+          return { data: mode === true ? (hits[0] || null) : hits, error: mode === true && !hits[0] ? { message: 'missing' } : null };
+        }
+        if (q.op === 'delete') {
+          for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) list.splice(i, 1);
+          return { data: null, error: null };
+        }
+        let hits = list.filter(match);
+        if (q.table === 'boards') hits = hits.slice().sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        if (mode === 'maybe') return { data: hits[0] || null, error: null };
+        if (mode === true) return { data: hits[0] || null, error: hits[0] ? null : { message: 'missing' } };
+        return { data: hits, error: null };
+      }
+      function builder(table) {
+        const q = { table, op: 'select', payload: null, filters: [] };
+        const api = {
+          select() { return api; },
+          insert(payload) { q.op = 'insert'; q.payload = payload; return api; },
+          upsert(payload) { q.op = 'upsert'; q.payload = payload; return api; },
+          update(payload) { q.op = 'update'; q.payload = payload; return api; },
+          delete() { q.op = 'delete'; return api; },
+          eq(col, val) { q.filters.push([col, val]); return api; },
+          order() { return api; },
+          single() { return Promise.resolve(run(q, true)); },
+          maybeSingle() { return Promise.resolve(run(q, 'maybe')); },
+          then(resolve, reject) {
+            if (q.table === 'boards' && q.op === 'select' && stats.failBoardList) {
+              return Promise.resolve({ data: null, error: { message: 'list failed' } }).then(resolve, reject);
+            }
+            return Promise.resolve(run(q, false)).then(resolve, reject);
+          }
+        };
+        return api;
+      }
+      const client = {
+        from: builder,
+        channel() {
+          const ch = { on() { return ch; }, subscribe(cb) { Promise.resolve().then(() => { if (cb) cb('SUBSCRIBED'); }); return ch; } };
+          return ch;
+        },
+        removeChannel() {}
+      };
+      return { client, tables, stats };
+    }
+    function useCloud(mem) {
+      cloud.client = mem.client;
+      cloud.user = { id: cloudUserId };
+      cloud.boards = [];
+      cloud.boardId = null;
+      cloud.shadow = new Map();
+      cloud.dirty = new Set();
+      cloud.files = new Map();
+      cloud.settingsDirty = false;
+      cloud.settingsSig = '';
+      cloud.channel = null;
+      cloud.flushing = false;
+      cloud.creatingBoard = false;
+      cloud.ready = false;
+      localStorage.removeItem(importKey);
+      localStorage.removeItem(lastKey);
+    }
+    try {
+      try { Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true }); } catch (err) { /* keep the real flag */ }
+      localStorage.removeItem(KEY);
+      state.objects = [];
+      state.selection = [];
+      state.editingId = null;
+      undoStack = [];
+      redoStack = [];
+      historyBefore = null;
+      const installed = loadFreshStarterIfNeeded();
+      check(installed && starterUntouched, 'a fresh starter is marked untouched');
+      saveEnabled = true;
+      saveNow();
+      saveEnabled = false;
+      const saved = readSavedBoard();
+      check(!!saved && saved.starterUntouched === true && !savedBoardPresent(), 'autosaving the untouched starter does not make it a user board');
+      const oldSave = JSON.parse(JSON.stringify(saved));
+      delete oldSave.starterUntouched;
+      localStorage.setItem(KEY, JSON.stringify(oldSave));
+      starterUntouched = false;
+      state.objects = [];
+      state.name = 'Untitled board';
+      check(!savedBoardPresent() && loadNow() && starterUntouched && !localHasContent(), 'an autosaved untouched starter reloads without looking like local edits');
+      check($('importPrompt').classList.contains('hidden'), 'the import prompt starts hidden');
+      const mem = memoryCloud();
+      useCloud(mem);
+      setSync('offline');
+      await afterSignIn();
+      check($('importPrompt').classList.contains('hidden'), 'untouched starter does not ask to import this browser’s board');
+      check(mem.stats.boardInserts === 1 && cloud.boards.length === 1 && cloud.boards[0].name === 'Welcome / Bring Your Own AI', 'a new account with no cloud boards gets a welcome board');
+      check(cloud.boardId === cloud.boards[0].id && state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'that first board is opened with the welcome starter');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'a new account reaches Synced instead of staying Offline');
+      window.confirm = () => true;
+      const del = document.querySelector('#boardList .danger');
+      check(!!del, 'the new board is listed in the picker');
+      if (del) del.click();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      check(!cloud.boardId && mem.tables.boards.length === 0, 'deleting the open board closes it');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'deleting the last board does not leave the pill on Offline');
+      mem.tables.boards.push({
+        id: 'board-existing', name: 'Plans', updated_at: '2026-12-01T00:00:00.000Z',
+        settings: { background: '#111111', grid: false, layers: defaultLayers(), activeLayer: 'ly1' }
+      });
+      mem.tables.board_objects.push({
+        board_id: 'board-existing', id: 'keep1', owner_id: cloudUserId, deleted: false, z: 1,
+        updated_at: '2026-12-01T00:00:00.000Z', updated_by: 'other-device',
+        data: { id: 'keep1', type: 'text', x: 8, y: 8, w: 180, h: 48, text: 'KEEP', fill: 'transparent', color: '#33FF66' }
+      });
+      const insertsBefore = mem.stats.boardInserts;
+      useCloud(mem);
+      localStorage.setItem(lastKey, 'board-existing');
+      state.objects = [];
+      state.selection = [];
+      const stray = placeSticky(30, 30);
+      stray.text = 'LOCAL ONLY';
+      state.name = 'Local name';
+      starterUntouched = false;
+      setSync('offline');
+      await afterSignIn();
+      check(mem.stats.boardInserts === insertsBefore, 'an existing account with cloud boards does not get a new board');
+      check(cloud.boardId === 'board-existing' && state.objects.some(o => o.text === 'KEEP') && !state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'an existing account opens its own board unchanged');
+      check($('importPrompt').classList.contains('hidden'), 'an existing account with a remembered board is not asked to import');
+      localStorage.removeItem(lastKey);
+      localStorage.removeItem(importKey);
+      state.objects = [];
+      state.selection = [];
+      const strayAgain = placeSticky(60, 60);
+      strayAgain.text = 'LOCAL ONLY';
+      state.name = 'Local name';
+      starterUntouched = false;
+      cloud.boardId = null;
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && mem.stats.boardInserts === insertsBefore, 'an existing account with local edits still gets the import prompt and no new board');
+      await declineLocalImport();
+      check(cloud.boardId === 'board-existing' && mem.stats.boardInserts === insertsBefore && !state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'Not now on an existing account opens that account’s board');
+      const memNew = memoryCloud();
+      useCloud(memNew);
+      state.objects = [];
+      state.selection = [];
+      const note = placeSticky(0, 0);
+      note.text = 'LOCAL NOTE';
+      state.name = 'Mine';
+      starterUntouched = false;
+      setSync('offline');
+      $('importPrompt').classList.add('hidden');
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && memNew.stats.boardInserts === 0, 'a new account with real local edits still sees the import prompt');
+      check($('syncPill').textContent !== 'Offline', 'the import prompt does not leave a signed-in account Offline');
+      await declineLocalImport();
+      const uploaded = memNew.tables.board_objects.map(r => (r.data && r.data.text) || '').join('\n');
+      check(memNew.stats.boardInserts === 1 && !!cloud.boardId && $('importPrompt').classList.contains('hidden'), 'declining the import still creates and opens a cloud board');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'declining the import reaches Synced');
+      check(uploaded.indexOf('LOCAL NOTE') < 0 && state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'declining the import keeps the local board off the new cloud board');
+      const memYes = memoryCloud();
+      useCloud(memYes);
+      state.objects = [];
+      state.selection = [];
+      const keepNote = placeSticky(12, 12);
+      keepNote.text = 'IMPORTED NOTE';
+      state.name = 'From this browser';
+      starterUntouched = false;
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && memYes.stats.boardInserts === 0, 'Import still waits for a yes');
+      await importLocalBoard();
+      check(memYes.stats.boardInserts === 1 && state.objects.some(o => o.text === 'IMPORTED NOTE') && $('importPrompt').classList.contains('hidden'), 'Import still copies this browser’s board');
+      check($('syncPill').dataset.state === 'synced', 'importing a local board reaches Synced');
+      const memFail = memoryCloud();
+      memFail.stats.failBoardList = true;
+      memFail.tables.boards.push({
+        id: 'board-hidden', name: 'Secret', updated_at: '2026-12-02T00:00:00.000Z',
+        settings: { background: '#111111', grid: false, layers: defaultLayers(), activeLayer: 'ly1' }
+      });
+      useCloud(memFail);
+      state.objects = [];
+      state.selection = [];
+      starterUntouched = false;
+      state.name = 'Quick start';
+      board.background = '#305d1f';
+      installFreshStarter();
+      setSync('offline');
+      $('importPrompt').classList.add('hidden');
+      await afterSignIn();
+      check(memFail.stats.boardInserts === 0 && $('importPrompt').classList.contains('hidden'), 'a failed board list does not invent a board or an import prompt for the starter');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'a signed-in account is not Offline when the board list cannot be read');
+    } finally {
+      window.confirm = prevConfirm;
+      if (onlineDesc) { try { Object.defineProperty(Navigator.prototype, 'onLine', onlineDesc); } catch (err) { /* leave the stub */ } }
+      saveEnabled = keptSave;
+      cloud.client = keptCloud.client;
+      cloud.user = keptCloud.user;
+      cloud.boardId = keptCloud.boardId;
+      cloud.boards = keptCloud.boards;
+      cloud.ready = keptCloud.ready;
+      cloud.shadow = keptCloud.shadow;
+      cloud.dirty = keptCloud.dirty;
+      cloud.files = keptCloud.files;
+      cloud.settingsDirty = keptCloud.settingsDirty;
+      cloud.settingsSig = keptCloud.settingsSig;
+      cloud.channel = keptCloud.channel;
+      cloud.flushing = keptCloud.flushing;
+      cloud.creatingBoard = keptCloud.creatingBoard;
+      applySnap(keptSnap);
+      camera.x = keptCam.x;
+      camera.y = keptCam.y;
+      camera.zoom = keptCam.zoom;
+      updateCamera();
+      starterUntouched = keptStarter;
+      if (keptKey == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, keptKey);
+      if (keptDefaultsBlob == null) localStorage.removeItem(USER_DEFAULTS_LS); else localStorage.setItem(USER_DEFAULTS_LS, keptDefaultsBlob);
+      if (keptUserDefaults == null) localStorage.removeItem(defaultsKey); else localStorage.setItem(defaultsKey, keptUserDefaults);
+      if (keptPending == null) localStorage.removeItem('whiteboard.settingsPending.v1'); else localStorage.setItem('whiteboard.settingsPending.v1', keptPending);
+      if (keptImport == null) localStorage.removeItem(importKey); else localStorage.setItem(importKey, keptImport);
+      if (keptLast == null) localStorage.removeItem(lastKey); else localStorage.setItem(lastKey, keptLast);
+      $('syncPill').dataset.state = keptPill.state || 'offline';
+      $('syncPill').textContent = keptPill.text;
+      $('authGate').classList.toggle('hidden', keptAuth);
+      $('importPrompt').classList.toggle('hidden', !keptImportOpen);
+      $('boardPicker').classList.toggle('hidden', !keptPicker);
+    }
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
