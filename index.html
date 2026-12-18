@@ -99,7 +99,9 @@ try {
   }
   #hoverBox {
     position: absolute; display: none; pointer-events: none; z-index: 840000;
-    border: calc(1.25px / var(--z)) solid var(--fg);
+    border: calc(1.5px / var(--z)) dashed var(--fg);
+    outline: calc(1px / var(--z)) solid rgba(0, 0, 0, 0.55);
+    outline-offset: calc(1px / var(--z));
   }
   #guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
   .obj { position: absolute; overflow: visible; pointer-events: none; transform-origin: center center; }
@@ -3522,22 +3524,100 @@ function pointInObjRect(o, wx, wy) {
   const p = worldToLocal(o, wx, wy);
   return p.x >= 0 && p.y >= 0 && p.x <= o.w && p.y <= o.h;
 }
-function hitTest(wx, wy) {
+function objectHitAt(o, wx, wy) {
+  if (o.type === 'connector') return nearConnector(o, wx, wy);
+  if (o.type === 'draw') return nearDraw(o, wx, wy);
+  if (o.type === 'shape') return hitShape(o, wx, wy);
+  return pointInObjRect(o, wx, wy);
+}
+function marqueeInsideFrame(f, rect) {
+  const cs = [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]];
+  return cs.every(([x, y]) => { const p = worldToLocal(f, x, y); return p.x >= 0 && p.y >= 0 && p.x <= f.w && p.y <= f.h; });
+}
+function hitAreaOf(o) {
+  const b = aabbOne(o);
+  return Math.max(1, b.w) * Math.max(1, b.h);
+}
+/* True when `inner` sits inside `outer` and is clearly the smaller, nested item
+   (text on a badge, a badge inside a row box, a connector crossing a box). */
+function nestsInside(inner, outer) {
+  if (!inner || !outer || inner.id === outer.id) return false;
+  if (outer.type === 'connector' || outer.type === 'draw') return false;
+  const ai = hitAreaOf(inner), ao = hitAreaOf(outer);
+  const thin = inner.type === 'connector' || inner.type === 'draw';
+  if (!thin && ai >= ao * 0.8) return false;
+  if (thin && ao < 4000) return false;
+  const c = centerOf(inner);
+  if (inner.type === 'connector' || inner.type === 'draw') {
+    // a line counts as nested when it passes through the outer object
+    return objectHitAt(outer, c.x, c.y) || aabbContainsObj(outer, inner);
+  }
+  return aabbContainsObj(outer, inner) || objectHitAt(outer, c.x, c.y);
+}
+function aabbContainsObj(outer, inner) {
+  const a = aabbOne(outer), b = aabbOne(inner);
+  const pad = 2;
+  return b.x >= a.x - pad && b.y >= a.y - pad && b.x + b.w <= a.x + a.w + pad && b.y + b.h <= a.y + a.h + pad;
+}
+/* Every selectable object under a point, ordered the way clicks should pick them:
+   frame title pills first, then non-frame objects (smaller nested items ahead of the
+   larger shapes that enclose them, otherwise topmost paint first), then frame borders,
+   and with `deep` also the interior of frames underneath. */
+function hitStack(wx, wy, deep) {
   const ordered = state.objects.filter(layerSelectable).sort((a, b) => comparePaint(b, a));
-  for (const o of ordered) if (o.type === 'frame' && hitFramePart(o, wx, wy) === 'label') return o;
+  const stack = [];
+  for (const o of ordered) if (o.type === 'frame' && hitFramePart(o, wx, wy) === 'label') stack.push(o);
+  const items = [];
   for (const o of ordered) {
     if (o.type === 'frame') continue;
-    if (o.type === 'connector') { if (nearConnector(o, wx, wy)) return o; continue; }
-    if (o.type === 'draw') { if (nearDraw(o, wx, wy)) return o; continue; }
-    if (o.type === 'shape') { if (hitShape(o, wx, wy)) return o; continue; }
-    if (pointInObjRect(o, wx, wy)) return o;
+    if (objectHitAt(o, wx, wy)) items.push(o);
   }
+  // pull nested items ahead of any enclosing larger item that sits before them
+  for (let pass = 0; pass < items.length; pass++) {
+    let moved = false;
+    for (let i = 0; i < items.length && !moved; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        if (nestsInside(items[j], items[i]) && !nestsInside(items[i], items[j])) {
+          const inner = items.splice(j, 1)[0];
+          items.splice(i, 0, inner);
+          moved = true;
+          break;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  for (const o of items) stack.push(o);
   for (const o of ordered) {
     if (o.type !== 'frame') continue;
-    const part = hitFramePart(o, wx, wy);
-    if (part === 'border') return o;
+    if (hitFramePart(o, wx, wy) === 'border') stack.push(o);
   }
-  return null;
+  if (deep) {
+    for (const o of ordered) {
+      if (o.type !== 'frame' || stack.includes(o)) continue;
+      if (hitFramePart(o, wx, wy)) stack.push(o);
+    }
+  }
+  return stack;
+}
+function hitTest(wx, wy) {
+  const stack = hitStack(wx, wy, false);
+  return stack.length ? stack[0] : null;
+}
+let altCycle = null;
+function altCycleHit(wx, wy) {
+  const stack = hitStack(wx, wy, true);
+  if (!stack.length) { altCycle = null; return null; }
+  const tol = 6 / (camera.zoom || 1);
+  let idx = 0;
+  const sameSpot = altCycle && Math.hypot(wx - altCycle.x, wy - altCycle.y) <= tol;
+  if (sameSpot) idx = (altCycle.idx + 1) % stack.length;
+  else if (state.selection.length === 1) {
+    const at = stack.findIndex(o => o.id === state.selection[0]);
+    if (at >= 0) idx = (at + 1) % stack.length;
+  }
+  altCycle = { x: wx, y: wy, idx };
+  return stack[idx];
 }
 function aabbOne(o) {
   if (o.type === 'connector') return connectorGeom(o).bbox;
@@ -5895,7 +5975,9 @@ function onPointerDown(e) {
 }
 function startSelect(wpt, e) {
   if (state.editingId) finishEdit();
-  const hit = hitTest(wpt.x, wpt.y);
+  const cycling = !!e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && e.pointerType !== 'touch';
+  const hit = cycling ? altCycleHit(wpt.x, wpt.y) : hitTest(wpt.x, wpt.y);
+  if (!cycling) altCycle = null;
   if (hit && hit.link && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
     state.selection = [hit.id];
     renderSelection();
@@ -5909,8 +5991,11 @@ function startSelect(wpt, e) {
     renderSelection();
     return;
   }
-  let ids = expandGroups([hit.id]).filter(id => layerSelectable(obj(id)));
-  if (additive) {
+  // Alt+Click picks exactly the stacked object it landed on, even inside a group.
+  let ids = cycling ? [hit.id] : expandGroups([hit.id]).filter(id => layerSelectable(obj(id)));
+  if (cycling) {
+    state.selection = ids;
+  } else if (additive) {
     const set = new Set(state.selection);
     const allIn = ids.every(id => set.has(id));
     if (allIn) ids.forEach(id => set.delete(id)); else ids.forEach(id => set.add(id));
@@ -6271,7 +6356,12 @@ function onPointerUp(e) {
     const rect = { x: Math.min(it.x0, it.x1), y: Math.min(it.y0, it.y1), w: Math.abs(it.x1 - it.x0), h: Math.abs(it.y1 - it.y0) };
     if (rect.w > 3 || rect.h > 3) {
       const hits = [];
-      for (const o of state.objects) if (layerSelectable(o) && rectsOverlap(aabbOne(o), rect)) hits.push(o.id);
+      for (const o of state.objects) {
+        if (!layerSelectable(o) || !rectsOverlap(aabbOne(o), rect)) continue;
+        // A marquee drawn entirely inside a frame selects what's in the frame, not the frame itself.
+        if (o.type === 'frame' && marqueeInsideFrame(o, rect)) continue;
+        hits.push(o.id);
+      }
       const ids = expandGroups(hits).filter(id => layerSelectable(obj(id)));
       state.selection = it.additive ? [...new Set(it.base.concat(ids))] : ids;
     }
@@ -6446,7 +6536,7 @@ function eraseAt(wx, wy) {
   return changed;
 }
 function updateHover(e) {
-  if (ui.presenting || ui.tool !== 'select') {
+  if (ui.presenting || ui.tool !== 'select' || state.editingId) {
     hoverBox.style.display = 'none';
     if (hoverPortId) { hoverPortId = null; renderPorts(); }
     noteRevealHover(null);
@@ -9368,7 +9458,10 @@ function wire() {
   $('presentExit').addEventListener('click', stopPresent);
   $('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') $('shortcuts').classList.remove('open'); });
   viewport.addEventListener('pointerdown', onPointerDown);
-  viewport.addEventListener('pointerleave', () => viewport.classList.remove('action-hover'));
+  viewport.addEventListener('pointerleave', () => {
+    viewport.classList.remove('action-hover');
+    if (!hoverPortId) hoverBox.style.display = 'none';
+  });
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
@@ -13930,6 +14023,115 @@ async function runSelfTest() {
       updateCamera();
       syncAll();
     }
+  // ---- dense / nested selection ----
+  {
+    const keep = { objects: state.objects, selection: state.selection, nextId: state.nextId, nextZ: state.nextZ, undo: undoStack, redo: redoStack, tool: ui.tool, cam: { x: camera.x, y: camera.y, zoom: camera.zoom } };
+    try {
+      if (state.editingId) finishEdit();
+      state.objects = []; state.selection = []; undoStack = []; redoStack = []; historyBefore = null;
+      ui.tool = 'select';
+      camera.x = 40; camera.y = 40; camera.zoom = 1; updateCamera();
+      const vp2 = $('viewport');
+      let pidN = 700;
+      const pev = (type, wx, wy, opts) => {
+        opts = opts || {};
+        const c = worldToClient(wx, wy);
+        const init = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: opts.pid, pointerType: 'mouse', shiftKey: !!opts.shift, altKey: !!opts.alt };
+        (type === 'pointerdown' ? vp2 : window).dispatchEvent(new PointerEvent(type, init));
+      };
+      const click = (wx, wy, opts) => { opts = Object.assign({ pid: ++pidN }, opts || {}); pev('pointerdown', wx, wy, opts); pev('pointerup', wx, wy, opts); };
+      const drag = (x0, y0, x1, y1, opts) => {
+        opts = Object.assign({ pid: ++pidN }, opts || {});
+        pev('pointerdown', x0, y0, opts);
+        pev('pointermove', (x0 + x1) / 2, (y0 + y1) / 2, opts);
+        pev('pointermove', x1, y1, opts);
+        pev('pointerup', x1, y1, opts);
+      };
+      const sel = () => state.selection.slice().sort().join(',');
+      const mk = (type, x, y, w, h, extra) => { const o = makeBase(type, Object.assign({ x, y, w, h }, extra || {})); addObject(o); return o; };
+      const F = mk('frame', 0, 0, 1000, 700, { text: 'Finance', stroke: '#4262ff', fill: 'transparent' });
+      const row = mk('shape', 100, 100, 600, 160, { shape: 'rect', fill: '#ffffff' });
+      const txt = mk('text', 220, 150, 120, 40, { text: 'Tier 4' });
+      const badge = mk('shape', 200, 140, 170, 60, { shape: 'rect', fill: '#ffee88' });
+      const other = mk('shape', 100, 400, 200, 100, { shape: 'rect', fill: '#ffffff' });
+      for (const o of [row, txt, badge, other]) o.parentId = F.id;
+      syncAll();
+      state.selection = [other.id]; renderSelection();
+      click(850, 600);
+      check(state.selection.length === 0, 'selection test: clicking a frame interior clears the selection and does not select the frame (got ' + sel() + ')');
+      state.selection = [other.id]; renderSelection();
+      const fx0 = F.x, fy0 = F.y;
+      drag(760, 380, 950, 640);
+      check(F.x === fx0 && F.y === fy0 && !state.selection.includes(F.id), 'selection test: dragging in an empty frame interior does not move or select the frame');
+      state.selection = [other.id]; renderSelection();
+      drag(80, 80, 330, 230);
+      check(F.x === fx0 && F.y === fy0, 'selection test: a marquee started in a frame interior does not move the frame');
+      check(state.selection.includes(row.id) && state.selection.includes(badge.id) && state.selection.includes(txt.id) && !state.selection.includes(F.id) && !state.selection.includes(other.id), 'selection test: a marquee inside a frame selects the enclosed inner objects, not the frame (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      click(300, -12);
+      check(sel() === F.id, 'selection test: clicking the frame title pill selects the frame (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      click(2, 350);
+      check(sel() === F.id, 'selection test: clicking the frame border selects the frame (got ' + sel() + ')');
+      state.selection = [F.id]; renderSelection();
+      const bx = badge.x;
+      drag(500, -12, 540, -12);
+      check(Math.abs(F.x - fx0 - 40) < 1 && Math.abs(badge.x - bx - 40) < 1, 'selection test: dragging the frame title moves the frame and its contents');
+      F.x = fx0; badge.x = bx; row.x = 100; txt.x = 220; other.x = 100; syncAll();
+      state.selection = []; renderSelection();
+      click(280, 170);
+      check(sel() === txt.id, 'selection test: clicking text inside a badge painted on top selects the text (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      click(210, 150);
+      check(sel() === badge.id, 'selection test: clicking the badge outside its text selects the badge (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      click(600, 200);
+      check(sel() === row.id, 'selection test: clicking the row box outside the badge selects the row (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      pev('pointermove', 280, 170, { pid: 799 });
+      check(hoverBox.style.display === 'block' && Math.abs(parseFloat(hoverBox.style.left) - txt.x) < 0.5 && Math.abs(parseFloat(hoverBox.style.width) - txt.w) < 0.5, 'selection test: hover outline previews the nested text a click would select');
+      pev('pointermove', 850, 600, { pid: 799 });
+      check(hoverBox.style.display === 'none', 'selection test: hover outline clears over an empty frame interior');
+      state.selection = []; renderSelection();
+      click(280, 170, { alt: true });
+      const alt1 = sel();
+      click(280, 170, { alt: true });
+      const alt2 = sel();
+      click(280, 170, { alt: true });
+      const alt3 = sel();
+      click(280, 170, { alt: true });
+      const alt4 = sel();
+      check(alt1 === txt.id && alt2 === badge.id && alt3 === row.id && alt4 === F.id, 'selection test: Alt+Click cycles text -> badge -> row -> frame (got ' + [alt1, alt2, alt3, alt4].join(' / ') + ')');
+      click(281, 171, { alt: true });
+      check(sel() === txt.id, 'selection test: Alt+Click wraps back to the top object (got ' + sel() + ')');
+      click(600, 200);
+      check(sel() === row.id, 'selection test: a plain click after Alt cycling uses the smart hit again (got ' + sel() + ')');
+      state.selection = []; renderSelection();
+      click(600, 200);
+      click(150, 450, { shift: true });
+      check(state.selection.includes(row.id) && state.selection.includes(other.id) && state.selection.length === 2, 'selection test: Shift+Click adds an object to the selection (got ' + sel() + ')');
+      click(150, 450, { shift: true });
+      check(sel() === row.id, 'selection test: Shift+Click on a selected object removes just that object (got ' + sel() + ')');
+      click(280, 170, { shift: true });
+      check(state.selection.includes(row.id) && state.selection.includes(txt.id), 'selection test: Shift+Click adds a nested text object (got ' + sel() + ')');
+      click(281, 170, { shift: true });
+      check(sel() === row.id, 'selection test: Shift+Click removes a nested object from a multi-selection (got ' + sel() + ')');
+      state.selection = [row.id, other.id]; renderSelection();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      check(state.selection.length === 0, 'selection test: Esc clears the selection (got ' + sel() + ')');
+      state.selection = [row.id]; renderSelection();
+      click(150, 450);
+      check(sel() === other.id, 'selection test: clicking another object replaces the selection (got ' + sel() + ')');
+    } finally {
+      interaction = null;
+      marqueeEl.style.display = 'none';
+      state.objects = keep.objects; state.selection = keep.selection; state.nextId = keep.nextId; state.nextZ = keep.nextZ;
+      undoStack = keep.undo; redoStack = keep.redo; ui.tool = keep.tool;
+      camera.x = keep.cam.x; camera.y = keep.cam.y; camera.zoom = keep.cam.zoom; updateCamera();
+      syncAll();
+    }
+  }
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
   document.documentElement.dataset.test = result;
