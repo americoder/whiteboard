@@ -81,6 +81,7 @@ try {
   #viewport[data-tool="shape"], #viewport[data-tool="frame"], #viewport[data-tool="text"],
   #viewport[data-tool="sticky"], #viewport[data-tool="comment"], #viewport[data-tool="emoji"] { cursor: crosshair; }
   #viewport[data-tool="eraser"] { cursor: none; }
+  #viewport.action-hover { cursor: pointer; }
   #world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; overflow: visible; --z: 1; }
   #draft, #selLayer, #labelLayer { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
   #draft { z-index: 800000; }
@@ -1584,6 +1585,7 @@ let contextKey = '';
 let commentFor = null;
 let saveEnabled = true;
 let starterUntouched = false;
+let holdCloudBoot = false;
 let authDismissed = false;
 let quotaWarned = false;
 const elMap = new Map();
@@ -1741,6 +1743,10 @@ function setSync(mode) {
   el.dataset.state = mode;
   el.textContent = mode === 'synced' ? 'Synced' : mode === 'syncing' ? 'Syncing…' : 'Offline';
 }
+function markSyncReady() {
+  if (!cloud.user || !cloud.client) return;
+  setSync(navigator.onLine ? 'synced' : 'offline');
+}
 function objectSig(o) {
   return JSON.stringify(storedObject(o));
 }
@@ -1780,7 +1786,8 @@ function rowFor(id, now) {
   return { board_id: cloud.boardId, id, owner_id: cloud.user.id, data: (prev && prev.data) || {}, z: 0, deleted: true, updated_at: now, updated_by: deviceId() };
 }
 async function flushCloud() {
-  if (!cloud.client || !cloud.boardId || !cloud.user || cloud.flushing) return;
+  if (!cloud.client || !cloud.user || cloud.flushing) return;
+  if (!cloud.boardId) { markSyncReady(); return; }
   const ids = [...cloud.dirty];
   cloud.dirty.clear();
   const now = new Date().toISOString();
@@ -2062,9 +2069,9 @@ async function openCloudBoard(id) {
   else setSync('synced');
 }
 async function refreshBoards() {
-  if (!cloud.client) return;
+  if (!cloud.client) return false;
   const { data, error } = await cloud.client.from('boards').select('id,name,updated_at,settings').order('updated_at', { ascending: false });
-  if (error) { toast(error.message || 'Could not list boards'); return; }
+  if (error) { toast(error.message || 'Could not list boards'); return false; }
   cloud.boards = data || [];
   const list = $('boardList');
   list.innerHTML = '';
@@ -2101,16 +2108,132 @@ async function refreshBoards() {
         cloud.boardId = null;
         if (cloud.channel) cloud.client.removeChannel(cloud.channel);
         cloud.channel = null;
+        markSyncReady();
       }
       refreshBoards();
     });
     row.append(name, open, ren, del);
     list.appendChild(row);
   }
+  return true;
 }
 function localHasContent() {
   if (starterUntouched) return false;
   return state.objects.some(o => o && !o.deleted);
+}
+const FIRST_CLOUD_BOARD_NAME = 'Welcome / Bring Your Own AI';
+function offerLocalImport() {
+  $('importSummary').textContent = '“' + (state.name || 'Untitled board') + '” is saved in this browser, including its files. Copy it into your account?';
+  $('importPrompt').classList.remove('hidden');
+  markSyncReady();
+}
+function restoreBoardBackup(backup) {
+  cloud.boardId = null;
+  cloud.dirty = new Set();
+  cloud.settingsDirty = false;
+  undoStack = backup.undo;
+  redoStack = backup.redo;
+  historyBefore = backup.historyBefore;
+  applySnap(backup.snap);
+  camera.x = backup.cam.x;
+  camera.y = backup.cam.y;
+  camera.zoom = backup.cam.zoom;
+  starterUntouched = backup.starterUntouched;
+  updateCamera();
+}
+async function createWelcomeCloudBoard(opts) {
+  if (!cloud.client || !cloud.user) return false;
+  if (cloud.creatingBoard) return true;
+  cloud.creatingBoard = true;
+  const fresh = !!(opts && opts.fresh);
+  const previousName = state.name;
+  const backup = fresh ? {
+    snap: snapshot(),
+    cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
+    starterUntouched: starterUntouched,
+    undo: undoStack,
+    redo: redoStack,
+    historyBefore: historyBefore
+  } : null;
+  try {
+    let installed = false;
+    if (fresh || !state.objects.some(o => o && !o.deleted)) {
+      state.objects = [];
+      state.selection = [];
+      state.editingId = null;
+      undoStack = [];
+      redoStack = [];
+      historyBefore = null;
+      board.layers = defaultLayers();
+      board.activeLayer = 'ly1';
+      ensureActiveLayer();
+      installFreshStarter();
+      installed = true;
+    }
+    state.name = FIRST_CLOUD_BOARD_NAME;
+    nameInput.value = state.name;
+    document.title = state.name + ' — Whiteboard';
+    const { data, error } = await cloud.client.from('boards').insert({
+      name: state.name,
+      settings: currentSettings()
+    }).select().single();
+    if (error || !data) {
+      if (backup) restoreBoardBackup(backup);
+      else if (!installed) {
+        state.name = previousName;
+        nameInput.value = previousName;
+        document.title = previousName + ' — Whiteboard';
+      }
+      toast((error && error.message) || 'Could not create your first board');
+      markSyncReady();
+      return false;
+    }
+    cloud.boardId = data.id;
+    cloud.shadow = new Map();
+    cloud.dirty = new Set();
+    for (const o of state.objects) if (o && !o.deleted) cloud.dirty.add(o.id);
+    cloud.settingsSig = '';
+    cloud.settingsDirty = true;
+    localStorage.setItem('whiteboard.lastBoard.' + cloud.user.id, data.id);
+    await flushCloud();
+    await refreshBoards();
+    await openCloudBoard(data.id);
+    undoStack = [];
+    redoStack = [];
+    historyBefore = null;
+    if (cloud.boardId !== data.id) markSyncReady();
+    return cloud.boardId === data.id;
+  } catch (err) {
+    if (backup) restoreBoardBackup(backup);
+    markSyncReady();
+    return false;
+  } finally {
+    cloud.creatingBoard = false;
+  }
+}
+async function provisionFirstCloudBoard() {
+  const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
+  const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
+  if (!offered && !alreadyCloud && localHasContent()) {
+    offerLocalImport();
+    return;
+  }
+  const ok = await createWelcomeCloudBoard({ fresh: localHasContent() });
+  if (!ok) {
+    if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+  }
+}
+async function declineLocalImport() {
+  if (cloud.user) localStorage.setItem('whiteboard.imported.' + cloud.user.id, '1');
+  $('importPrompt').classList.add('hidden');
+  if (cloud.boards && cloud.boards[0]) {
+    await openCloudBoard(cloud.boards[0].id);
+    if (!cloud.boardId) markSyncReady();
+    return;
+  }
+  const ok = await createWelcomeCloudBoard({ fresh: true });
+  if (!ok && !starterUntouched) $('boardPicker').classList.remove('hidden');
 }
 async function importLocalBoard() {
   const { data, error } = await cloud.client.from('boards').insert({
@@ -2148,18 +2271,35 @@ async function afterSignIn() {
   $('authGate').classList.add('hidden');
   cloud.ready = true;
   try { await pullUserDefaults(); } catch (err) { /* keep the local cache */ }
-  await refreshBoards();
+  const listed = await refreshBoards();
+  if (!listed) {
+    const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
+    const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
+    if (!offered && !alreadyCloud && localHasContent()) {
+      offerLocalImport();
+      return;
+    }
+    if (!starterUntouched && !cloud.boardId) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+    return;
+  }
+  if (!cloud.boards.length) {
+    await provisionFirstCloudBoard();
+    return;
+  }
   const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
   const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
   if (!offered && !alreadyCloud && localHasContent()) {
-    $('importSummary').textContent = '“' + (state.name || 'Untitled board') + '” is saved in this browser, including its files. Copy it into your account?';
-    $('importPrompt').classList.remove('hidden');
+    offerLocalImport();
     return;
   }
   const last = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
   if (last && cloud.boards.some(b => b.id === last)) await openCloudBoard(last);
   else if (cloud.boards[0]) await openCloudBoard(cloud.boards[0].id);
-  else if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+  else {
+    if (!starterUntouched) $('boardPicker').classList.remove('hidden');
+    markSyncReady();
+  }
 }
 async function signOut() {
   if (cloud.channel && cloud.client) cloud.client.removeChannel(cloud.channel);
@@ -2178,6 +2318,7 @@ async function signOut() {
   setSync('offline');
 }
 async function bootCloud() {
+  if (holdCloudBoot) return;
   try {
     const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm');
     cloud.client = mod.createClient(SB_URL, SUPABASE_KEY, {
@@ -2205,7 +2346,11 @@ async function bootCloud() {
     } else {
       setSync('offline');
     }
-    window.addEventListener('online', () => { setSync('syncing'); flushCloud(); });
+    window.addEventListener('online', () => {
+      if (cloud.user && cloud.client && !cloud.boardId) { markSyncReady(); return; }
+      setSync('syncing');
+      flushCloud();
+    });
     window.addEventListener('offline', () => setSync('offline'));
   } catch (err) {
     setSync('offline');
@@ -2220,7 +2365,8 @@ function saveNow() {
       background: board.background, grid: board.grid,
       layers: board.layers, activeLayer: board.activeLayer,
       camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
-      objects: state.objects.map(storedObject), nextId: state.nextId, nextZ: state.nextZ
+      objects: state.objects.map(storedObject), nextId: state.nextId, nextZ: state.nextZ,
+      starterUntouched: !!starterUntouched
     };
     localStorage.setItem(KEY, JSON.stringify(data));
     const t = new Date();
@@ -2248,6 +2394,7 @@ function loadNow() {
     }
     readBoardChrome(data);
     nameInput.value = state.name;
+    starterUntouched = starterSaveIsUntouched(data);
     return true;
   } catch (err) {
     return false;
@@ -2920,6 +3067,7 @@ function sanitizeObject(o) {
     const rawStep = Math.round(num(o.revealStep, 0));
     if (rawStep > 0) base.revealStep = clamp(rawStep, 1, 99);
   }
+  if (o.action === 'copy-ai-prompt' || o.action === 'import-ai-json') base.action = o.action;
   if (base.fontSizeMode === 'auto') refitAuto(base);
   return base;
 }
@@ -5432,6 +5580,25 @@ function resizeFrame(pointer, start, handle, shift) {
     });
   }
 }
+const BOARD_ACTION_SLOP = 12;
+function actionTargetAt(wpt, e) {
+  if (!e || e.button !== 0) return null;
+  if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (ui.presenting) return null;
+  if (ui.tool !== 'select' && ui.tool !== 'hand' && !ui.spaceDown) return null;
+  const hit = hitTest(wpt.x, wpt.y);
+  return boardActionName(hit) ? hit : null;
+}
+function syncActionCursor(e) {
+  if (!viewport) return;
+  if (!e || ui.presenting || (ui.tool !== 'select' && ui.tool !== 'hand' && !ui.spaceDown)) {
+    viewport.classList.remove('action-hover');
+    return;
+  }
+  const wpt = eventWorld(e);
+  const hit = hitTest(wpt.x, wpt.y);
+  viewport.classList.toggle('action-hover', !!boardActionName(hit));
+}
 function onPointerDown(e) {
   if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
   if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #aiBar, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
@@ -5459,6 +5626,20 @@ function onPointerDown(e) {
   armLongPress(e);
   const palm = e.pointerType === 'touch' && (activePens.size > 0 || Date.now() < penActiveUntil || ui.penFingerPan);
   const pan = e.button === 1 || (e.button === 0 && (ui.spaceDown || ui.tool === 'hand' || palm));
+  if (e.button === 0 && !palm && !ui.presenting) {
+    const wpt0 = eventWorld(e);
+    const act = actionTargetAt(wpt0, e);
+    if (act) {
+      cancelLongPress();
+      hoverBox.style.display = 'none';
+      try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+      interaction = {
+        type: 'board-action', pid: e.pointerId, id: act.id, action: boardActionName(act),
+        sx: e.clientX, sy: e.clientY, w0: wpt0, moved: false
+      };
+      return;
+    }
+  }
   if (pan) {
     hoverBox.style.display = 'none';
     interaction = { type: 'pan', pid: e.pointerId, sx: e.clientX, sy: e.clientY, cx: camera.x, cy: camera.y };
@@ -5646,6 +5827,39 @@ function onPointerMove(e) {
   if (interaction && interaction.type === 'pinch' && ptrs.size >= 2) { movePinch(); return; }
   if (!interaction || (interaction.pid && interaction.pid !== e.pointerId)) {
     if (!interaction && ui.tool === 'select') updateHover(e);
+    if (!interaction) syncActionCursor(e);
+    return;
+  }
+  if (interaction.type === 'board-action') {
+    const dist = Math.hypot(e.clientX - interaction.sx, e.clientY - interaction.sy);
+    if (dist < BOARD_ACTION_SLOP) return;
+    const handLike = ui.tool === 'hand' || ui.spaceDown;
+    viewport.classList.remove('action-hover');
+    if (handLike) {
+      interaction.type = 'pan';
+      interaction.sx = e.clientX;
+      interaction.sy = e.clientY;
+      interaction.cx = camera.x;
+      interaction.cy = camera.y;
+      viewport.classList.add('panning');
+      return;
+    }
+    const hit = obj(interaction.id);
+    if (!hit || !canMutateObject(hit)) { interaction.moved = true; return; }
+    state.selection = expandGroups([hit.id]).filter(id => layerSelectable(obj(id)));
+    renderSelection();
+    const movable = state.selection.filter(id => canMutateObject(obj(id)));
+    beginGesture();
+    interaction.type = 'move';
+    interaction.moved = true;
+    interaction.pre = movable;
+    interaction.pack = captureMove(movable);
+    const wptNow = eventWorld(e);
+    let dx = wptNow.x - interaction.w0.x, dy = wptNow.y - interaction.w0.y;
+    const snapped = snapDelta(dx, dy, interaction.pack, e.altKey);
+    const ids = applyMove(interaction.pack, snapped.dx, snapped.dy);
+    fastPatch(ids);
+    touchCloud(ids);
     return;
   }
   if (interaction.type === 'present') {
@@ -5817,6 +6031,11 @@ function onPointerUp(e) {
   clearGuides();
   if (it.type === 'present') {
     if (!it.moved) stepPresent(1);
+    return;
+  }
+  if (it.type === 'board-action') {
+    const dist = Math.hypot((e.clientX || 0) - it.sx, (e.clientY || 0) - it.sy);
+    if (!it.moved && dist < BOARD_ACTION_SLOP && e.type !== 'pointercancel') runBoardAction(it.action);
     return;
   }
   if (it.type === 'move') {
@@ -6909,6 +7128,7 @@ function typingTarget(el) {
 }
 function onKeyDown(e) {
   if (e.key === 'Escape') {
+    if ($('importPrompt') && !$('importPrompt').classList.contains('hidden')) { declineLocalImport(); return; }
     if ($('aiImport') && !$('aiImport').classList.contains('hidden')) { closeAiImport(); return; }
     if (typeof inkDialogOpen === 'function' && inkDialogOpen()) { inkCloseDialog(); return; }
     if (linkDialogOpen()) { closeLinkDialog(); return; }
@@ -8220,7 +8440,7 @@ function insertTemplate(name, opts) {
   $('templatesPanel').classList.remove('open');
 }
 function welcomeTile() {
-  return '<div class="tpl-preview" style="background:#305d1f"><i style="left:4px;top:4px;width:64px;height:8px;background:#1C1E24;box-shadow:inset 0 0 0 1px #FFB000"></i><i style="left:4px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i><i style="left:26px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i><i style="left:48px;top:16px;width:18px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i></div>';
+  return '<div class="tpl-preview" style="background:#305d1f"><i style="left:6px;top:4px;width:60px;height:8px;background:#1C1E24;box-shadow:inset 0 0 0 1px #FFB000"></i><i style="left:6px;top:16px;width:60px;height:32px;background:#1C1E24;box-shadow:inset 0 0 0 1px #33FF66"></i><i style="left:12px;top:22px;width:8px;height:8px;background:#FFB000"></i><i style="left:32px;top:22px;width:8px;height:8px;background:#FFB000"></i><i style="left:52px;top:22px;width:8px;height:8px;background:#FFB000"></i></div>';
 }
 function welcomeBoardItems() {
   const ink = '#33FF66';
@@ -8232,43 +8452,36 @@ function welcomeBoardItems() {
     tid, parentTid: parent, type: 'text', x, y, w, h, text: value,
     fontFamily: font, fontSize: size, color, fill: 'transparent', textAlign: align || 'left'
   });
-  const items = [
-    { tid: 'ban', type: 'shape', shape: 'rect', x: 0, y: 0, w: 1500, h: 140, text: '', fill: paper, stroke: amber, strokeWidth: 3, color: amber },
-    txt('ttl', null, 16, 8, 1468, 56, 'WHITEBOARD // QUICK START', 'Press Start 2P', 20, amber, 'center'),
-    txt('sub', null, 16, 68, 1468, 64, 'Use any AI you already have. This app never pays for it.', 'VT323', 24, ink, 'center'),
-    { tid: 'f1', type: 'frame', x: 16, y: 176, w: 476, h: 500, text: '1. BRING YOUR OWN AI', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 1 },
-    { tid: 'f2', type: 'frame', x: 512, y: 176, w: 476, h: 500, text: '2. TIPS FOR GREAT BOARDS', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 2 },
-    { tid: 'f3', type: 'frame', x: 1008, y: 176, w: 476, h: 500, text: '3. CONTROLS & SHORTCUTS', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 3 },
-    txt('steps', 'f1', 36, 192, 436, 52, '3 STEPS', 'Silkscreen', 16, amber, 'center'),
-    { tid: 'n1', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 252, w: 72, h: 72, text: '1', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
-    txt('t1', 'f1', 124, 244, 348, 116, 'Click Copy AI Prompt.\nFind it in [ MORE ]\nand on the AI bar.', 'VT323', 20, white, 'left'),
-    { tid: 'n2', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 376, w: 72, h: 72, text: '2', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
-    txt('t2', 'f1', 124, 368, 348, 116, 'Paste into Grok, ChatGPT,\nClaude, or any other AI.\nSay what to draw.', 'VT323', 20, white, 'left'),
-    { tid: 'n3', parentTid: 'f1', type: 'shape', shape: 'ellipse', x: 36, y: 508, w: 72, h: 72, text: '3', fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
-    txt('t3', 'f1', 124, 500, 348, 116, 'Click Import AI JSON.\nThe finished board drops\nonto this canvas.', 'VT323', 20, white, 'left'),
-    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n1', fromAnchor: 'b', toTid: 'n2', toAnchor: 't', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber },
-    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n2', fromAnchor: 'b', toTid: 'n3', toAnchor: 't', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber },
-    txt('try', 'f2', 528, 192, 444, 52, 'TRY THIS', 'Silkscreen', 16, blue, 'center'),
-    { tid: 'd1', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 260, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
-    txt('tip1', 'f2', 572, 252, 396, 84, 'Ask for numbered frames\nwith a title on each one.', 'VT323', 18, ink, 'left'),
-    { tid: 'd2', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 360, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
-    txt('tip2', 'f2', 572, 352, 396, 84, 'Ask for retro fonts:\nVT323, Press Start 2P, Silkscreen.', 'VT323', 18, ink, 'left'),
-    { tid: 'd3', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 460, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
-    txt('tip3', 'f2', 572, 452, 396, 84, 'Ask for shapes, straight\nlines, and arrows.', 'VT323', 18, ink, 'left'),
-    { tid: 'd4', parentTid: 'f2', type: 'shape', shape: 'diamond', x: 532, y: 560, w: 26, h: 26, text: '', fill: blue, stroke: blue, strokeWidth: 2, color: blue },
-    txt('tip4', 'f2', 572, 552, 396, 84, 'Send a screenshot and\nask your AI to revise it.', 'VT323', 18, ink, 'left'),
-    txt('keys', 'f3', 1024, 188, 444, 52, 'KEYS', 'Press Start 2P', 14, amber, 'center'),
-    txt('cheat', 'f3', 1024, 248, 444, 286, 'V  Select\nH / Space  Pan\nT  Text\nS  Shapes\nL  Connector\nP  Pen\nF  Frame\nScroll / pinch  Zoom\nShift+1  Zoom to fit\n?  All shortcuts', 'VT323', 18, white, 'left'),
-    txt('pal', 'f3', 1024, 542, 444, 48, 'PALETTE', 'VT323', 18, amber, 'left')
-  ];
-  PEN_COLORS.forEach((color, i) => {
-    items.push({
-      tid: 'sw' + i, parentTid: 'f3', type: 'shape', shape: 'rect',
-      x: 1028 + i * 36, y: 598, w: 28, h: 28, text: '',
-      fill: color, stroke: ink, strokeWidth: 2, color: ink
-    });
+  const step = (n, x) => {
+    const numX = x + 134;
+    return [
+      { tid: 'n' + n, parentTid: 'f1', type: 'shape', shape: 'ellipse', x: numX, y: 180, w: 72, h: 72, text: String(n), fontFamily: 'VT323', fontSize: 28, fontWeight: 'bold', textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: amber, strokeWidth: 2 },
+      txt('s' + n, 'f1', x, 260, 340, 48, 'STEP ' + n, 'Silkscreen', 16, amber, 'center')
+    ];
+  };
+  const btn = (tid, x, label, action) => ({
+    tid, parentTid: 'f1', type: 'shape', shape: 'rect', x, y: 428, w: 300, h: 58,
+    text: label, fontFamily: 'VT323', fontSize: 22, fontWeight: 'bold',
+    textAlign: 'center', vAlign: 'middle', color: paper, fill: amber, stroke: ink, strokeWidth: 3,
+    action
   });
-  return items;
+  return [
+    { tid: 'ban', type: 'shape', shape: 'rect', x: 0, y: 0, w: 1140, h: 126, text: '', fill: paper, stroke: amber, strokeWidth: 3, color: amber },
+    txt('ttl', null, 16, 8, 1108, 52, 'WHITEBOARD // QUICK START', 'Press Start 2P', 16, amber, 'center'),
+    txt('sub', null, 16, 62, 1108, 56, 'Use any AI you already have. This app never pays for it.', 'VT323', 22, ink, 'center'),
+    { tid: 'f1', type: 'frame', x: 0, y: 160, w: 1140, h: 340, text: 'BRING YOUR OWN AI', fontFamily: 'VT323', fontSize: 18, color: ink, fill: paper, stroke: ink, strokeWidth: 3, order: 1 },
+    ...step(1, 24),
+    txt('t1', 'f1', 34, 316, 320, 100, 'Copy the prompt.\nIt tells any AI how\nto draw on this board.', 'VT323', 18, white, 'center'),
+    btn('b1', 44, '[ Copy AI Prompt ]', 'copy-ai-prompt'),
+    ...step(2, 400),
+    txt('t2', 'f1', 410, 316, 320, 100, 'Paste into Grok, ChatGPT,\nor Claude. Describe\nthe board you want.', 'VT323', 18, white, 'center'),
+    txt('mid', 'f1', 400, 433, 340, 48, 'PASTE + DESCRIBE', 'Silkscreen', 16, blue, 'center'),
+    ...step(3, 776),
+    txt('t3', 'f1', 786, 316, 320, 100, 'Import the JSON.\nThe finished board\ndrops onto this canvas.', 'VT323', 18, white, 'center'),
+    btn('b3', 796, '[ Import AI JSON ]', 'import-ai-json'),
+    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n1', fromAnchor: 'r', toTid: 'n2', toAnchor: 'l', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber },
+    { type: 'connector', parentTid: 'f1', x: 0, y: 0, w: 10, h: 10, fromTid: 'n2', fromAnchor: 'r', toTid: 'n3', toAnchor: 'l', lineType: 'straight', arrowEnd: true, stroke: amber, strokeWidth: 3, color: amber }
+  ];
 }
 const TEMPLATES = {
   welcome() { return welcomeBoardItems(); },
@@ -8877,11 +9090,9 @@ function wire() {
     else await afterSignIn();
   });
   $('importYes').addEventListener('click', () => importLocalBoard());
-  $('importNo').addEventListener('click', () => {
-    if (cloud.user) localStorage.setItem('whiteboard.imported.' + cloud.user.id, '1');
-    $('importPrompt').classList.add('hidden');
-    if (cloud.boards && cloud.boards[0]) openCloudBoard(cloud.boards[0].id);
-    else $('boardPicker').classList.remove('hidden');
+  $('importNo').addEventListener('click', () => { declineLocalImport(); });
+  $('importPrompt').addEventListener('click', (e) => {
+    if (e.target === $('importPrompt')) declineLocalImport();
   });
   $('boardPickerClose').addEventListener('click', () => $('boardPicker').classList.add('hidden'));
   $('newBoardForm').addEventListener('submit', async (e) => {
@@ -8930,6 +9141,7 @@ function wire() {
   $('presentExit').addEventListener('click', stopPresent);
   $('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') $('shortcuts').classList.remove('open'); });
   viewport.addEventListener('pointerdown', onPointerDown);
+  viewport.addEventListener('pointerleave', () => viewport.classList.remove('action-hover'));
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
@@ -8959,6 +9171,7 @@ function wire() {
       startEdit(o);
       return;
     }
+    if (boardActionName(hit)) return;
     if ((hit.type === 'file' || hit.type === 'pdfpage') && !e.target.closest('button, video, audio')) { openFile(hit); return; }
     if (hit.type === 'connector') {
       state.selection = [hit.id];
@@ -11478,15 +11691,36 @@ function byoAiPrompt() {
     '[{"id":"f1","type":"frame","x":0,"y":40,"w":720,"h":280,"text":"1. Example","fontFamily":"VT323","fontSize":18,"color":"#33FF66","fill":"#1C1E24","stroke":"#33FF66","strokeWidth":3},{"id":"t1","type":"text","parentId":"f1","x":24,"y":80,"w":670,"h":80,"text":"Hello from any AI.","fontFamily":"VT323","fontSize":22,"color":"#FFFFFF","fill":"transparent","textAlign":"left"}]'
   ].join('\n');
 }
-function savedBoardPresent() {
+function readSavedBoard() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return false;
+    if (!raw) return null;
     const data = JSON.parse(raw);
-    return !!(data && Array.isArray(data.objects));
+    if (!data || !Array.isArray(data.objects)) return null;
+    return data;
   } catch (err) {
-    return false;
+    return null;
   }
+}
+function looksLikeUntouchedStarter(data) {
+  if (!data || (data.name !== 'Quick start' && data.name !== FIRST_CLOUD_BOARD_NAME)) return false;
+  if (String(data.background || '').toLowerCase() !== '#305d1f') return false;
+  const objs = (data.objects || []).filter(o => o && o.type !== 'map' && o.type !== 'mapPin');
+  if (!objs.length) return false;
+  if (objs.some(o => o.type === 'sticky' || o.type === 'draw' || o.type === 'image' || o.type === 'file' || o.type === 'comment' || o.type === 'emoji' || o.type === 'video' || o.type === 'embed')) return false;
+  const text = objs.map(o => String(o.text || '')).join('\n');
+  return text.indexOf('BRING YOUR OWN AI') >= 0 && text.indexOf('Copy AI Prompt') >= 0 && text.indexOf('Import AI JSON') >= 0;
+}
+function starterSaveIsUntouched(data) {
+  if (!data || !Array.isArray(data.objects)) return false;
+  if (data.starterUntouched === true) return true;
+  if (data.starterUntouched === false) return false;
+  return looksLikeUntouchedStarter(data);
+}
+function savedBoardPresent() {
+  const data = readSavedBoard();
+  if (!data) return false;
+  return !starterSaveIsUntouched(data);
 }
 function tryParseJson(text) {
   try { return JSON.parse(text); } catch (err) { return null; }
@@ -11673,6 +11907,11 @@ function installFreshStarter() {
 }
 function loadFreshStarterIfNeeded() {
   if (savedBoardPresent()) return false;
+  const data = readSavedBoard();
+  if (data && starterSaveIsUntouched(data)) {
+    loadNow();
+    return false;
+  }
   installFreshStarter();
   return true;
 }
@@ -11727,6 +11966,18 @@ function starterLayoutProblems(list) {
     if (next && Math.abs(next.y - f.y) < 40 && f.x + labelW > next.x - 4) problems.push('frame label collides: ' + label);
   }
   return problems;
+}
+const BOARD_ACTIONS = {
+  'copy-ai-prompt': function () { return copyByoAiPrompt(); },
+  'import-ai-json': function () { openAiImport(); }
+};
+function boardActionName(o) {
+  if (!o || typeof o.action !== 'string') return '';
+  return Object.prototype.hasOwnProperty.call(BOARD_ACTIONS, o.action) ? o.action : '';
+}
+function runBoardAction(name) {
+  const fn = BOARD_ACTIONS[name];
+  if (fn) return fn();
 }
 async function copyByoAiPrompt() {
   const text = byoAiPrompt();
@@ -11847,6 +12098,7 @@ function init() {
 }
 
 async function runSelfTest() {
+  holdCloudBoot = true;
   const errors = [];
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   try {
@@ -12794,16 +13046,357 @@ async function runSelfTest() {
     const started = loadFreshStarterIfNeeded();
     const starter = state.objects.slice();
     check(started && starter.some(o => /BRING YOUR OWN AI/.test(o.text || '')) && starter.some(o => /Copy AI Prompt/.test(o.text || '')) && starter.some(o => /Import AI JSON/.test(o.text || '')), 'a fresh visit loads the starter board');
-    check(starter.some(o => o.type === 'frame') && starter.some(o => o.type === 'text') && starter.some(o => o.type === 'shape') && starter.some(o => o.type === 'connector'), 'the starter uses frames, text, shapes, and connectors');
+    check(starter.filter(o => o.type === 'frame').length === 1 && starter.some(o => o.type === 'text') && starter.some(o => o.type === 'shape') && starter.some(o => o.type === 'connector'), 'the starter is one 3-step frame with text, shapes, and connectors');
+    check(!starter.some(o => /TIPS FOR GREAT BOARDS|CONTROLS & SHORTCUTS|TRY THIS|PALETTE/.test(o.text || '')), 'the welcome board drops the tips and controls tiles');
+    check(starter.some(o => /STEP 1/.test(o.text || '')) && starter.some(o => /STEP 2/.test(o.text || '')) && starter.some(o => /STEP 3/.test(o.text || '')), 'the welcome board keeps the 3-step setup');
+    const copyBtn = starter.find(o => o.action === 'copy-ai-prompt');
+    const importBtn = starter.find(o => o.action === 'import-ai-json');
+    check(!!copyBtn && /Copy AI Prompt/.test(copyBtn.text || ''), 'Step 1 has an on-board Copy AI Prompt button');
+    check(!!importBtn && /Import AI JSON/.test(importBtn.text || ''), 'Step 3 has an on-board Import AI JSON button');
+    const storedAction = copyBtn ? JSON.parse(JSON.stringify(storedObject(copyBtn))) : null;
+    check(!!storedAction && storedAction.action === 'copy-ai-prompt' && sanitizeObject(storedAction).action === 'copy-ai-prompt', 'a board action round-trips through stored JSON for Supabase');
+    check(!sanitizeObject({ type: 'shape', shape: 'rect', x: 0, y: 0, w: 80, h: 40, text: 'X', action: 'delete-all' }).action, 'sanitize drops an unknown action');
     check(!starter.some(o => o.type === 'sticky' || o.type === 'draw'), 'the starter has no sticky notes or pen strokes');
     check(String(board.background).toLowerCase() === '#305d1f', 'the starter uses the green background');
     const layoutProblems = starterLayoutProblems(starter);
     check(!layoutProblems.length, 'starter text fits with no overlap' + (layoutProblems.length ? ': ' + layoutProblems.join('; ') : ''));
     check($('shortcutCard').textContent.indexOf('Copy AI Prompt') >= 0, 'shortcuts mention Copy AI Prompt');
+    fitStarterView();
+    syncAll();
+    setTool('select');
+    let boardWrites = 0;
+    let boardCopied = '';
+    if (clip) {
+      try { clip.writeText = async (value) => { boardWrites++; boardCopied = value; }; } catch (err) { /* clipboard may be read-only */ }
+    }
+    const vp = $('viewport');
+    function poke(o, opts) {
+      opts = opts || {};
+      const at = worldToClient(o.x + o.w / 2, o.y + o.h / 2);
+      const pid = opts.pid || 51;
+      const downX = at.x, downY = at.y;
+      const upX = at.x + (opts.dx || 0), upY = at.y + (opts.dy || 0);
+      vp.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: downX, clientY: downY, button: 0, buttons: 1, pointerId: pid, pointerType: 'mouse', shiftKey: !!opts.shift }));
+      if (opts.dx || opts.dy) {
+        window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: upX, clientY: upY, button: 0, buttons: 1, pointerId: pid, pointerType: 'mouse' }));
+      }
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: upX, clientY: upY, button: 0, buttons: 0, pointerId: pid, pointerType: 'mouse', shiftKey: !!opts.shift }));
+    }
+    state.selection = [];
+    renderSelection();
+    $('toast').classList.remove('show');
+    $('toast').textContent = '';
+    poke(copyBtn, { pid: 51 });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    check((boardCopied === byoPrompt || $('toast').textContent.indexOf('copied') >= 0) && $('toast').classList.contains('show'), 'clicking the on-board Copy AI Prompt copies the prompt and shows a toast');
+    check(!state.selection.includes(copyBtn.id), 'a click runs Copy AI Prompt without selecting the button');
+    const writesAfterCopy = boardWrites;
+    poke(importBtn, { pid: 52 });
+    check(!$('aiImport').classList.contains('hidden'), 'clicking the on-board Import AI JSON opens the dialog');
+    closeAiImport();
+    check($('aiImport').classList.contains('hidden'), 'the import dialog closes again');
+    setTool('hand');
+    poke(importBtn, { pid: 53 });
+    check(!$('aiImport').classList.contains('hidden'), 'the Import AI JSON button still clicks in the Hand tool');
+    closeAiImport();
+    setTool('select');
+    const hoverAt = worldToClient(importBtn.x + importBtn.w / 2, importBtn.y + importBtn.h / 2);
+    vp.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: hoverAt.x, clientY: hoverAt.y, pointerId: 54, pointerType: 'mouse' }));
+    check(vp.classList.contains('action-hover'), 'action buttons use a pointer cursor on hover');
+    vp.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 2, clientY: 2, pointerId: 54, pointerType: 'mouse' }));
+    check(!vp.classList.contains('action-hover'), 'the pointer cursor clears off an action button');
+    poke(copyBtn, { pid: 55, shift: true });
+    check(state.selection.includes(copyBtn.id) && $('aiImport').classList.contains('hidden') && boardWrites === writesAfterCopy, 'shift-click selects an action button without running it');
+    const beforeX = copyBtn.x;
+    poke(copyBtn, { pid: 56, dx: 80, dy: 8 });
+    check(Math.abs(copyBtn.x - beforeX) > 20 && state.selection.includes(copyBtn.id), 'dragging an action button moves it and keeps it selected');
+    check($('aiImport').classList.contains('hidden') && boardWrites === writesAfterCopy, 'a drag does not fire the button action');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    check(!obj(copyBtn.id), 'an action button can be deleted');
+    if (clip && prevWrite) { try { clip.writeText = prevWrite; } catch (err) {} }
     applySnap(boardSnap);
     starterUntouched = false;
     if (keyBackup == null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, keyBackup);
+
+    const cloudUserId = 'selftest-user';
+    const importKey = 'whiteboard.imported.' + cloudUserId;
+    const lastKey = 'whiteboard.lastBoard.' + cloudUserId;
+    const defaultsKey = USER_DEFAULTS_LS + '.' + cloudUserId;
+    const keptKey = localStorage.getItem(KEY);
+    const keptDefaultsBlob = localStorage.getItem(USER_DEFAULTS_LS);
+    const keptUserDefaults = localStorage.getItem(defaultsKey);
+    const keptPending = localStorage.getItem('whiteboard.settingsPending.v1');
+    const keptImport = localStorage.getItem(importKey);
+    const keptLast = localStorage.getItem(lastKey);
+    const keptSnap = snapshot();
+    const keptCam = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    const keptStarter = starterUntouched;
+    const keptSave = saveEnabled;
+    const keptPill = { state: $('syncPill').dataset.state, text: $('syncPill').textContent };
+    const keptAuth = $('authGate').classList.contains('hidden');
+    const keptImportOpen = !$('importPrompt').classList.contains('hidden');
+    const keptPicker = !$('boardPicker').classList.contains('hidden');
+    const keptCloud = {
+      client: cloud.client, user: cloud.user, boardId: cloud.boardId, boards: cloud.boards,
+      ready: cloud.ready, shadow: cloud.shadow, dirty: cloud.dirty, files: cloud.files,
+      settingsDirty: cloud.settingsDirty, settingsSig: cloud.settingsSig, channel: cloud.channel,
+      flushing: cloud.flushing, creatingBoard: cloud.creatingBoard
+    };
+    let onlineDesc = null;
+    try { onlineDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine'); } catch (err) { onlineDesc = null; }
+    const prevConfirm = window.confirm;
+    function memoryCloud() {
+      const tables = { boards: [], board_objects: [], user_prefs: [] };
+      const stats = { boardInserts: 0, failBoardList: false };
+      let n = 0;
+      function listFor(table) {
+        if (!tables[table]) tables[table] = [];
+        return tables[table];
+      }
+      function run(q, mode) {
+        const list = listFor(q.table);
+        const match = (row) => q.filters.every(([col, val]) => row[col] === val);
+        if (q.op === 'insert') {
+          const row = Object.assign({ id: q.table === 'boards' ? ('board-' + (++n)) : ('row-' + (++n)), updated_at: new Date().toISOString() }, q.payload || {});
+          if (q.table === 'boards') stats.boardInserts++;
+          list.unshift(row);
+          return { data: row, error: null };
+        }
+        if (q.op === 'upsert') {
+          const incoming = Array.isArray(q.payload) ? q.payload : [q.payload];
+          for (const src of incoming) {
+            if (!src) continue;
+            const i = list.findIndex(row => q.table === 'board_objects'
+              ? row.board_id === src.board_id && row.id === src.id
+              : (src.user_id ? row.user_id === src.user_id : row.id === src.id));
+            if (i >= 0) list[i] = Object.assign({}, list[i], src);
+            else list.push(Object.assign({}, src));
+          }
+          return { data: q.payload, error: null };
+        }
+        if (q.op === 'update') {
+          const hits = list.filter(match);
+          hits.forEach(row => Object.assign(row, q.payload || {}));
+          return { data: mode === true ? (hits[0] || null) : hits, error: mode === true && !hits[0] ? { message: 'missing' } : null };
+        }
+        if (q.op === 'delete') {
+          for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) list.splice(i, 1);
+          return { data: null, error: null };
+        }
+        let hits = list.filter(match);
+        if (q.table === 'boards') hits = hits.slice().sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        if (mode === 'maybe') return { data: hits[0] || null, error: null };
+        if (mode === true) return { data: hits[0] || null, error: hits[0] ? null : { message: 'missing' } };
+        return { data: hits, error: null };
+      }
+      function builder(table) {
+        const q = { table, op: 'select', payload: null, filters: [] };
+        const api = {
+          select() { return api; },
+          insert(payload) { q.op = 'insert'; q.payload = payload; return api; },
+          upsert(payload) { q.op = 'upsert'; q.payload = payload; return api; },
+          update(payload) { q.op = 'update'; q.payload = payload; return api; },
+          delete() { q.op = 'delete'; return api; },
+          eq(col, val) { q.filters.push([col, val]); return api; },
+          order() { return api; },
+          single() { return Promise.resolve(run(q, true)); },
+          maybeSingle() { return Promise.resolve(run(q, 'maybe')); },
+          then(resolve, reject) {
+            if (q.table === 'boards' && q.op === 'select' && stats.failBoardList) {
+              return Promise.resolve({ data: null, error: { message: 'list failed' } }).then(resolve, reject);
+            }
+            return Promise.resolve(run(q, false)).then(resolve, reject);
+          }
+        };
+        return api;
+      }
+      const client = {
+        from: builder,
+        channel() {
+          const ch = { on() { return ch; }, subscribe(cb) { Promise.resolve().then(() => { if (cb) cb('SUBSCRIBED'); }); return ch; } };
+          return ch;
+        },
+        removeChannel() {}
+      };
+      return { client, tables, stats };
+    }
+    function useCloud(mem) {
+      cloud.client = mem.client;
+      cloud.user = { id: cloudUserId };
+      cloud.boards = [];
+      cloud.boardId = null;
+      cloud.shadow = new Map();
+      cloud.dirty = new Set();
+      cloud.files = new Map();
+      cloud.settingsDirty = false;
+      cloud.settingsSig = '';
+      cloud.channel = null;
+      cloud.flushing = false;
+      cloud.creatingBoard = false;
+      cloud.ready = false;
+      localStorage.removeItem(importKey);
+      localStorage.removeItem(lastKey);
+    }
+    try {
+      try { Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true }); } catch (err) { /* keep the real flag */ }
+      localStorage.removeItem(KEY);
+      state.objects = [];
+      state.selection = [];
+      state.editingId = null;
+      undoStack = [];
+      redoStack = [];
+      historyBefore = null;
+      const installed = loadFreshStarterIfNeeded();
+      check(installed && starterUntouched, 'a fresh starter is marked untouched');
+      saveEnabled = true;
+      saveNow();
+      saveEnabled = false;
+      const saved = readSavedBoard();
+      check(!!saved && saved.starterUntouched === true && !savedBoardPresent(), 'autosaving the untouched starter does not make it a user board');
+      const oldSave = JSON.parse(JSON.stringify(saved));
+      delete oldSave.starterUntouched;
+      localStorage.setItem(KEY, JSON.stringify(oldSave));
+      starterUntouched = false;
+      state.objects = [];
+      state.name = 'Untitled board';
+      check(!savedBoardPresent() && loadNow() && starterUntouched && !localHasContent(), 'an autosaved untouched starter reloads without looking like local edits');
+      check($('importPrompt').classList.contains('hidden'), 'the import prompt starts hidden');
+      const mem = memoryCloud();
+      useCloud(mem);
+      setSync('offline');
+      await afterSignIn();
+      check($('importPrompt').classList.contains('hidden'), 'untouched starter does not ask to import this browser’s board');
+      check(mem.stats.boardInserts === 1 && cloud.boards.length === 1 && cloud.boards[0].name === 'Welcome / Bring Your Own AI', 'a new account with no cloud boards gets a welcome board');
+      check(cloud.boardId === cloud.boards[0].id && state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'that first board is opened with the welcome starter');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'a new account reaches Synced instead of staying Offline');
+      window.confirm = () => true;
+      const del = document.querySelector('#boardList .danger');
+      check(!!del, 'the new board is listed in the picker');
+      if (del) del.click();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      check(!cloud.boardId && mem.tables.boards.length === 0, 'deleting the open board closes it');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'deleting the last board does not leave the pill on Offline');
+      mem.tables.boards.push({
+        id: 'board-existing', name: 'Plans', updated_at: '2026-12-01T00:00:00.000Z',
+        settings: { background: '#111111', grid: false, layers: defaultLayers(), activeLayer: 'ly1' }
+      });
+      mem.tables.board_objects.push({
+        board_id: 'board-existing', id: 'keep1', owner_id: cloudUserId, deleted: false, z: 1,
+        updated_at: '2026-12-01T00:00:00.000Z', updated_by: 'other-device',
+        data: { id: 'keep1', type: 'text', x: 8, y: 8, w: 180, h: 48, text: 'KEEP', fill: 'transparent', color: '#33FF66' }
+      });
+      const insertsBefore = mem.stats.boardInserts;
+      useCloud(mem);
+      localStorage.setItem(lastKey, 'board-existing');
+      state.objects = [];
+      state.selection = [];
+      const stray = placeSticky(30, 30);
+      stray.text = 'LOCAL ONLY';
+      state.name = 'Local name';
+      starterUntouched = false;
+      setSync('offline');
+      await afterSignIn();
+      check(mem.stats.boardInserts === insertsBefore, 'an existing account with cloud boards does not get a new board');
+      check(cloud.boardId === 'board-existing' && state.objects.some(o => o.text === 'KEEP') && !state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'an existing account opens its own board unchanged');
+      check($('importPrompt').classList.contains('hidden'), 'an existing account with a remembered board is not asked to import');
+      localStorage.removeItem(lastKey);
+      localStorage.removeItem(importKey);
+      state.objects = [];
+      state.selection = [];
+      const strayAgain = placeSticky(60, 60);
+      strayAgain.text = 'LOCAL ONLY';
+      state.name = 'Local name';
+      starterUntouched = false;
+      cloud.boardId = null;
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && mem.stats.boardInserts === insertsBefore, 'an existing account with local edits still gets the import prompt and no new board');
+      await declineLocalImport();
+      check(cloud.boardId === 'board-existing' && mem.stats.boardInserts === insertsBefore && !state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'Not now on an existing account opens that account’s board');
+      const memNew = memoryCloud();
+      useCloud(memNew);
+      state.objects = [];
+      state.selection = [];
+      const note = placeSticky(0, 0);
+      note.text = 'LOCAL NOTE';
+      state.name = 'Mine';
+      starterUntouched = false;
+      setSync('offline');
+      $('importPrompt').classList.add('hidden');
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && memNew.stats.boardInserts === 0, 'a new account with real local edits still sees the import prompt');
+      check($('syncPill').textContent !== 'Offline', 'the import prompt does not leave a signed-in account Offline');
+      await declineLocalImport();
+      const uploaded = memNew.tables.board_objects.map(r => (r.data && r.data.text) || '').join('\n');
+      check(memNew.stats.boardInserts === 1 && !!cloud.boardId && $('importPrompt').classList.contains('hidden'), 'declining the import still creates and opens a cloud board');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'declining the import reaches Synced');
+      check(uploaded.indexOf('LOCAL NOTE') < 0 && state.objects.some(o => /BRING YOUR OWN AI/.test(o.text || '')), 'declining the import keeps the local board off the new cloud board');
+      const memYes = memoryCloud();
+      useCloud(memYes);
+      state.objects = [];
+      state.selection = [];
+      const keepNote = placeSticky(12, 12);
+      keepNote.text = 'IMPORTED NOTE';
+      state.name = 'From this browser';
+      starterUntouched = false;
+      await afterSignIn();
+      check(!$('importPrompt').classList.contains('hidden') && memYes.stats.boardInserts === 0, 'Import still waits for a yes');
+      await importLocalBoard();
+      check(memYes.stats.boardInserts === 1 && state.objects.some(o => o.text === 'IMPORTED NOTE') && $('importPrompt').classList.contains('hidden'), 'Import still copies this browser’s board');
+      check($('syncPill').dataset.state === 'synced', 'importing a local board reaches Synced');
+      const memFail = memoryCloud();
+      memFail.stats.failBoardList = true;
+      memFail.tables.boards.push({
+        id: 'board-hidden', name: 'Secret', updated_at: '2026-12-02T00:00:00.000Z',
+        settings: { background: '#111111', grid: false, layers: defaultLayers(), activeLayer: 'ly1' }
+      });
+      useCloud(memFail);
+      state.objects = [];
+      state.selection = [];
+      starterUntouched = false;
+      state.name = 'Quick start';
+      board.background = '#305d1f';
+      installFreshStarter();
+      setSync('offline');
+      $('importPrompt').classList.add('hidden');
+      await afterSignIn();
+      check(memFail.stats.boardInserts === 0 && $('importPrompt').classList.contains('hidden'), 'a failed board list does not invent a board or an import prompt for the starter');
+      check($('syncPill').dataset.state === 'synced' && $('syncPill').textContent !== 'Offline', 'a signed-in account is not Offline when the board list cannot be read');
+    } finally {
+      window.confirm = prevConfirm;
+      if (onlineDesc) { try { Object.defineProperty(Navigator.prototype, 'onLine', onlineDesc); } catch (err) { /* leave the stub */ } }
+      saveEnabled = keptSave;
+      cloud.client = keptCloud.client;
+      cloud.user = keptCloud.user;
+      cloud.boardId = keptCloud.boardId;
+      cloud.boards = keptCloud.boards;
+      cloud.ready = keptCloud.ready;
+      cloud.shadow = keptCloud.shadow;
+      cloud.dirty = keptCloud.dirty;
+      cloud.files = keptCloud.files;
+      cloud.settingsDirty = keptCloud.settingsDirty;
+      cloud.settingsSig = keptCloud.settingsSig;
+      cloud.channel = keptCloud.channel;
+      cloud.flushing = keptCloud.flushing;
+      cloud.creatingBoard = keptCloud.creatingBoard;
+      applySnap(keptSnap);
+      camera.x = keptCam.x;
+      camera.y = keptCam.y;
+      camera.zoom = keptCam.zoom;
+      updateCamera();
+      starterUntouched = keptStarter;
+      if (keptKey == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, keptKey);
+      if (keptDefaultsBlob == null) localStorage.removeItem(USER_DEFAULTS_LS); else localStorage.setItem(USER_DEFAULTS_LS, keptDefaultsBlob);
+      if (keptUserDefaults == null) localStorage.removeItem(defaultsKey); else localStorage.setItem(defaultsKey, keptUserDefaults);
+      if (keptPending == null) localStorage.removeItem('whiteboard.settingsPending.v1'); else localStorage.setItem('whiteboard.settingsPending.v1', keptPending);
+      if (keptImport == null) localStorage.removeItem(importKey); else localStorage.setItem(importKey, keptImport);
+      if (keptLast == null) localStorage.removeItem(lastKey); else localStorage.setItem(lastKey, keptLast);
+      $('syncPill').dataset.state = keptPill.state || 'offline';
+      $('syncPill').textContent = keptPill.text;
+      $('authGate').classList.toggle('hidden', keptAuth);
+      $('importPrompt').classList.toggle('hidden', !keptImportOpen);
+      $('boardPicker').classList.toggle('hidden', !keptPicker);
+    }
     const groupKept = {
       objects: state.objects, selection: state.selection.slice(),
       nextId: state.nextId, nextZ: state.nextZ, name: state.name,
