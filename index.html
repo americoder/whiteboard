@@ -465,6 +465,12 @@ try {
     border: 1px solid transparent; border-radius: 10px; padding: 6px; margin-bottom: 4px;
   }
   .layer-item.is-hidden { opacity: 0.62; }
+  .layer-item.is-shots-layer { border-color: rgba(51, 230, 255, 0.55); border-style: dashed; }
+  .layer-name-shots { color: #33e6ff; cursor: default; }
+  .layer-shots-badge {
+    display: inline-block; padding: 0 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+    border: 1px solid #33e6ff; color: #33e6ff; background: #041218;
+  }
   .layer-item.dragging { opacity: 0.45; }
   .layer-name { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 16px; cursor: grab; }
   .layer-ops { display: flex; gap: 4px; width: 100%; }
@@ -502,6 +508,7 @@ try {
   #shotsPane:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   #shotsList { flex: 1; min-height: 0; overflow: auto; }
   .mini-btn.kf-linked { border-color: #ffb000 !important; color: #ffb000 !important; background: rgba(255, 176, 0, 0.14) !important; }
+  .mini-btn.kf-audio-on { border-color: #33ff66 !important; color: #33ff66 !important; background: rgba(51, 255, 102, 0.14) !important; }
   body.is-presenting #presentBar { display: flex; }
   body.is-presenting #toolbar, body.is-presenting #topLeft, body.is-presenting #topRight,
   body.is-presenting #zoomCluster, body.is-presenting #minimapWrap, body.is-presenting #framesPanel,
@@ -542,6 +549,10 @@ try {
   .keyframe-label .kf-trace-pill {
     display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 10px;
     background: #ffb000; color: #000; border-radius: 1px;
+  }
+  .keyframe-label .kf-voice-pill {
+    display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 10px;
+    background: #33ff66; color: #000; border-radius: 1px;
   }
   .keyframe-label input {
     background: transparent; color: inherit; border: none; outline: none;
@@ -590,6 +601,31 @@ try {
     display: inline-block; margin-left: 6px; padding: 1px 4px; font-size: 10px; font-weight: 700;
     background: #ffb000; color: #000; letter-spacing: 0.04em;
   }
+  .shot-voice-tag {
+    display: inline-block; margin-left: 6px; padding: 1px 4px; font-size: 10px; font-weight: 700;
+    background: #33ff66; color: #000; letter-spacing: 0.04em;
+  }
+  #shotAudioBox {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 95; width: min(460px, calc(100vw - 32px)); padding: 14px 16px;
+    background: var(--bg); color: var(--fg); border: 1px solid var(--fg);
+  }
+  #shotAudioBox[hidden] { display: none !important; }
+  body.is-presenting #shotAudioBox { display: none !important; }
+  #shotAudioBox h3 { margin: 0 0 8px; font-size: 20px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; }
+  #shotAudioBox label { display: block; margin: 8px 0 4px; font-size: 12px; color: var(--fg-dim); letter-spacing: 0.05em; text-transform: uppercase; }
+  #shotAudioBox input[type="text"], #shotAudioBox textarea {
+    width: 100%; box-sizing: border-box; background: #000; color: var(--fg);
+    border: 1px solid var(--line); padding: 7px 9px; font: 13px/1.35 var(--mono, 'IBM Plex Mono', monospace);
+  }
+  #shotAudioBox .sa-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  #shotAudioBox .sa-row button {
+    flex: 1; min-width: 96px; padding: 7px 10px; background: #000; color: var(--fg);
+    border: 1px solid var(--fg); font: 700 12px/1 var(--mono, 'IBM Plex Mono', monospace);
+    text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer;
+  }
+  #shotAudioBox .sa-row button:hover { background: var(--fg); color: #000; }
+  #shotAudioBox .sa-status { margin-top: 6px; font-size: 12px; color: var(--fg-dim); min-height: 16px; }
   #presentTitle {
     font-weight: 700; min-width: 120px; max-width: min(70vw, 720px); text-align: center; font-size: 14px;
     letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1395,6 +1431,8 @@ try {
   <button type="button" class="text-btn" id="presentFit" title="Fit whole frame (0)">[ FIT ]</button>
   <button type="button" class="text-btn" id="presentTrace" title="Toggle live connector trace animations (T)">[ TRACE: ON ]</button>
   <button type="button" class="text-btn" id="presentSfx" title="Toggle 80s synth soundtrack stings (M)">[ SFX: ON ]</button>
+  <button type="button" class="text-btn" id="presentVoice" hidden title="Toggle shot voiceover narration (V)">[ VOICE: ON ]</button>
+  <button type="button" class="text-btn" id="presentAuto" hidden title="Toggle auto-advance after narration ends (A)">[ AUTO: OFF ]</button>
   <button type="button" class="text-btn" id="presentAll" hidden title="Reveal every step in this frame">[ ALL ]</button>
   <button type="button" class="text-btn" id="presentExit">Exit</button>
 </div>
@@ -1458,6 +1496,20 @@ try {
 <div id="eraserCursor"></div>
 <input id="fileImage" type="file" multiple>
 <input id="fileImport" type="file" accept="application/json,.json">
+<input id="fileShotAudio" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" hidden>
+<div id="shotAudioBox" class="float wb-chrome" hidden role="dialog" aria-modal="true" aria-labelledby="shotAudioTitle">
+  <h3 id="shotAudioTitle">Shot Narration Audio</h3>
+  <label for="shotAudioUrlInput">Audio URL (https://, http://, or relative path)</label>
+  <input id="shotAudioUrlInput" type="text" placeholder="https://.../shot_01.mp3" autocomplete="off">
+  <label for="shotAudioNoteInput">Narration Script / Note (optional)</label>
+  <textarea id="shotAudioNoteInput" rows="3" maxlength="1000" placeholder="Voiceover cue or script note..."></textarea>
+  <div class="sa-status" id="shotAudioStatus"></div>
+  <div class="sa-row">
+    <button type="button" id="shotAudioUploadBtn">[ UPLOAD FILE ]</button>
+    <button type="button" id="shotAudioSaveBtn">[ SAVE ]</button>
+    <button type="button" id="shotAudioCancelBtn">[ CANCEL ]</button>
+  </div>
+</div>
 
 <div class="flyout float wb-chrome" id="flySticky"></div>
 <div class="flyout float wb-chrome" id="flyShape"></div>
@@ -1739,7 +1791,7 @@ const ui = {
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
   presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null,
-  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true,
+  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true, presentVoiceOn: true, presentAutoOn: false,
   presentMode: 'frames', showKeyframes: true, framesTab: 'frames'
 };
 let undoStack = [];
@@ -2030,7 +2082,8 @@ function currentSettings() {
     background: board.background,
     grid: !!board.grid,
     layers: (board.layers || []).map(l => ({
-      id: l.id, name: l.name, visible: l.visible !== false, locked: !!l.locked, order: l.order
+      id: l.id, name: l.name, visible: l.visible !== false, locked: !!l.locked, order: l.order,
+      ...(isShotsLayer(l) ? { kind: 'shots' } : {})
     })),
     activeLayer: board.activeLayer
   };
@@ -3316,6 +3369,15 @@ function sanitizeEnd(e) {
   }
   return { type: 'point', x: num(e.x), y: num(e.y) };
 }
+function sanitizeAudioUrl(u) {
+  if (typeof u !== 'string') return '';
+  const s = u.trim();
+  if (!s) return '';
+  if (/^https?:\/\/\S{1,2040}$/i.test(s)) return s;
+  if (/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(s) && s.length <= 2 * 1024 * 1024) return s;
+  if (/^(?:\.?\/)?[\w.-]+(?:\/[\w.-]+)*$/.test(s) && !s.includes('..') && s.length <= 512) return s;
+  return '';
+}
 function sanitizeObject(o) {
   if (!o || typeof o !== 'object') return null;
   if (o.type === 'map' || o.type === 'mapPin') return null;
@@ -3363,6 +3425,8 @@ function sanitizeObject(o) {
     base.parentId = null;
     base.order = Math.max(1, Math.round(num(o.order, 1)));
     base.traceConnectorId = (typeof o.traceConnectorId === 'string' && /^[\w-]{1,40}$/.test(o.traceConnectorId)) ? o.traceConnectorId : '';
+    base.audioUrl = sanitizeAudioUrl(o.audioUrl);
+    base.narration = typeof o.narration === 'string' ? o.narration.slice(0, 1000) : '';
     base.fill = 'transparent';
     base.stroke = isColor(o.stroke) ? o.stroke : '#33E6FF';
     base.strokeWidth = clamp(num(o.strokeWidth, 2), 1, 6);
@@ -3919,7 +3983,7 @@ function makeBase(type, extra) {
   const o = Object.assign({
     id: 'o' + (state.nextId++), type, x: 0, y: 0, w: 160, h: 120, rotation: 0,
     z: state.nextZ++, locked: false, parentId: null, groupId: null, opacity: 1,
-    layer: board.activeLayer || 'ly1',
+    layer: contentLayerForNew(),
     text: '', fontSize: 18, fontWeight: 'normal', fontStyle: 'normal', textDecoration: 'none',
     textAlign: 'left', color: '#1C1E24', fill: 'transparent', stroke: 'transparent', strokeWidth: 2,
     shape: 'rect', dashed: false, order: 0
@@ -3933,6 +3997,7 @@ function parentNew(o) {
   o.parentId = f ? f.id : null;
 }
 function addObject(o) {
+  if (o) routeObjectLayer(o);
   state.objects.push(o);
   return o;
 }
@@ -4464,7 +4529,7 @@ function syncKeyframeLabels() {
       el.style.pointerEvents = 'none';
       const title = (o.text && o.text.trim()) ? o.text.trim() : ('Shot ' + numLabel);
       const want = 'SHOT ' + numLabel + (title.toLowerCase() === ('shot ' + numLabel) ? '' : (' · ' + title));
-      el.innerHTML = escapeHtml(want) + (linked ? '<span class="kf-trace-pill">TRACE</span>' : '');
+      el.innerHTML = escapeHtml(want) + (linked ? '<span class="kf-trace-pill">TRACE</span>' : '') + (o.audioUrl ? '<span class="kf-voice-pill">VOICE</span>' : '');
     }
     seen.add(o.id);
   });
@@ -4719,6 +4784,7 @@ function retireMapObjects() {
   if (state.editingId && ids.has(state.editingId)) state.editingId = null;
 }
 function syncAll() {
+  enforceShotsLayer();
   syncObjects();
   syncLabels();
   renderSelection();
@@ -5555,6 +5621,22 @@ function onContextClick(e) {
       updateContextBar();
       toast('Trace arrow cleared');
     }
+  } else if (act === 'kf-audio-add') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf) openShotAudioDialog(kf);
+  } else if (act === 'kf-audio-preview') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf) shotAudioPlayer.togglePreview(kf);
+  } else if (act === 'kf-audio-clear') {
+    const kf = selectedObjs().find(o => o.type === 'keyframe');
+    if (kf && (kf.audioUrl || kf.narration)) {
+      if (shotAudioPlayer.previewId === kf.id) shotAudioPlayer.stop({ quiet: true });
+      mutate(() => { kf.audioUrl = ''; kf.narration = ''; });
+      contextKey = '';
+      updateContextBar();
+      renderShotsPanel();
+      toast('Shot audio cleared');
+    }
   } else if (act === 'kf-preview') {
     const kf = selectedObjs().find(o => o.type === 'keyframe');
     if (kf) previewKeyframeShot(kf);
@@ -5625,6 +5707,7 @@ function duplicateIds(ids, dx, dy) {
     c.z = state.nextZ++;
     c.locked = false;
     if (!c.layer) c.layer = layerOf(o).id;
+    routeObjectLayer(c);
     if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
     if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
     if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -5675,6 +5758,7 @@ function pasteClipboard(at) {
       c.id = 'o' + (state.nextId++);
       c.x += dx; c.y += dy; c.z = state.nextZ++; c.locked = false;
       c.layer = board.activeLayer;
+      routeObjectLayer(c);
       if (c.from && c.from.type === 'point') { c.from.x += dx; c.from.y += dy; }
       if (c.to && c.to.type === 'point') { c.to.x += dx; c.to.y += dy; }
       if (c.groupId) { if (!gidMap[c.groupId]) gidMap[c.groupId] = 'g' + (state.nextId++); c.groupId = gidMap[c.groupId]; }
@@ -6296,7 +6380,7 @@ function syncActionCursor(e) {
 }
 function onPointerDown(e) {
   if (pendingConn && !e.target.closest('#connQuick')) finishConnQuick(null);
-  if (e.target.closest('#commentPop, #menu, #linkBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #aiBar, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
+  if (e.target.closest('#commentPop, #menu, #linkBox, #shotAudioBox, #bgJob, #connQuick, .flyout, #contextBar, #topLeft, #topRight, #toolbar, #zoomCluster, #framesPanel, #layersPanel, #templatesPanel, #defaultsPanel, #aiBar, #presentBar, #shortcuts, #minimapWrap, #inkConfirm, #focusDock')) return;
   if (!viewport.contains(e.target)) return;
   glideToken++;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' });
@@ -6358,7 +6442,8 @@ function onPointerDown(e) {
   }
   if (ui.presenting) return;
   const creates = ['pen', 'highlighter', 'connector', 'sticky', 'text', 'shape', 'frame', 'keyframe', 'comment', 'emoji'].includes(ui.tool);
-  if (creates && !activeLayerWritable()) return;
+  if (ui.tool === 'keyframe') { if (!shotsLayerWritable()) return; }
+  else if (creates && !activeLayerWritable()) return;
   if (ui.tool === 'select') startSelect(wpt, e);
   else if (ui.tool === 'eraser') { startErase(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
   else if (ui.tool === 'pen' || ui.tool === 'highlighter') { startPen(wpt, e); if (interaction) interaction.hidChrome = armDrawHide(e); }
@@ -7114,6 +7199,95 @@ function minimapEvent(e) {
   updateCamera();
 }
 
+const SHOTS_LAYER_ID = 'layer_shots';
+function isShotsLayer(l) { return !!(l && (l.id === SHOTS_LAYER_ID || l.kind === 'shots')); }
+function shotsLayer() { return layerById(SHOTS_LAYER_ID); }
+function hasKeyframes() { return state.objects.some(o => o && o.type === 'keyframe'); }
+// Top regular content layer (never the dedicated Shots layer).
+function topContentLayer() {
+  const list = layersSorted().filter(l => !isShotsLayer(l));
+  return list[list.length - 1] || null;
+}
+function contentLayerForNew() {
+  const active = board.activeLayer || 'ly1';
+  if (active === SHOTS_LAYER_ID || (layerById(active) && isShotsLayer(layerById(active)))) {
+    const top = topContentLayer();
+    return top ? top.id : 'ly1';
+  }
+  return active;
+}
+function ensureShotsLayer() {
+  if (!board.layers || !board.layers.length) board.layers = defaultLayers();
+  let l = shotsLayer();
+  if (!l) {
+    l = { id: SHOTS_LAYER_ID, name: 'Shots', visible: ui.showKeyframes !== false, locked: false, kind: 'shots', order: board.layers.length };
+    board.layers.push(l);
+    reindexLayers();
+  }
+  l.kind = 'shots';
+  return l;
+}
+// Keyframes always live on layer_shots; nothing else ever does.
+function routeObjectLayer(o) {
+  if (!o) return;
+  if (o.type === 'keyframe') {
+    ensureShotsLayer();
+    o.layer = SHOTS_LAYER_ID;
+  } else if (o.layer === SHOTS_LAYER_ID) {
+    const top = topContentLayer();
+    o.layer = top ? top.id : 'ly1';
+  }
+}
+function pinShotsLayerTop() {
+  const l = shotsLayer();
+  if (!l) return;
+  const sorted = layersSorted();
+  if (sorted[sorted.length - 1] === l) return;
+  const rest = sorted.filter(x => x !== l);
+  rest.push(l);
+  rest.forEach((x, i) => { x.order = i; });
+}
+let shotsLayerEnforcing = false;
+function enforceShotsLayer() {
+  if (shotsLayerEnforcing) return;
+  shotsLayerEnforcing = true;
+  try {
+    const kfs = state.objects.filter(o => o && o.type === 'keyframe');
+    if (kfs.length && !shotsLayer()) ensureShotsLayer();
+    const sl = shotsLayer();
+    if (sl) {
+      sl.kind = 'shots';
+      for (const k of kfs) if (k.layer !== SHOTS_LAYER_ID) k.layer = SHOTS_LAYER_ID;
+      for (const o of state.objects) {
+        if (o && o.type !== 'keyframe' && o.layer === SHOTS_LAYER_ID) {
+          const top = topContentLayer();
+          o.layer = top ? top.id : 'ly1';
+        }
+      }
+      pinShotsLayerTop();
+      // The Shots layer eye is the source of truth for [ SHOTS: ON/OFF ].
+      const vis = sl.visible !== false;
+      if (ui.showKeyframes !== vis) {
+        ui.showKeyframes = vis;
+        if (!vis) state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
+      }
+      if (sl.locked) state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
+    } else if (board.activeLayer === SHOTS_LAYER_ID) {
+      board.activeLayer = 'ly1';
+    }
+    ensureActiveLayer();
+  } finally {
+    shotsLayerEnforcing = false;
+  }
+}
+function shotsLayerWritable() {
+  const l = shotsLayer();
+  if (!l) return true;
+  if (l.visible === false) { toast('Shots layer is hidden'); return false; }
+  if (l.locked) { toast('Shots layer is locked'); return false; }
+  return true;
+}
+
 function defaultLayers() {
   return [{ id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }];
 }
@@ -7126,12 +7300,14 @@ function normalizeLayers(list) {
     if (!/^[\w-]{1,40}$/.test(id) || seen.has(id)) continue;
     seen.add(id);
     const name = String(raw.name || 'Layer').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Layer';
-    out.push({
+    const entry = {
       id, name,
       visible: raw.visible !== false,
       locked: !!raw.locked,
       order: Number.isFinite(+raw.order) ? +raw.order : out.length
-    });
+    };
+    if (id === SHOTS_LAYER_ID || raw.kind === 'shots') { entry.kind = 'shots'; entry.name = name === 'Layer' ? 'Shots' : name; }
+    out.push(entry);
   }
   if (!out.length) return defaultLayers();
   out.sort((a, b) => a.order - b.order || String(a.id).localeCompare(String(b.id)));
@@ -7148,7 +7324,9 @@ function layerById(id) {
   return (board.layers || []).find(l => l.id === id) || null;
 }
 function defaultLayer() {
-  return layerById('ly1') || layersSorted()[0] || null;
+  const ly1 = layerById('ly1');
+  if (ly1 && !isShotsLayer(ly1)) return ly1;
+  return layersSorted().find(l => !isShotsLayer(l)) || layersSorted()[0] || null;
 }
 function ensureActiveLayer() {
   if (!board.layers || !board.layers.length) board.layers = defaultLayers();
@@ -7203,7 +7381,9 @@ function reindexLayers() {
 }
 function activeLayerRecord() {
   ensureActiveLayer();
-  return layerById(board.activeLayer) || defaultLayer();
+  const l = layerById(board.activeLayer) || defaultLayer();
+  if (isShotsLayer(l)) return topContentLayer() || defaultLayer() || l;
+  return l;
 }
 function activeLayerWritable() {
   const l = activeLayerRecord();
@@ -7261,6 +7441,7 @@ function toggleLayerVisible(id) {
   if (!layer) return;
   mutate(() => {
     layer.visible = layer.visible === false;
+    if (isShotsLayer(layer)) ui.showKeyframes = layer.visible !== false;
     releaseHiddenSelection();
   });
 }
@@ -7273,12 +7454,17 @@ function toggleLayerLocked(id) {
   });
 }
 function deleteLayer(id) {
+  if (id === SHOTS_LAYER_ID) {
+    if (hasKeyframes()) { toast('The Shots layer holds your keyframe shots and cannot be deleted'); return; }
+  }
+  const regular = (board.layers || []).filter(l => !isShotsLayer(l)).length;
+  if (id !== SHOTS_LAYER_ID && regular <= 1) { toast('Keep at least one layer'); return; }
   if (!board.layers || board.layers.length <= 1) { toast('Keep at least one layer'); return; }
   const sorted = layersSorted();
   const i = sorted.findIndex(l => l.id === id);
   if (i < 0) return;
   const layer = sorted[i];
-  const dest = sorted[i - 1] || sorted[i + 1];
+  const dest = [sorted[i - 1], sorted[i + 1]].concat(sorted).find(l => l && l.id !== id && !isShotsLayer(l));
   if (!dest) return;
   const n = state.objects.filter(o => layerOf(o).id === id).length;
   const msg = n
@@ -7300,9 +7486,18 @@ function moveSelectionToLayer(layerId) {
   const ids = state.selection.filter(id => canMutateObject(obj(id)));
   if (!state.selection.length) { toast('Select something first'); return; }
   if (!ids.length) { toast('Unlock to move'); return; }
-  if (ids.every(id => layerOf(obj(id)).id === dest.id)) return;
+  const movable = ids.filter(id => {
+    const o = obj(id);
+    if (o.type === 'keyframe') return dest.id === SHOTS_LAYER_ID;
+    return !isShotsLayer(dest);
+  });
+  if (!movable.length) {
+    toast(isShotsLayer(dest) ? 'Only keyframe shots live on the Shots layer' : 'Keyframe shots stay on the Shots layer');
+    return;
+  }
+  if (movable.every(id => layerOf(obj(id)).id === dest.id)) return;
   mutate(() => {
-    for (const id of ids) obj(id).layer = dest.id;
+    for (const id of movable) obj(id).layer = dest.id;
     releaseHiddenSelection();
   });
 }
@@ -7325,17 +7520,20 @@ function renderLayersPanel() {
   if (host.querySelector('input.layer-rename') && document.activeElement && host.contains(document.activeElement)) return;
   ensureActiveLayer();
   host.innerHTML = displayedLayers().map(l => {
+    const shots = isShotsLayer(l);
     const active = l.id === board.activeLayer ? ' active' : '';
     const hidden = l.visible === false ? ' is-hidden' : '';
     const count = state.objects.filter(o => layerOf(o).id === l.id).length;
-    const name = layerRenameId === l.id
+    const name = shots
+      ? '<div class="layer-name layer-name-shots" data-id="' + l.id + '" title="Dedicated layer for keyframe shots. Synced with [ SHOTS: ON/OFF ].">' + icon('keyframe', 16) + ' ' + escapeHtml(l.name) + ' <span class="layer-shots-badge">SHOTS</span> <span class="sub">(' + count + ')</span></div>'
+      : layerRenameId === l.id
       ? '<input class="layer-rename" data-id="' + l.id + '" value="' + escapeHtml(l.name) + '" aria-label="Layer name">'
       : '<div class="layer-name" data-id="' + l.id + '" title="Double-click to rename. Drag to reorder.">' + escapeHtml(l.name) + ' <span class="sub">(' + count + ')</span></div>';
-    return '<div class="layer-item' + active + hidden + '" data-layer="' + l.id + '">' +
+    return '<div class="layer-item' + active + hidden + (shots ? ' is-shots-layer' : '') + '" data-layer="' + l.id + '">' +
       '<button type="button" class="ly-btn' + (l.visible === false ? ' on' : '') + '" data-layer-act="vis" data-id="' + l.id + '" title="' + (l.visible === false ? 'Show layer' : 'Hide layer') + '" aria-label="' + (l.visible === false ? 'Show layer' : 'Hide layer') + '">' + icon(l.visible === false ? 'eyeOff' : 'eye', 16) + '</button>' +
       '<button type="button" class="ly-btn' + (l.locked ? ' on' : '') + '" data-layer-act="lock" data-id="' + l.id + '" title="' + (l.locked ? 'Unlock layer' : 'Lock layer') + '" aria-label="' + (l.locked ? 'Unlock layer' : 'Lock layer') + '">' + icon(l.locked ? 'unlock' : 'lock', 16) + '</button>' +
       name +
-      '<button type="button" class="ly-btn" data-layer-act="del" data-id="' + l.id + '" title="Delete layer" aria-label="Delete layer">' + icon('close', 16) + '</button>' +
+      (shots && count ? '' : '<button type="button" class="ly-btn" data-layer-act="del" data-id="' + l.id + '" title="Delete layer" aria-label="Delete layer">' + icon('close', 16) + '</button>') +
       '<div class="layer-ops">' +
       '<button type="button" class="ly-btn" data-layer-act="up" data-id="' + l.id + '" title="Move up" aria-label="Move up">' + icon('chevU', 16) + '</button>' +
       '<button type="button" class="ly-btn" data-layer-act="down" data-id="' + l.id + '" title="Move down" aria-label="Move down">' + icon('chevD', 16) + '</button>' +
@@ -7628,6 +7826,19 @@ const presentSynth = {
   lastCue: null,
   cueCount: 0,
   stepPhase: 0,
+  ducked: false,
+  baseGain: 0.16,
+  duckGain: 0.055,
+  targetGain() { return this.ducked ? this.duckGain : this.baseGain; },
+  setDucked(on) {
+    this.ducked = !!on;
+    if (!this.ctx || !this.master || !ui.presentSfxOn) return;
+    try {
+      const now = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(this.targetGain(), now, 0.08);
+    } catch (err) {}
+  },
   canStartAudio() {
     try {
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
@@ -7643,7 +7854,7 @@ const presentSynth = {
       if (!this.ctx) {
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.16;
+        this.master.gain.value = this.targetGain();
         this.master.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') {
@@ -7664,7 +7875,7 @@ const presentSynth = {
       this.master.gain.setTargetAtTime(0.0001, now, 0.025);
       setTimeout(() => {
         if (this.ctx && this.master && ui.presentSfxOn) {
-          try { this.master.gain.setTargetAtTime(0.16, this.ctx.currentTime, 0.03); } catch (e) {}
+          try { this.master.gain.setTargetAtTime(this.targetGain(), this.ctx.currentTime, 0.03); } catch (e) {}
         }
       }, 90);
     } catch (err) {}
@@ -8180,7 +8391,7 @@ function togglePresentCamMode() {
 function fitPresentFrame() {
   if (!ui.presenting) return;
   if (ui.presentMode === 'keyframes') {
-    const kfs = keyframesInOrder();
+    const kfs = presentKeyframes();
     const kf = kfs[ui.presentIndex];
     if (kf) animatePresentCamera(cameraForBox(kf, 24), { dur: 650, mode: 'fit' });
     return;
@@ -8202,6 +8413,279 @@ function togglePresentSfx() {
   ui.presentSfxOn = !ui.presentSfxOn;
   if (!ui.presentSfxOn) presentSynth.stopAll();
   updatePresentUI();
+}
+
+const shotAudioPlayer = {
+  el: null,
+  activeShotId: '',
+  previewId: '',
+  startTimer: null,
+  autoTimer: null,
+  token: 0,
+  playCount: 0,
+  endedCount: 0,
+  lastUrl: '',
+  endedOnShotId: '',
+  createAudio(url) {
+    const a = new Audio();
+    a.preload = 'auto';
+    a.src = url;
+    return a;
+  },
+  isPlaying() {
+    return !!(this.el && !this.el.paused && !this.el.ended);
+  },
+  clearTimers() {
+    if (this.startTimer) { clearTimeout(this.startTimer); this.startTimer = null; }
+    if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
+  },
+  stop(opts) {
+    this.token += 1;
+    this.clearTimers();
+    const prevPreview = this.previewId;
+    if (this.el) {
+      try {
+        this.el.onended = null;
+        this.el.onerror = null;
+        this.el.pause();
+        this.el.currentTime = 0;
+        this.el.removeAttribute('src');
+        if (typeof this.el.load === 'function') this.el.load();
+      } catch (err) {}
+      this.el = null;
+    }
+    this.activeShotId = '';
+    this.previewId = '';
+    presentSynth.setDucked(false);
+    if (!(opts && opts.quiet) && prevPreview && !ui.presenting) {
+      contextKey = '';
+      updateContextBar();
+    }
+  },
+  scheduleAutoHold(tok, ms) {
+    if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
+    this.autoTimer = setTimeout(() => {
+      this.autoTimer = null;
+      if (tok !== this.token || !ui.presenting || ui.presentMode !== 'keyframes' || !ui.presentAutoOn) return;
+      this.advanceAutoShot(tok);
+    }, ms == null ? 4000 : ms);
+  },
+  advanceAutoShot(tok) {
+    if (tok !== this.token || !ui.presenting || ui.presentMode !== 'keyframes' || !ui.presentAutoOn) return;
+    const kfs = presentKeyframes();
+    if (!kfs.length || ui.presentIndex >= kfs.length - 1) {
+      ui.presentAutoOn = false;
+      updatePresentUI();
+      return;
+    }
+    stepPresent(1);
+  },
+  playForShot(kf, opts) {
+    this.stop({ quiet: true });
+    this.endedOnShotId = '';
+    const tok = this.token;
+    if (!ui.presenting || ui.presentMode !== 'keyframes' || !kf) return false;
+    const url = sanitizeAudioUrl(kf.audioUrl);
+    if (ui.presentVoiceOn && url) {
+      const hasTrace = !!(opts && opts.hasTrace);
+      const delay = (hasTrace && ui.presentTraceOn && !prefersReducedMotion()) ? 350 : 0;
+      const begin = () => {
+        if (tok !== this.token || !ui.presenting || ui.presentMode !== 'keyframes' || !ui.presentVoiceOn) return;
+        let a = null;
+        try { a = this.createAudio(url); } catch (err) { return; }
+        this.el = a;
+        this.activeShotId = kf.id;
+        this.lastUrl = url;
+        this.playCount += 1;
+        presentSynth.setDucked(true);
+        a.onended = () => {
+          if (tok !== this.token) return;
+          this.endedCount += 1;
+          this.endedOnShotId = kf.id;
+          presentSynth.setDucked(false);
+          if (ui.presenting && ui.presentMode === 'keyframes' && ui.presentAutoOn) {
+            this.advanceAutoShot(tok);
+          }
+        };
+        a.onerror = () => {
+          if (tok !== this.token) return;
+          presentSynth.setDucked(false);
+        };
+        try {
+          const p = a.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              if (tok === this.token) presentSynth.setDucked(false);
+            });
+          }
+        } catch (err) {
+          if (tok === this.token) presentSynth.setDucked(false);
+        }
+      };
+      if (delay > 0) this.startTimer = setTimeout(() => { this.startTimer = null; begin(); }, delay);
+      else begin();
+      return true;
+    }
+    if (ui.presentAutoOn) this.scheduleAutoHold(tok, 4000);
+    return false;
+  },
+  togglePreview(kf) {
+    if (!kf || !kf.audioUrl) return;
+    if (this.previewId === kf.id && this.el) {
+      this.stop();
+      return;
+    }
+    this.stop({ quiet: true });
+    const tok = this.token;
+    const url = sanitizeAudioUrl(kf.audioUrl);
+    if (!url) return;
+    let a = null;
+    try { a = this.createAudio(url); } catch (err) { return; }
+    this.el = a;
+    this.previewId = kf.id;
+    this.lastUrl = url;
+    this.playCount += 1;
+    a.onended = () => {
+      if (tok !== this.token) return;
+      this.stop();
+    };
+    a.onerror = () => {
+      if (tok !== this.token) return;
+      this.stop();
+      toast('Could not play audio clip');
+    };
+    contextKey = '';
+    updateContextBar();
+    try {
+      const p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => { if (tok === this.token) this.stop(); });
+      }
+    } catch (err) {
+      if (tok === this.token) this.stop();
+    }
+  }
+};
+
+function togglePresentVoice() {
+  ui.presentVoiceOn = !ui.presentVoiceOn;
+  if (!ui.presentVoiceOn) {
+    shotAudioPlayer.stop({ quiet: true });
+    if (ui.presenting && ui.presentMode === 'keyframes' && ui.presentAutoOn) {
+      shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 4000);
+    }
+  } else if (ui.presenting && ui.presentMode === 'keyframes') {
+    const kf = presentKeyframes()[ui.presentIndex];
+    if (kf) shotAudioPlayer.playForShot(kf, { hasTrace: false });
+  }
+  updatePresentUI();
+}
+
+function togglePresentAuto() {
+  ui.presentAutoOn = !ui.presentAutoOn;
+  if (!ui.presentAutoOn) {
+    if (shotAudioPlayer.autoTimer) { clearTimeout(shotAudioPlayer.autoTimer); shotAudioPlayer.autoTimer = null; }
+  } else if (ui.presenting && ui.presentMode === 'keyframes') {
+    const kf = presentKeyframes()[ui.presentIndex];
+    if (kf) {
+      const hasPlayable = !!(ui.presentVoiceOn && sanitizeAudioUrl(kf.audioUrl));
+      if (!hasPlayable) {
+        shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 4000);
+      } else if (shotAudioPlayer.endedOnShotId === kf.id) {
+        shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 500);
+      }
+    }
+  }
+  updatePresentUI();
+}
+
+let shotAudioDialogTargetId = '';
+function openShotAudioDialog(kf) {
+  if (!kf || kf.type !== 'keyframe') return;
+  shotAudioDialogTargetId = kf.id;
+  const box = $('shotAudioBox');
+  const urlInp = $('shotAudioUrlInput');
+  const noteInp = $('shotAudioNoteInput');
+  const status = $('shotAudioStatus');
+  if (!box || !urlInp || !noteInp) return;
+  $('shotAudioTitle').textContent = 'Shot ' + (kf.order || 1) + ' Narration Audio';
+  urlInp.value = (kf.audioUrl && !kf.audioUrl.startsWith('data:')) ? kf.audioUrl : '';
+  noteInp.value = kf.narration || '';
+  status.textContent = kf.audioUrl ? (kf.audioUrl.startsWith('data:') ? 'Embedded audio data URL attached.' : 'Audio URL attached.') : 'Paste an audio URL or upload an MP3 / WAV / M4A / OGG file.';
+  box.hidden = false;
+  setTimeout(() => { if (!box.hidden) urlInp.focus(); }, 20);
+}
+function closeShotAudioDialog() {
+  const box = $('shotAudioBox');
+  if (box) box.hidden = true;
+  shotAudioDialogTargetId = '';
+}
+async function uploadShotAudioFile(file) {
+  const kf = obj(shotAudioDialogTargetId);
+  const status = $('shotAudioStatus');
+  if (!kf || !file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    if (status) status.textContent = 'Audio file must be 25 MB or smaller.';
+    return;
+  }
+  if (status) status.textContent = 'Uploading ' + file.name + '...';
+  if (cloud.client && cloud.user && cloud.boardId) {
+    const safe = String(file.name || 'narration.mp3').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'narration.mp3';
+    const path = cloud.user.id + '/' + cloud.boardId + '/audio/' + uid() + '-' + safe;
+    try {
+      const up = await cloud.client.storage.from('board-media').upload(path, file, {
+        upsert: true, contentType: file.type || 'audio/mpeg'
+      });
+      if (!up.error) {
+        const pub = cloud.client.storage.from('board-media').getPublicUrl(path);
+        const pubUrl = pub && pub.data && pub.data.publicUrl;
+        if (pubUrl) {
+          $('shotAudioUrlInput').value = pubUrl;
+          if (status) status.textContent = 'Uploaded to cloud storage. Click SAVE to attach.';
+          return;
+        }
+      }
+    } catch (err) { /* fall back to board-files or data URL */ }
+    try {
+      const bfPath = storagePath(uid(), safe);
+      const up2 = await cloud.client.storage.from('board-files').upload(bfPath, file, {
+        upsert: true, contentType: file.type || 'audio/mpeg'
+      });
+      if (!up2.error) {
+        const signed = await cloud.client.storage.from('board-files').createSignedUrl(bfPath, 60 * 60 * 24 * 30);
+        if (signed && signed.data && signed.data.signedUrl) {
+          $('shotAudioUrlInput').value = signed.data.signedUrl;
+          if (status) status.textContent = 'Uploaded to board-files. Click SAVE to attach.';
+          return;
+        }
+      }
+    } catch (err) { /* fall back to data URL */ }
+  }
+  if (file.size > 1.5 * 1024 * 1024) {
+    if (status) status.textContent = 'Sign in to upload files larger than 1.5 MB, or paste a hosted URL.';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = sanitizeAudioUrl(String(reader.result || ''));
+    if (!dataUrl) {
+      if (status) status.textContent = 'Unsupported audio format.';
+      return;
+    }
+    const target = obj(shotAudioDialogTargetId);
+    if (!target) return;
+    mutate(() => {
+      target.audioUrl = dataUrl;
+      target.narration = ($('shotAudioNoteInput').value || '').slice(0, 1000);
+    });
+    closeShotAudioDialog();
+    contextKey = '';
+    updateContextBar();
+    renderShotsPanel();
+    toast('Attached offline audio clip');
+  };
+  reader.onerror = () => { if (status) status.textContent = 'Could not read audio file.'; };
+  reader.readAsDataURL(file);
 }
 
 function refreshPresentVisibility() {
@@ -8293,6 +8777,10 @@ function allKeyframesInOrder() {
 function keyframesInOrder() {
   return allKeyframesInOrder().filter(layerVisible);
 }
+// Shots that Present mode plays: always every keyframe, even if the Shots layer is hidden while editing.
+function presentKeyframes() {
+  return allKeyframesInOrder();
+}
 function renumberKeyframes() {
   const kfs = allKeyframesInOrder();
   kfs.forEach((k, i) => { k.order = i + 1; });
@@ -8304,6 +8792,8 @@ function placeKeyframe(x, y, w, h, label) {
     text: label || ('Shot ' + n),
     order: n,
     traceConnectorId: '',
+    audioUrl: '',
+    narration: '',
     fill: 'transparent',
     stroke: '#33E6FF',
     strokeWidth: 2,
@@ -8315,7 +8805,9 @@ function placeKeyframe(x, y, w, h, label) {
   return o;
 }
 function captureViewKeyframe() {
-  if (!activeLayerWritable()) { toast('Unlock layer to capture shot'); return null; }
+  const sl0 = shotsLayer();
+  if (sl0 && sl0.locked) { toast('Shots layer is locked'); return null; }
+  if (!ui.showKeyframes) toggleShowKeyframes(true);
   const r = viewRect();
   const padX = r.w * 0.03, padY = r.h * 0.03;
   let created = null;
@@ -8323,7 +8815,7 @@ function captureViewKeyframe() {
     created = placeKeyframe(r.x + padX, r.y + padY, Math.max(60, r.w - padX * 2), Math.max(45, r.h - padY * 2));
   });
   if (created) {
-    ui.showKeyframes = true;
+    toggleShowKeyframes(true);
     setFramesPanelTab('shots');
     syncAll();
     toast('Captured Shot ' + created.order);
@@ -8331,6 +8823,8 @@ function captureViewKeyframe() {
   return created;
 }
 function moveKeyframeOrder(id, dir) {
+  const k = obj(id);
+  if (k && !canMutateObject(k)) { toast('Shots layer is locked'); return; }
   const kfs = allKeyframesInOrder();
   kfs.forEach((k, i) => { k.order = i + 1; });
   const i = kfs.findIndex(k => k.id === id);
@@ -8352,6 +8846,8 @@ function deleteKeyframe(id) {
 }
 function toggleShowKeyframes(force) {
   ui.showKeyframes = force == null ? !ui.showKeyframes : !!force;
+  const sl = shotsLayer();
+  if (sl) sl.visible = !!ui.showKeyframes;
   document.body.classList.toggle('hide-keyframes', ui.presenting || !ui.showKeyframes);
   if (!ui.showKeyframes) {
     state.selection = state.selection.filter(id => { const o = obj(id); return o && o.type !== 'keyframe'; });
@@ -8359,6 +8855,8 @@ function toggleShowKeyframes(force) {
   syncLabels();
   renderSelection();
   renderShotsPanel();
+  renderLayersPanel();
+  scheduleSave();
 }
 function startTracePick(kfId) {
   const kf = obj(kfId);
@@ -8408,6 +8906,8 @@ function keyframeActionsHtml(sels) {
   if (sels.length !== 1 || sels[0].type !== 'keyframe') return '';
   const kf = sels[0];
   const hasTrace = !!(kf.traceConnectorId && obj(kf.traceConnectorId));
+  const hasAudio = !!kf.audioUrl;
+  const isPrev = shotAudioPlayer.previewId === kf.id && !!shotAudioPlayer.el;
   return '<span class="vsep"></span>' +
     '<span class="step-ctl">' +
       '<button type="button" class="mini-btn" data-act="kf-earlier" title="Move shot earlier">‹</button>' +
@@ -8416,6 +8916,9 @@ function keyframeActionsHtml(sels) {
     '</span>' +
     '<button type="button" class="mini-btn text-act' + (hasTrace ? ' kf-linked' : '') + '" data-act="kf-trace-pick" title="Pick a connector arrow to trace into this shot">TRACE ARROW</button>' +
     (hasTrace ? '<button type="button" class="mini-btn text-act" data-act="kf-trace-clear" title="Remove linked trace arrow">CLEAR TRACE</button>' : '') +
+    '<button type="button" class="mini-btn text-act' + (hasAudio ? ' kf-audio-on' : '') + '" data-act="kf-audio-add" title="Attach voiceover audio (upload file or paste URL)">ADD AUDIO</button>' +
+    (hasAudio ? '<button type="button" class="mini-btn text-act' + (isPrev ? ' kf-audio-on' : '') + '" data-act="kf-audio-preview" title="Preview shot voiceover audio">' + (isPrev ? 'STOP' : 'PLAY') + '</button>' : '') +
+    (hasAudio ? '<button type="button" class="mini-btn text-act" data-act="kf-audio-clear" title="Remove narration audio from this shot">CLEAR AUDIO</button>' : '') +
     '<button type="button" class="mini-btn text-act" data-act="kf-preview" title="Preview camera framing for this shot">PREVIEW</button>';
 }
 function setFramesPanelTab(tab) {
@@ -8449,7 +8952,7 @@ function renderShotsPanel() {
     const active = state.selection.includes(k.id) || (ui.presenting && ui.presentMode === 'keyframes' && i === ui.presentIndex);
     return '<div class="shot-item' + (active ? ' active' : '') + (linked ? ' has-trace' : '') + '" data-shot="' + k.id + '">' +
       '<span class="shot-num">' + n + '</span>' +
-      '<div style="flex:1;min-width:0"><div class="nm">' + escapeHtml(k.text || ('Shot ' + n)) + (linked ? '<span class="shot-trace-tag">TRACE</span>' : '') + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="nm">' + escapeHtml(k.text || ('Shot ' + n)) + (linked ? '<span class="shot-trace-tag">TRACE</span>' : '') + (k.audioUrl ? '<span class="shot-voice-tag">VOICE</span>' : '') + '</div>' +
       '<div class="sub">' + Math.round(k.w) + ' × ' + Math.round(k.h) + '</div></div>' +
       '<div class="ord">' +
         '<button type="button" data-shot-ord="-1" data-id="' + k.id + '" title="Move earlier" aria-label="Earlier">' + icon('chevU', 14) + '</button>' +
@@ -8477,7 +8980,7 @@ function moveFrameOrder(id, dir) {
   mutate(() => { const t = frames[i].order; frames[i].order = frames[j].order; frames[j].order = t; });
 }
 function startPresent() {
-  const kfs = keyframesInOrder();
+  const kfs = presentKeyframes();
   const frames = framesInOrder();
   if (!kfs.length && !frames.length) { toast('Add a frame or keyframe shot to present'); return; }
   cancelTracePick();
@@ -8504,10 +9007,15 @@ function startPresent() {
   }
   syncAll();
   updatePresentUI();
+  if (ui.presentMode === 'keyframes' && kfs[0]) {
+    shotAudioPlayer.playForShot(kfs[0], { hasTrace: false });
+  }
 }
 function stopPresent() {
   cancelPresentAnimations();
   stopConnectorTraces(true);
+  shotAudioPlayer.stop({ quiet: true });
+  ui.presentAutoOn = false;
   presentSynth.stopAll();
   ui.presenting = false;
   ui.presentMode = 'frames';
@@ -8523,7 +9031,7 @@ function stopPresent() {
 function stepPresent(dir) {
   if (!ui.presenting) return;
   if (ui.presentMode === 'keyframes') {
-    const kfs = keyframesInOrder();
+    const kfs = presentKeyframes();
     if (!kfs.length) return;
     const nextIdx = ui.presentIndex + (dir > 0 ? 1 : -1);
     if (nextIdx < 0 || nextIdx >= kfs.length) return;
@@ -8532,8 +9040,10 @@ function stepPresent(dir) {
     const targetCam = cameraForBox(targetKf, 24);
     stopConnectorTraces(true);
     const conn = (dir > 0 && targetKf.traceConnectorId) ? obj(targetKf.traceConnectorId) : null;
-    if (conn && conn.type === 'connector' && layerVisible(conn) && ui.presentTraceOn && !prefersReducedMotion()) {
+    const willTrace = !!(conn && conn.type === 'connector' && layerVisible(conn) && ui.presentTraceOn && !prefersReducedMotion());
+    if (willTrace) {
       startConnectorTraceRide(null, 0, [conn], targetCam);
+      shotAudioPlayer.playForShot(targetKf, { hasTrace: true });
       updatePresentUI();
       return;
     }
@@ -8548,6 +9058,7 @@ function stepPresent(dir) {
       if (isFar) presentSynth.playTraceRideCue(1.9);
       else presentSynth.playStepZoomCue();
     }
+    shotAudioPlayer.playForShot(targetKf, { hasTrace: false });
     updatePresentUI();
     return;
   }
@@ -8638,7 +9149,7 @@ function togglePresentSteps() {
 }
 function updatePresentUI() {
   const isKf = ui.presentMode === 'keyframes';
-  const kfs = isKf ? keyframesInOrder() : [];
+  const kfs = isKf ? presentKeyframes() : [];
   const frames = isKf ? [] : framesInOrder();
   let label = 'Frames';
   let atStart = false, atEnd = false;
@@ -8686,6 +9197,18 @@ function updatePresentUI() {
   if (sfxBtn) {
     sfxBtn.textContent = ui.presentSfxOn ? '[ SFX: ON ]' : '[ SFX: OFF ]';
     sfxBtn.classList.toggle('on', !!ui.presentSfxOn);
+  }
+  const voiceBtn = $('presentVoice');
+  if (voiceBtn) {
+    voiceBtn.hidden = !isKf;
+    voiceBtn.textContent = ui.presentVoiceOn ? '[ VOICE: ON ]' : '[ VOICE: OFF ]';
+    voiceBtn.classList.toggle('on', !!ui.presentVoiceOn);
+  }
+  const autoBtn = $('presentAuto');
+  if (autoBtn) {
+    autoBtn.hidden = !isKf;
+    autoBtn.textContent = ui.presentAutoOn ? '[ AUTO: ON ]' : '[ AUTO: OFF ]';
+    autoBtn.classList.toggle('on', !!ui.presentAutoOn);
   }
   const allBtn = $('presentAll');
   if (allBtn) {
@@ -8783,7 +9306,8 @@ function onKeyDown(e) {
     else if (e.key === '0') { e.preventDefault(); fitPresentFrame(); }
     else if (pk === 't') { e.preventDefault(); togglePresentTrace(); }
     else if (pk === 'm') { e.preventDefault(); togglePresentSfx(); }
-    else if (pk === 'a') { e.preventDefault(); togglePresentSteps(); }
+    else if (pk === 'v' && ui.presentMode === 'keyframes') { e.preventDefault(); togglePresentVoice(); }
+    else if (pk === 'a') { e.preventDefault(); if (ui.presentMode === 'keyframes') togglePresentAuto(); else togglePresentSteps(); }
     return;
   }
   if (e.code === 'Space' && !typingTarget(e.target)) {
@@ -10808,7 +11332,37 @@ function wire() {
   $('presentFit').addEventListener('click', fitPresentFrame);
   $('presentTrace').addEventListener('click', togglePresentTrace);
   $('presentSfx').addEventListener('click', togglePresentSfx);
+  $('presentVoice').addEventListener('click', togglePresentVoice);
+  $('presentAuto').addEventListener('click', togglePresentAuto);
   $('presentAll').addEventListener('click', togglePresentSteps);
+  $('shotAudioCancelBtn').addEventListener('click', closeShotAudioDialog);
+  $('shotAudioUploadBtn').addEventListener('click', () => $('fileShotAudio').click());
+  $('fileShotAudio').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) uploadShotAudioFile(f);
+  });
+  $('shotAudioSaveBtn').addEventListener('click', () => {
+    const kf = obj(shotAudioDialogTargetId);
+    if (!kf) { closeShotAudioDialog(); return; }
+    const rawUrl = ($('shotAudioUrlInput').value || '').trim();
+    const note = ($('shotAudioNoteInput').value || '').slice(0, 1000);
+    if (rawUrl) {
+      const clean = sanitizeAudioUrl(rawUrl);
+      if (!clean) {
+        $('shotAudioStatus').textContent = 'Enter a valid https://, http://, data:audio/, or relative audio path.';
+        return;
+      }
+      mutate(() => { kf.audioUrl = clean; kf.narration = note; });
+    } else {
+      mutate(() => { kf.narration = note; });
+    }
+    closeShotAudioDialog();
+    contextKey = '';
+    updateContextBar();
+    renderShotsPanel();
+    toast('Shot audio saved');
+  });
   $('presentExit').addEventListener('click', stopPresent);
   $('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') $('shortcuts').classList.remove('open'); });
   viewport.addEventListener('pointerdown', onPointerDown);
@@ -15705,7 +16259,9 @@ async function runSelfTest() {
       cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
       showKf: ui.showKeyframes,
       traceOn: ui.presentTraceOn,
-      sfxOn: ui.presentSfxOn
+      sfxOn: ui.presentSfxOn,
+      layers: structuredClone(board.layers),
+      activeLayer: board.activeLayer
     };
     try {
       state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
@@ -15798,12 +16354,306 @@ async function runSelfTest() {
       cancelPresentAnimations();
       stopConnectorTraces(true);
       ui.showKeyframes = keepK.showKf;
+      board.layers = structuredClone(keepK.layers); board.activeLayer = keepK.activeLayer;
       ui.presentTraceOn = keepK.traceOn;
       ui.presentSfxOn = keepK.sfxOn;
       state.objects = keepK.objects; state.selection = keepK.selection; state.nextId = keepK.nextId; state.nextZ = keepK.nextZ;
       undoStack = keepK.undo; redoStack = keepK.redo;
       camera.x = keepK.cam.x; camera.y = keepK.cam.y; camera.zoom = keepK.cam.zoom;
       updateCamera();
+      syncAll();
+    }
+  }
+
+  // Dedicated Shots layer: auto-create, routing, visibility/lock sync, migration, Present mode
+  {
+    const keepL = {
+      objects: structuredClone(state.objects), selection: state.selection.slice(),
+      nextId: state.nextId, nextZ: state.nextZ, undo: undoStack.slice(), redo: redoStack.slice(),
+      layers: structuredClone(board.layers), activeLayer: board.activeLayer, showKf: ui.showKeyframes,
+      clip: clipboard
+    };
+    const resetL = () => {
+      if (ui.presenting) stopPresent();
+      state.objects = []; state.selection = []; state.nextId = 1; state.nextZ = 1;
+      undoStack = []; redoStack = []; historyBefore = null;
+      board.layers = defaultLayers(); board.activeLayer = 'ly1';
+      ui.showKeyframes = true;
+      syncAll();
+    };
+    const shotsRow = () => $('layersList').querySelector('.layer-item[data-layer="' + SHOTS_LAYER_ID + '"]');
+    const clickLayerAct = (id, act) => { const b = $('layersList').querySelector('[data-layer-act="' + act + '"][data-id="' + id + '"]'); if (b) b.click(); return !!b; };
+    const onContent = (o) => !!o && o.layer !== SHOTS_LAYER_ID && !!layerById(o.layer) && !isShotsLayer(layerById(o.layer));
+    try {
+      resetL();
+      check(!shotsLayer(), 'shots layer: no Shots layer on a board without keyframes');
+      const k1 = placeKeyframe(0, 0, 1200, 700, 'Overview');
+      syncAll();
+      check(!!shotsLayer() && shotsLayer().kind === 'shots' && shotsLayer().name === 'Shots', 'shots layer: creating a keyframe auto-creates layer_shots');
+      check(k1.layer === SHOTS_LAYER_ID, 'shots layer: new keyframe is assigned to layer_shots');
+      check(displayedLayers()[0].id === SHOTS_LAYER_ID, 'shots layer: Shots layer sits at the top of the layer stack');
+      const k2 = placeKeyframe(100, 100, 200, 120, 'Detail');
+      check(k2.layer === SHOTS_LAYER_ID && state.objects.filter(o => o.type === 'keyframe').every(o => o.layer === SHOTS_LAYER_ID), 'shots layer: every keyframe lives on layer_shots');
+
+      setActiveLayer(SHOTS_LAYER_ID);
+      check(board.activeLayer === SHOTS_LAYER_ID, 'shots layer: Shots layer can be selected as active');
+      const rs = placeShape(40, 40, 160, 100);
+      const rt = placeSticky(400, 60);
+      const rf = placeFrame(600, 300, 300, 200);
+      syncAll();
+      check([rs, rt, rf].every(onContent), 'shots layer: regular objects created while Shots is active go to a normal content layer');
+      const rc = makeBase('connector', { from: { type: 'point', x: 0, y: 0 }, to: { type: 'point', x: 50, y: 0 }, lineType: 'straight', arrowEnd: true });
+      addObject(rc);
+      check(onContent(rc), 'shots layer: connectors never land on layer_shots');
+
+      state.selection = [rs.id];
+      copySelection();
+      pasteClipboard();
+      const pasted = selectedObjs();
+      check(pasted.length === 1 && pasted[0].id !== rs.id && onContent(pasted[0]), 'shots layer: pasted regular objects never land on layer_shots');
+      state.selection = [k1.id];
+      copySelection();
+      pasteClipboard();
+      const pastedKf = selectedObjs();
+      check(pastedKf.length === 1 && pastedKf[0].type === 'keyframe' && pastedKf[0].layer === SHOTS_LAYER_ID, 'shots layer: pasted keyframes land on layer_shots');
+      state.selection = [k2.id];
+      duplicateSelection();
+      check(selectedObjs().length === 1 && selectedObjs()[0].type === 'keyframe' && selectedObjs()[0].id !== k2.id && selectedObjs()[0].layer === SHOTS_LAYER_ID, 'shots layer: duplicated keyframes stay on layer_shots');
+
+      board.activeLayer = 'ly1';
+      state.selection = [rs.id];
+      moveSelectionToLayer(SHOTS_LAYER_ID);
+      check(onContent(obj(rs.id)), 'shots layer: regular objects cannot be moved onto layer_shots');
+      addLayer();
+      const extraLayer = board.activeLayer;
+      state.selection = [k1.id];
+      moveSelectionToLayer(extraLayer);
+      check(obj(k1.id).layer === SHOTS_LAYER_ID, 'shots layer: keyframes cannot be moved onto a non-shots layer');
+      syncAll();
+      check(displayedLayers()[0].id === SHOTS_LAYER_ID, 'shots layer: Shots layer stays on top after adding a layer');
+
+      $('layersPanel').classList.add('open');
+      renderLayersPanel();
+      const row = shotsRow();
+      check(!!row && $('layersList').firstElementChild === row && row.textContent.indexOf('SHOTS') >= 0, 'shots layer: Layers panel shows the Shots layer at the top with a SHOTS badge');
+
+      check(clickLayerAct(SHOTS_LAYER_ID, 'vis'), 'shots layer: Shots layer has an eye toggle');
+      check(shotsLayer().visible === false && !ui.showKeyframes && $('shotVisBtn').textContent.indexOf('OFF') >= 0 && document.body.classList.contains('hide-keyframes'), 'shots layer: hiding the Shots layer in Layers syncs [ SHOTS: OFF ]');
+      const k1el = elMap.get(k1.id);
+      check(shotPathLayer.children.length === 0 && (!k1el || getComputedStyle(k1el).display === 'none'), 'shots layer: hiding the Shots layer hides keyframe boxes and camera paths');
+      $('shotVisBtn').click();
+      syncAll();
+      check(ui.showKeyframes && shotsLayer().visible !== false && !document.body.classList.contains('hide-keyframes') && shotPathLayer.querySelectorAll('line').length >= 1, 'shots layer: [ SHOTS ] button shows the Shots layer again');
+      toggleShowKeyframes(false);
+      check(shotsLayer().visible === false, 'shots layer: [ SHOTS: OFF ] hides the Shots layer eye');
+      toggleShowKeyframes(true);
+      check(shotsLayer().visible !== false && shotsRow() && !shotsRow().classList.contains('is-hidden'), 'shots layer: [ SHOTS: ON ] shows the Shots layer eye');
+
+      toggleLayerVisible(SHOTS_LAYER_ID);
+      syncAll();
+      const kfCountAll = allKeyframesInOrder().length;
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes' && $('presentTitle').textContent.indexOf('/' + kfCountAll) >= 0, 'shots layer: Present plays every shot even when the Shots layer is hidden');
+      check(document.body.classList.contains('hide-keyframes'), 'shots layer: keyframe boxes stay invisible in Present mode');
+      stopPresent();
+      toggleLayerVisible(SHOTS_LAYER_ID);
+      syncAll();
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes' && document.body.classList.contains('hide-keyframes') && shotPathLayer.children.length === 0, 'shots layer: keyframe boxes and paths are invisible in Present mode when Shots layer is visible');
+      stopPresent();
+
+      clickLayerAct(SHOTS_LAYER_ID, 'lock');
+      syncAll();
+      check(shotsLayer().locked === true && layerLocked(obj(k1.id)), 'shots layer: locking the Shots layer locks keyframes');
+      const hitK = hitTest(k1.x + 2, k1.y + k1.h / 2);
+      check(!hitK || hitK.type !== 'keyframe', 'shots layer: locked keyframes cannot be selected or dragged');
+      state.selection = [k1.id];
+      const delBefore = allKeyframesInOrder().length;
+      deleteKeyframe(k1.id);
+      check(allKeyframesInOrder().length === delBefore, 'shots layer: locked keyframes cannot be deleted');
+      const ordBefore = obj(k2.id).order;
+      moveKeyframeOrder(k2.id, -1);
+      check(obj(k2.id).order === ordBefore, 'shots layer: locked keyframes cannot be reordered');
+      check(captureViewKeyframe() === null && allKeyframesInOrder().length === delBefore, 'shots layer: locked Shots layer blocks + Capture View');
+      board.activeLayer = 'ly1';
+      const lockedShape = placeShape(900, 500, 100, 80);
+      check(!!obj(lockedShape.id) && onContent(lockedShape), 'shots layer: locking Shots does not block drawing regular objects');
+      clickLayerAct(SHOTS_LAYER_ID, 'lock');
+      syncAll();
+      check(!shotsLayer().locked && layerSelectable(obj(k1.id)), 'shots layer: unlocking the Shots layer unlocks keyframes');
+
+      const realConfirm = window.confirm;
+      window.confirm = () => true;
+      try { deleteLayer(SHOTS_LAYER_ID); } finally { window.confirm = realConfirm; }
+      check(!!shotsLayer() && obj(k1.id).layer === SHOTS_LAYER_ID, 'shots layer: Shots layer cannot be deleted while keyframes exist');
+
+      resetL();
+      const legacyKf = sanitizeObject({ id: 'legacykf1', type: 'keyframe', x: 10, y: 10, w: 500, h: 300, text: 'Old Shot', order: 1 });
+      const legacyKf2 = sanitizeObject({ id: 'legacykf2', type: 'keyframe', x: 40, y: 40, w: 120, h: 80, text: 'Old Shot 2', order: 2, layer: 'ly1' });
+      const legacyShape = sanitizeObject({ id: 'legacyshape', type: 'shape', x: 0, y: 0, w: 80, h: 60, layer: 'layer_shots' });
+      check(!legacyKf.layer, 'shots layer: legacy keyframe loads without a layer id');
+      state.objects = [legacyKf, legacyKf2, legacyShape];
+      readBoardChrome({ layers: [{ id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }], activeLayer: 'ly1' });
+      syncAll();
+      check(!!shotsLayer() && obj('legacykf1').layer === SHOTS_LAYER_ID && obj('legacykf2').layer === SHOTS_LAYER_ID, 'shots layer: legacy keyframes without layer_shots migrate onto layer_shots on load');
+      check(onContent(obj('legacyshape')), 'shots layer: a non-keyframe saved on layer_shots moves back to a content layer');
+      const savedLayers = currentSettings().layers;
+      check(savedLayers.some(l => l.id === SHOTS_LAYER_ID && l.kind === 'shots') && normalizeLayers(savedLayers).some(l => l.id === SHOTS_LAYER_ID && l.kind === 'shots'), 'shots layer: layer_shots round-trips through saved settings');
+      check(JSON.parse(snapshot()).layers.some(l => l.id === SHOTS_LAYER_ID), 'shots layer: undo snapshots keep layer_shots');
+
+      resetL();
+      state.objects = [sanitizeObject({ id: 'hkf', type: 'keyframe', x: 0, y: 0, w: 300, h: 200, order: 1 })];
+      readBoardChrome({ layers: [{ id: 'layer_shots', name: 'Shots', kind: 'shots', visible: false, locked: false, order: 1 }, { id: 'ly1', name: 'Layer 1', visible: true, locked: false, order: 0 }], activeLayer: 'ly1' });
+      syncAll();
+      check(!ui.showKeyframes && document.body.classList.contains('hide-keyframes') && obj('hkf').layer === SHOTS_LAYER_ID, 'shots layer: a saved hidden Shots layer loads with shots hidden');
+    } finally {
+      if (ui.presenting) stopPresent();
+      clipboard = keepL.clip;
+      ui.showKeyframes = keepL.showKf;
+      board.layers = keepL.layers; board.activeLayer = keepL.activeLayer;
+      state.objects = keepL.objects; state.selection = keepL.selection; state.nextId = keepL.nextId; state.nextZ = keepL.nextZ;
+      undoStack = keepL.undo; redoStack = keepL.redo;
+      $('layersPanel').classList.remove('open');
+      syncAll();
+    }
+  }
+  {
+    // Per-Shot Live Voiceover Narration + Auto-Play
+    const keepN = {
+      objects: structuredClone(state.objects),
+      layers: structuredClone(board.layers),
+      activeLayer: board.activeLayer,
+      selection: [...state.selection],
+      nextId: state.nextId,
+      nextZ: state.nextZ,
+      undo: [...undoStack],
+      redo: [...redoStack],
+      voiceOn: ui.presentVoiceOn,
+      autoOn: ui.presentAutoOn,
+      traceOn: ui.presentTraceOn,
+      sfxOn: ui.presentSfxOn,
+      createAudio: shotAudioPlayer.createAudio
+    };
+    const fakeAudios = [];
+    try {
+      state.objects = [];
+      state.selection = [];
+      board.layers = [
+        { id: SHOTS_LAYER_ID, name: 'Shots', visible: true, locked: false, isShots: true },
+        { id: 'ly1', name: 'Layer 1', visible: true, locked: false }
+      ];
+      board.activeLayer = 'ly1';
+      undoStack = [];
+      redoStack = [];
+      ui.presentVoiceOn = true;
+      ui.presentAutoOn = false;
+      ui.presentTraceOn = false;
+      ui.presentSfxOn = true;
+
+      shotAudioPlayer.createAudio = (url) => {
+        const inst = {
+          src: url,
+          paused: true,
+          ended: false,
+          currentTime: 0,
+          onended: null,
+          onerror: null,
+          playCalled: 0,
+          pauseCalled: 0,
+          play() { this.paused = false; this.playCalled += 1; return Promise.resolve(); },
+          pause() { this.paused = true; this.pauseCalled += 1; },
+          removeAttribute(k) { if (k === 'src') this.src = ''; },
+          load() {},
+          triggerEnded() { this.ended = true; this.paused = true; if (typeof this.onended === 'function') this.onended(); }
+        };
+        fakeAudios.push(inst);
+        return inst;
+      };
+
+      const sanOk = sanitizeObject({
+        type: 'keyframe', x: 10, y: 20, w: 300, h: 200, order: 1, text: 'Intro',
+        audioUrl: 'https://example.com/audio/shot_01.mp3',
+        narration: 'Welcome to the rulebook.'
+      });
+      check(sanOk.audioUrl === 'https://example.com/audio/shot_01.mp3' && sanOk.narration === 'Welcome to the rulebook.', 'shot narration: sanitizeObject preserves valid https audioUrl and narration');
+      const sanRel = sanitizeObject({ type: 'keyframe', x: 0, y: 0, w: 100, h: 80, order: 2, audioUrl: 'clips/shot_02.mp3' });
+      check(sanRel.audioUrl === 'clips/shot_02.mp3', 'shot narration: sanitizeObject accepts clean relative audioUrl');
+      const sanData = sanitizeObject({ type: 'keyframe', x: 0, y: 0, w: 100, h: 80, order: 3, audioUrl: 'data:audio/mpeg;base64,SUQzAw==' });
+      check(sanData.audioUrl === 'data:audio/mpeg;base64,SUQzAw==', 'shot narration: sanitizeObject accepts data:audio base64 URL');
+      const sanBad = sanitizeObject({ type: 'keyframe', x: 0, y: 0, w: 100, h: 80, order: 4, audioUrl: 'javascript:alert(1)' });
+      check(sanBad.audioUrl === '', 'shot narration: sanitizeObject rejects unsafe audioUrl schemes');
+
+      let s1, s2, s3;
+      mutate(() => {
+        s1 = placeKeyframe(0, 0, 400, 260, 'Shot One');
+        s2 = placeKeyframe(500, 0, 400, 260, 'Shot Two');
+        s3 = placeKeyframe(1000, 0, 400, 260, 'Shot Three');
+      });
+      mutate(() => {
+        obj(s1.id).audioUrl = 'https://example.com/shot_01.mp3';
+        obj(s1.id).narration = 'Opening line';
+        obj(s2.id).audioUrl = 'https://example.com/shot_02.mp3';
+        obj(s2.id).narration = 'Middle line';
+        obj(s3.id).audioUrl = 'https://example.com/shot_03.mp3';
+        obj(s3.id).narration = 'Closing line';
+      });
+      const packed = JSON.parse(JSON.stringify(obj(s1.id)));
+      const unpacked = sanitizeObject(packed);
+      check(unpacked.audioUrl === 'https://example.com/shot_01.mp3' && unpacked.narration === 'Opening line', 'shot narration: JSON pack/unpack round-trips audioUrl and narration');
+
+      undo();
+      check(!obj(s1.id).audioUrl && !obj(s1.id).narration, 'shot narration: Undo reverts audioUrl and narration');
+      redo();
+      check(obj(s1.id).audioUrl === 'https://example.com/shot_01.mp3' && obj(s1.id).narration === 'Opening line', 'shot narration: Redo restores audioUrl and narration');
+
+      state.selection = [s1.id];
+      syncAll();
+      contextKey = '';
+      updateContextBar();
+      check(!!contextBar.querySelector('[data-act="kf-audio-add"]') && !!contextBar.querySelector('[data-act="kf-audio-preview"]') && !!contextBar.querySelector('[data-act="kf-audio-clear"]'), 'shot narration: floating keyframe toolbar shows ADD AUDIO, PLAY, and CLEAR AUDIO');
+      renderShotsPanel();
+      check($('shotsList').querySelectorAll('.shot-voice-tag').length === 3, 'shot narration: Shots rail shows VOICE badges for narrated shots');
+
+      startPresent();
+      check(ui.presenting && ui.presentMode === 'keyframes', 'shot narration: Present starts in keyframe mode');
+      check(!$('presentVoice').hidden && $('presentVoice').textContent === '[ VOICE: ON ]', 'shot narration: VOICE button is visible and defaults ON');
+      check(!$('presentAuto').hidden && $('presentAuto').textContent === '[ AUTO: OFF ]', 'shot narration: AUTO button is visible and defaults OFF');
+      check(fakeAudios.length === 1 && fakeAudios[0].src === 'https://example.com/shot_01.mp3' && fakeAudios[0].playCalled === 1, 'shot narration: entering Shot 1 plays its audioUrl automatically');
+      check(presentSynth.ducked === true, 'shot narration: 80s synth SFX ducks while voiceover is playing');
+
+      stepPresent(1);
+      check(fakeAudios[0].pauseCalled >= 1 && fakeAudios.length === 2 && fakeAudios[1].src === 'https://example.com/shot_02.mp3' && fakeAudios[1].playCalled === 1, 'shot narration: stepping stops Shot 1 audio and starts Shot 2 audio with zero overlap');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      check(!ui.presentVoiceOn && $('presentVoice').textContent === '[ VOICE: OFF ]' && fakeAudios[1].pauseCalled >= 1 && !shotAudioPlayer.el, 'shot narration: V hotkey toggles VOICE OFF and stops playback');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      check(ui.presentVoiceOn && $('presentVoice').textContent === '[ VOICE: ON ]' && fakeAudios.length === 3 && fakeAudios[2].src === 'https://example.com/shot_02.mp3', 'shot narration: V hotkey toggles VOICE back ON and plays current shot');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      check(ui.presentAutoOn && $('presentAuto').textContent === '[ AUTO: ON ]', 'shot narration: A hotkey toggles AUTO ON in keyframe mode');
+      fakeAudios[2].triggerEnded();
+      check(ui.presentIndex === 2 && fakeAudios.length === 4 && fakeAudios[3].src === 'https://example.com/shot_03.mp3', 'shot narration: Auto-Play advances to Shot 3 when Shot 2 audio ends');
+      fakeAudios[3].triggerEnded();
+      check(ui.presentIndex === 2 && !ui.presentAutoOn && $('presentAuto').textContent === '[ AUTO: OFF ]', 'shot narration: Auto-Play stops cleanly at the final shot');
+
+      stopPresent();
+      check(!shotAudioPlayer.el && presentSynth.ducked === false && !ui.presentAutoOn, 'shot narration: stopPresent stops audio, unducks synth, and resets AUTO');
+    } finally {
+      if (ui.presenting) stopPresent();
+      shotAudioPlayer.stop({ quiet: true });
+      shotAudioPlayer.createAudio = keepN.createAudio;
+      ui.presentVoiceOn = keepN.voiceOn;
+      ui.presentAutoOn = keepN.autoOn;
+      ui.presentTraceOn = keepN.traceOn;
+      ui.presentSfxOn = keepN.sfxOn;
+      board.layers = keepN.layers;
+      board.activeLayer = keepN.activeLayer;
+      state.objects = keepN.objects;
+      state.selection = keepN.selection;
+      state.nextId = keepN.nextId;
+      state.nextZ = keepN.nextZ;
+      undoStack = keepN.undo;
+      redoStack = keepN.redo;
       syncAll();
     }
   }
