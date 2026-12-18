@@ -2275,6 +2275,73 @@ function stampPendingPaths() {
     if (key && pending[key] && !o.storagePath) { o.storagePath = pending[key]; cloud.dirty.add(o.id); }
   }
 }
+// Deep links: ?board=<boardId>&frame=<frameId> opens that board and fits the camera onto that frame.
+const LOCAL_BOARD_LINK_ID = 'local';
+function parseBoardDeepLink(search) {
+  const out = { board: '', frame: '' };
+  try {
+    const params = new URLSearchParams(String(search || ''));
+    const board = String(params.get('board') || '').trim();
+    const frame = String(params.get('frame') || '').trim();
+    if (/^[\w.-]{1,80}$/.test(board)) out.board = board;
+    if (out.board && /^[\w.-]{1,80}$/.test(frame)) out.frame = frame;
+  } catch (err) { /* ignore malformed query strings */ }
+  return out;
+}
+function boardDeepLinkSearch(search, boardId, frameId) {
+  let params;
+  try { params = new URLSearchParams(String(search || '')); } catch (err) { params = new URLSearchParams(); }
+  params.delete('board');
+  params.delete('frame');
+  if (boardId) params.set('board', String(boardId));
+  if (boardId && frameId) params.set('frame', String(frameId));
+  const q = params.toString();
+  return q ? '?' + q : '';
+}
+function writeBoardUrl(boardId, frameId) {
+  if (holdCloudBoot) return; // never touch the URL while #selftest runs
+  try {
+    const next = window.location.pathname + boardDeepLinkSearch(window.location.search, boardId, frameId) + (window.location.hash || '');
+    const cur = window.location.pathname + window.location.search + window.location.hash;
+    if (next !== cur) history.replaceState(history.state, '', next);
+  } catch (err) { /* URL sync is best-effort */ }
+}
+const boardDeepLink = parseBoardDeepLink(window.location.search);
+let boardDeepLinkPending = !!boardDeepLink.board;
+function focusDeepLinkFrame(frameId) {
+  if (!frameId) return false;
+  const target = state.objects.find(o => o && o.id === frameId);
+  if (!target) return false;
+  try { glideToList([target]); } catch (err) { return false; }
+  return true;
+}
+function isLocalBoardLink(id) {
+  return id === LOCAL_BOARD_LINK_ID;
+}
+// Returns true when the requested cloud board was opened.
+async function applyBoardDeepLinkCloud() {
+  if (!boardDeepLinkPending || !boardDeepLink.board) return false;
+  if (isLocalBoardLink(boardDeepLink.board)) return false;
+  if (!cloud.client || !cloud.user) return false;
+  boardDeepLinkPending = false; // one shot: a missing board falls back to the normal default board
+  if (!(cloud.boards || []).some(b => b && b.id === boardDeepLink.board)) return false;
+  try {
+    if (cloud.boardId !== boardDeepLink.board) await openCloudBoard(boardDeepLink.board);
+    if (cloud.boardId !== boardDeepLink.board) return false;
+    const focused = focusDeepLinkFrame(boardDeepLink.frame);
+    writeBoardUrl(boardDeepLink.board, focused ? boardDeepLink.frame : '');
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+// Offline / signed-out: the browser's own board is addressable as ?board=local.
+function applyBoardDeepLinkLocal() {
+  if (!boardDeepLinkPending || !isLocalBoardLink(boardDeepLink.board) || cloud.boardId) return false;
+  boardDeepLinkPending = false;
+  focusDeepLinkFrame(boardDeepLink.frame);
+  return true;
+}
 async function openCloudBoard(id) {
   if (!cloud.client) return;
   const { data: boardRow, error: boardErr } = await cloud.client.from('boards').select('*').eq('id', id).single();
@@ -2341,6 +2408,7 @@ async function openCloudBoard(id) {
   scheduleSave();
   if (cloud.dirty.size || cloud.files.size || cloud.settingsDirty) flushCloud();
   else setSync('synced');
+  writeBoardUrl(id, '');
 }
 async function refreshBoards() {
   if (!cloud.client) return false;
@@ -2538,6 +2606,7 @@ async function importLocalBoard() {
   localStorage.setItem('whiteboard.lastBoard.' + cloud.user.id, data.id);
   subscribeBoard();
   await flushCloud();
+  writeBoardUrl(data.id, '');
   toast('Imported this browser’s board');
   refreshBoards();
 }
@@ -2546,6 +2615,7 @@ async function afterSignIn() {
   cloud.ready = true;
   try { await pullUserDefaults(); } catch (err) { /* keep the local cache */ }
   const listed = await refreshBoards();
+  if (listed && cloud.boards.length && await applyBoardDeepLinkCloud()) { markSyncReady(); return; }
   if (!listed) {
     const offered = localStorage.getItem('whiteboard.imported.' + cloud.user.id);
     const alreadyCloud = localStorage.getItem('whiteboard.lastBoard.' + cloud.user.id);
@@ -2780,6 +2850,7 @@ async function bootCloud() {
     } else {
       setSync('offline');
     }
+    if (!cloud.user) applyBoardDeepLinkLocal();
     window.addEventListener('online', () => {
       if (cloud.user && cloud.client && !cloud.boardId) { markSyncReady(); return; }
       setSync('syncing');
@@ -2789,6 +2860,7 @@ async function bootCloud() {
   } catch (err) {
     setSync('offline');
     setAuthNotice('Could not reach the sync service. Drawing still saves in this browser.');
+    applyBoardDeepLinkLocal();
   }
 }
 function saveNow() {
@@ -14698,6 +14770,10 @@ function init() {
   if (loaded) $('savedHint').textContent = 'Restored from this browser';
   maybeOpenRecoveryFromUrl();
   if (location.hash === '#selftest') runSelfTest();
+  else if (!cloud.client && boardDeepLinkPending && isLocalBoardLink(boardDeepLink.board)) {
+    // Cloud boot may be held or unavailable; the local board is already loaded.
+    setTimeout(() => { if (!cloud.user) applyBoardDeepLinkLocal(); }, 0);
+  }
   bootCloud();
 }
 
@@ -17118,6 +17194,77 @@ async function runSelfTest() {
       state.nextZ = keepN.nextZ;
       undoStack = keepN.undo;
       redoStack = keepN.redo;
+      syncAll();
+    }
+  }
+  // Deep links: ?board=<id>&frame=<frameId>
+  {
+    const dlKept = {
+      snap: snapshot(), cam: { x: camera.x, y: camera.y, zoom: camera.zoom },
+      client: cloud.client, user: cloud.user, boardId: cloud.boardId, boards: cloud.boards,
+      shadow: cloud.shadow, dirty: cloud.dirty, channel: cloud.channel,
+      link: { board: boardDeepLink.board, frame: boardDeepLink.frame }, pending: boardDeepLinkPending,
+      url: window.location.pathname + window.location.search + window.location.hash,
+      last: localStorage.getItem('whiteboard.lastBoard.selftest-user')
+    };
+    try {
+      const p1 = parseBoardDeepLink('?mock=1&board=abc-123&frame=ds-inbox-welcome');
+      const p2 = parseBoardDeepLink('?board=c555957b-b057-4b9a-981f-e0004159e9ac');
+      const p3 = parseBoardDeepLink('');
+      const p4 = parseBoardDeepLink('?frame=only-frame');
+      const p5 = parseBoardDeepLink('?board=%3Cscript%3E&frame=x');
+      check(p1.board === 'abc-123' && p1.frame === 'ds-inbox-welcome' && p2.board === 'c555957b-b057-4b9a-981f-e0004159e9ac' && p2.frame === '' && p3.board === '' && p3.frame === '' && p4.board === '' && p4.frame === '' && p5.board === '', 'deep links: parse ?board=<id>&frame=<frameId> from the query string');
+
+      check(boardDeepLinkSearch('?mock=1&board=old&frame=oldframe', 'new-board', '') === '?mock=1&board=new-board' && boardDeepLinkSearch('?mock=1', 'b1', 'f1') === '?mock=1&board=b1&frame=f1' && boardDeepLinkSearch('?board=x&frame=y', '', '') === '' && boardDeepLinkSearch('?mock=1&frame=z', 'b2', '') === '?mock=1&board=b2', 'deep links: URL replaceState helper keeps other params, sets ?board=, and drops stale &frame=');
+      writeBoardUrl('should-not-write', '');
+      check(window.location.pathname + window.location.search + window.location.hash === dlKept.url, 'deep links: the URL is never rewritten while #selftest runs');
+
+      const mem = memoryCloud();
+      const settings = { background: '#305d1f', grid: false, layers: defaultLayers(), activeLayer: 'ly1' };
+      mem.tables.boards.push({ id: 'dl-board-a', name: 'A', updated_at: '2026-12-01T00:00:00.000Z', settings });
+      mem.tables.boards.push({ id: 'dl-board-b', name: 'B', updated_at: '2026-12-02T00:00:00.000Z', settings });
+      mem.tables.board_objects.push({ board_id: 'dl-board-a', id: 'a-note', deleted: false, z: 1, updated_at: '2026-12-01T00:00:00.000Z', data: { id: 'a-note', type: 'text', x: 0, y: 0, w: 200, h: 40, text: 'BOARD A' } });
+      mem.tables.board_objects.push({ board_id: 'dl-board-b', id: 'dl-frame', deleted: false, z: 1, updated_at: '2026-12-02T00:00:00.000Z', data: { id: 'dl-frame', type: 'frame', x: 5000, y: 4000, w: 1600, h: 900, text: 'TARGET FRAME' } });
+      mem.tables.board_objects.push({ board_id: 'dl-board-b', id: 'b-note', deleted: false, z: 2, updated_at: '2026-12-02T00:00:00.000Z', data: { id: 'b-note', type: 'text', x: 5100, y: 4100, w: 200, h: 40, text: 'BOARD B' } });
+      useCloud(mem);
+      localStorage.setItem('whiteboard.lastBoard.selftest-user', 'dl-board-a');
+
+      boardDeepLink.board = 'dl-board-b'; boardDeepLink.frame = 'dl-frame'; boardDeepLinkPending = true;
+      cloud.boardId = null;
+      await afterSignIn();
+      check(cloud.boardId === 'dl-board-b' && state.objects.some(o => o.id === 'b-note') && !state.objects.some(o => o.id === 'a-note'), 'deep links: ?board= opens the requested board instead of the remembered last board');
+      for (let i = 0; i < 40; i++) await new Promise(r => setTimeout(r, 25));
+      const want = cameraForBox(unionAabb([state.objects.find(o => o.id === 'dl-frame')]), 80);
+      check(Math.abs(camera.x - want.x) < 2 && Math.abs(camera.y - want.y) < 2 && Math.abs(camera.zoom - want.zoom) < 0.01, 'deep links: &frame= glides the camera to fit the target frame');
+      check(boardDeepLinkPending === false, 'deep links: a handled deep link is consumed once');
+
+      await openCloudBoard('dl-board-a');
+      check(cloud.boardId === 'dl-board-a', 'deep links: switching boards manually afterwards is not overridden by the old deep link');
+
+      boardDeepLink.board = 'dl-board-b'; boardDeepLink.frame = 'missing-frame'; boardDeepLinkPending = true;
+      await afterSignIn();
+      check(cloud.boardId === 'dl-board-b', 'deep links: a missing &frame= still opens the requested board');
+
+      localStorage.setItem('whiteboard.lastBoard.selftest-user', 'dl-board-a');
+      boardDeepLink.board = 'nonexistent'; boardDeepLink.frame = 'dl-frame'; boardDeepLinkPending = true;
+      cloud.boardId = null;
+      await afterSignIn();
+      check(cloud.boardId === 'dl-board-a' && state.objects.some(o => o.id === 'a-note') && boardDeepLinkPending === false, 'deep links: ?board=nonexistent falls back to the normal default board');
+
+      boardDeepLink.board = 'local'; boardDeepLink.frame = ''; boardDeepLinkPending = true;
+      check(!(await applyBoardDeepLinkCloud()) && boardDeepLinkPending === true, 'deep links: ?board=local is left for the local browser board');
+      const savedBoardId = cloud.boardId;
+      cloud.boardId = null;
+      check(applyBoardDeepLinkLocal() === true && boardDeepLinkPending === false, 'deep links: ?board=local resolves against the local browser board while signed out');
+      cloud.boardId = savedBoardId;
+    } finally {
+      boardDeepLink.board = dlKept.link.board; boardDeepLink.frame = dlKept.link.frame; boardDeepLinkPending = dlKept.pending;
+      cloud.client = dlKept.client; cloud.user = dlKept.user; cloud.boardId = dlKept.boardId; cloud.boards = dlKept.boards;
+      cloud.shadow = dlKept.shadow; cloud.dirty = dlKept.dirty; cloud.channel = dlKept.channel;
+      if (dlKept.last == null) localStorage.removeItem('whiteboard.lastBoard.selftest-user'); else localStorage.setItem('whiteboard.lastBoard.selftest-user', dlKept.last);
+      applySnap(dlKept.snap);
+      camera.x = dlKept.cam.x; camera.y = dlKept.cam.y; camera.zoom = dlKept.cam.zoom;
+      updateCamera();
       syncAll();
     }
   }
