@@ -271,7 +271,6 @@ try {
     position: relative;
     background: var(--panel); color: var(--fg); border-radius: 0;
     border: 1px solid var(--fg);
-    box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--fg);
   }
   #topLeft, #topRight {
     position: fixed; top: calc(var(--top) + env(safe-area-inset-top, 0px)); z-index: 40; display: flex; align-items: center; gap: 8px; height: 48px;
@@ -823,7 +822,7 @@ try {
   }
   html:not(.crt-off) svg.px { filter: drop-shadow(0 0 1.4px var(--glow)); }
   html:not(.crt-off) .float {
-    box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--fg), 0 0 7px var(--glow);
+    box-shadow: 0 0 7px var(--glow);
   }
   #crt {
     position: fixed; inset: 0; z-index: 250; pointer-events: none;
