@@ -3887,7 +3887,7 @@ function renderSelection() {
   selLayer.innerHTML = '';
   const sels = selectedObjs();
   if (!sels.length) { updateContextBar(); positionComment(); syncMediaChrome(); renderPorts(); syncRevealBadges(); return; }
-  const anyLocked = sels.every(o => o.locked);
+  const live = sels.filter(o => canMutateObject(o));
   if (sels.length === 1 && sels[0].type === 'connector') {
     const o = sels[0];
     const g = connectorGeom(o);
@@ -3906,12 +3906,20 @@ function renderSelection() {
         selLayer.appendChild(h);
       }
     }
+  } else if (live.length >= 2) {
+    const b = unionAabb(live);
+    const rotatable = live.some(o => canRotate(o));
+    renderSelBox(b.x, b.y, b.w, b.h, 0, true, rotatable);
+    const box = selLayer.lastChild;
+    if (box) box.classList.add('is-group');
   } else if (sels.length === 1) {
     renderSelBox(sels[0].x, sels[0].y, sels[0].w, sels[0].h, sels[0].rotation || 0, !sels[0].locked && canMutateObject(sels[0]), canRotate(sels[0]) && canMutateObject(sels[0]));
+  } else if (live.length === 1) {
+    const o = live[0];
+    renderSelBox(o.x, o.y, o.w, o.h, o.rotation || 0, true, canRotate(o));
   } else {
     const b = unionAabb(sels);
-    const rotatable = sels.some(o => canRotate(o) && canMutateObject(o));
-    renderSelBox(b.x, b.y, b.w, b.h, 0, !anyLocked, rotatable);
+    renderSelBox(b.x, b.y, b.w, b.h, 0, false, false);
   }
   updateContextBar();
   positionComment();
@@ -5374,33 +5382,84 @@ function resizeOne(o, handle, pointer, start, shift) {
   o.rotation = start.rotation || 0;
   if (start.points) o.points = start.points.map(p => ({ x: p.x / start.w * nw, y: p.y / start.h * nh }));
 }
-function resizeMulti(handle, pointer, start, shift) {
-  const b = start.bounds;
-  let nx = b.x, ny = b.y, nx2 = b.x + b.w, ny2 = b.y + b.h;
-  if (handle.includes('w')) nx = Math.min(pointer.x, nx2 - 20);
-  if (handle.includes('e')) nx2 = Math.max(pointer.x, nx + 20);
-  if (handle.includes('n')) ny = Math.min(pointer.y, ny2 - 20);
-  if (handle.includes('s')) ny2 = Math.max(pointer.y, ny + 20);
-  if (shift && handle.length === 2) {
-    const aspect = b.w / b.h || 1;
-    let nw = nx2 - nx, nh = ny2 - ny;
-    if (nw / nh > aspect) nw = nh * aspect; else nh = nw / aspect;
-    if (handle.includes('w')) nx = nx2 - nw; else nx2 = nx + nw;
-    if (handle.includes('n')) ny = ny2 - nh; else ny2 = ny + nh;
+const GROUP_FONT_TYPES = { text: 1, sticky: 1, shape: 1, frame: 1, image: 1, video: 1, embed: 1 };
+function groupScalePlan(handle, pointer, bounds, shift) {
+  const b = bounds;
+  const minS = Math.max(8 / Math.max(b.w, 1), 8 / Math.max(b.h, 1));
+  const corner = handle.length === 2;
+  let sx = 1, sy = 1, ax = b.x, ay = b.y;
+  if (corner) {
+    const dragEast = handle.indexOf('e') >= 0;
+    const dragSouth = handle.indexOf('s') >= 0;
+    const cx = dragEast ? b.x + b.w : b.x;
+    const cy = dragSouth ? b.y + b.h : b.y;
+    ax = dragEast ? b.x : b.x + b.w;
+    ay = dragSouth ? b.y : b.y + b.h;
+    const ox = cx - ax, oy = cy - ay;
+    const psx = Math.abs(ox) < 1e-6 ? 1 : (pointer.x - ax) / ox;
+    const psy = Math.abs(oy) < 1e-6 ? 1 : (pointer.y - ay) / oy;
+    const s = Math.min(Math.max(minS, psx), Math.max(minS, psy));
+    sx = sy = s;
+  } else if (shift && (handle === 'e' || handle === 'w' || handle === 'n' || handle === 's')) {
+    if (handle === 'e' || handle === 'w') {
+      ax = handle === 'e' ? b.x : b.x + b.w;
+      ay = b.y + b.h / 2;
+      const edgeX = handle === 'e' ? b.x + b.w : b.x;
+      const ox = edgeX - ax;
+      const s = Math.max(minS, Math.abs(ox) < 1e-6 ? 1 : (pointer.x - ax) / ox);
+      sx = sy = s;
+    } else {
+      ax = b.x + b.w / 2;
+      ay = handle === 's' ? b.y : b.y + b.h;
+      const edgeY = handle === 's' ? b.y + b.h : b.y;
+      const oy = edgeY - ay;
+      const s = Math.max(minS, Math.abs(oy) < 1e-6 ? 1 : (pointer.y - ay) / oy);
+      sx = sy = s;
+    }
+  } else if (handle === 'e') {
+    ax = b.x; ay = b.y;
+    sx = Math.max(minS, (pointer.x - b.x) / Math.max(b.w, 1));
+  } else if (handle === 'w') {
+    ax = b.x + b.w; ay = b.y;
+    sx = Math.max(minS, (ax - pointer.x) / Math.max(b.w, 1));
+  } else if (handle === 's') {
+    ax = b.x; ay = b.y;
+    sy = Math.max(minS, (pointer.y - b.y) / Math.max(b.h, 1));
+  } else if (handle === 'n') {
+    ax = b.x; ay = b.y + b.h;
+    sy = Math.max(minS, (ay - pointer.y) / Math.max(b.h, 1));
   }
-  const nb = { x: nx, y: ny, w: Math.max(20, nx2 - nx), h: Math.max(20, ny2 - ny) };
+  const fontScale = Math.abs(sx - sy) < 1e-9 ? sx : (Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy);
+  return { sx, sy, ax, ay, fontScale };
+}
+function scaleAround(x, y, plan) {
+  return { x: plan.ax + (x - plan.ax) * plan.sx, y: plan.ay + (y - plan.ay) * plan.sy };
+}
+function resizeMulti(handle, pointer, start, shift) {
+  const plan = groupScalePlan(handle, pointer, start.bounds, shift);
   for (const it of start.items) {
     const o = obj(it.id);
     if (!o || !canMutateObject(o)) continue;
-    o.x = nb.x + (it.x - b.x) / b.w * nb.w;
-    o.y = nb.y + (it.y - b.y) / b.h * nb.h;
-    o.w = Math.max(8, it.w / b.w * nb.w);
-    o.h = Math.max(8, it.h / b.h * nb.h);
-    if (it.points) o.points = it.points.map(p => ({ x: p.x / it.w * o.w, y: p.y / it.h * o.h }));
     if (o.type === 'connector') {
-      if (it.from && it.from.type === 'point') o.from = { type: 'point', x: nb.x + (it.from.x - b.x) / b.w * nb.w, y: nb.y + (it.from.y - b.y) / b.h * nb.h };
-      if (it.to && it.to.type === 'point') o.to = { type: 'point', x: nb.x + (it.to.x - b.x) / b.w * nb.w, y: nb.y + (it.to.y - b.y) / b.h * nb.h };
+      if (it.from && it.from.type === 'point') o.from = Object.assign({ type: 'point' }, scaleAround(it.from.x, it.from.y, plan));
+      else if (it.from) o.from = clone(it.from);
+      if (it.to && it.to.type === 'point') o.to = Object.assign({ type: 'point' }, scaleAround(it.to.x, it.to.y, plan));
+      else if (it.to) o.to = clone(it.to);
+      continue;
     }
+    o.x = plan.ax + (it.x - plan.ax) * plan.sx;
+    o.y = plan.ay + (it.y - plan.ay) * plan.sy;
+    o.w = it.w * plan.sx;
+    o.h = it.h * plan.sy;
+    if (it.points) {
+      o.points = it.points.map(p => {
+        const q = { x: p.x * plan.sx, y: p.y * plan.sy };
+        if (p.w != null) q.w = p.w;
+        if (p.t != null) q.t = p.t;
+        return q;
+      });
+    }
+    if (GROUP_FONT_TYPES[o.type] && typeof it.fontSize === 'number') o.fontSize = clampFontSize(it.fontSize * plan.fontScale, it.fontSize);
   }
 }
 function rotateItemsFor(list) {
@@ -5662,33 +5721,34 @@ function startHandle(name, wpt, e) {
     interaction = { type: 'rotate', pid: e.pointerId, items, pivot, single: list.length === 1, startAngle: Math.atan2(wpt.y - pivot.y, wpt.x - pivot.x) * 180 / Math.PI, moved: false };
     return;
   }
-  if (sels.length === 1 && sels[0].type === 'frame') {
-    const f = sels[0];
-    const kids = state.objects.filter(o => o.parentId === f.id);
+  const live = sels.filter(o => canMutateObject(o));
+  if (!live.length) return;
+  if (live.length >= 2) {
     interaction = {
-      type: 'resize', pid: e.pointerId, mode: 'frame', handle: name, moved: false, id: f.id,
-      start: frameResizeStart(f, kids)
+      type: 'resize', pid: e.pointerId, mode: 'multi', handle: name, moved: false,
+      start: {
+        bounds: unionAabb(live),
+        items: live.map(o => ({
+          id: o.id, x: o.x, y: o.y, w: o.w, h: o.h, fontSize: o.fontSize,
+          points: o.points ? clone(o.points) : null, from: clone(o.from), to: clone(o.to)
+        }))
+      }
     };
     return;
   }
-  if (sels.length === 1 && sels[0].type !== 'frame') {
-    const o = sels[0];
+  const o = live[0];
+  if (o.type === 'frame') {
+    const kids = state.objects.filter(c => c.parentId === o.id);
     interaction = {
-      type: 'resize', pid: e.pointerId, mode: 'one', handle: name, moved: false,
-      id: o.id,
-      start: { x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation || 0, cx: o.x + o.w / 2, cy: o.y + o.h / 2, points: o.points ? clone(o.points) : null }
+      type: 'resize', pid: e.pointerId, mode: 'frame', handle: name, moved: false, id: o.id,
+      start: frameResizeStart(o, kids)
     };
     return;
   }
-  let bounds, itemsSrc;
-  bounds = unionAabb(sels);
-  itemsSrc = sels;
   interaction = {
-    type: 'resize', pid: e.pointerId, mode: 'multi', handle: name, moved: false,
-    start: {
-      bounds,
-      items: itemsSrc.map(o => ({ id: o.id, x: o.x, y: o.y, w: o.w, h: o.h, points: o.points ? clone(o.points) : null, from: clone(o.from), to: clone(o.to) }))
-    }
+    type: 'resize', pid: e.pointerId, mode: 'one', handle: name, moved: false,
+    id: o.id,
+    start: { x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation || 0, cx: o.x + o.w / 2, cy: o.y + o.h / 2, points: o.points ? clone(o.points) : null }
   };
 }
 function startErase(wpt, e) {
@@ -13336,6 +13396,179 @@ async function runSelfTest() {
       $('authGate').classList.toggle('hidden', keptAuth);
       $('importPrompt').classList.toggle('hidden', !keptImportOpen);
       $('boardPicker').classList.toggle('hidden', !keptPicker);
+    }
+    const groupKept = {
+      objects: state.objects, selection: state.selection.slice(),
+      nextId: state.nextId, nextZ: state.nextZ, name: state.name,
+      undo: undoStack, redo: redoStack, historyBefore,
+      cam: { x: camera.x, y: camera.y, zoom: camera.zoom }, tool: ui.tool,
+      cloud: {
+        client: cloud.client, boardId: cloud.boardId, user: cloud.user, applying: cloud.applying,
+        settingsDirty: cloud.settingsDirty, shadow: cloud.shadow, dirty: cloud.dirty
+      }
+    };
+    try {
+      state.objects = [];
+      state.selection = [];
+      undoStack = [];
+      redoStack = [];
+      historyBefore = null;
+      ui.tool = 'select';
+      ui.spaceDown = false;
+      ui.presenting = false;
+      interaction = null;
+      camera.x = 0; camera.y = 0; camera.zoom = 1;
+      updateCamera();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      const frame = placeFrame(100, 80, 400, 300);
+      const label = placeTextAt(140, 120, 180, 48);
+      label.text = 'Scale me';
+      label.fontSizeMode = 'fixed';
+      label.fontSize = 20;
+      label.w = 180;
+      label.h = 48;
+      const shape = placeShape(180, 200, 100, 80);
+      shape.text = 'Go';
+      shape.shape = 'ellipse';
+      shape.fontSizeMode = 'fixed';
+      shape.fontSize = 16;
+      shape.w = 100;
+      shape.h = 80;
+      const arrow = makeBase('connector', {
+        from: { type: 'obj', id: shape.id, anchor: 'r' },
+        to: { type: 'point', x: 440, y: 240 },
+        lineType: 'straight', arrowEnd: true, stroke: '#111', strokeWidth: 2
+      });
+      addObject(arrow);
+      arrow.parentId = frame.id;
+      const pen = makeBase('draw', {
+        x: 220, y: 300, w: 60, h: 30,
+        points: [{ x: 2, y: 4, w: 3 }, { x: 50, y: 24, w: 3 }],
+        stroke: '#111', strokeWidth: 3, drawMode: 'pen', fill: 'transparent'
+      });
+      addObject(pen);
+      pen.parentId = frame.id;
+      const locked = placeShape(300, 140, 36, 36);
+      locked.locked = true;
+      locked.text = '';
+      const before = {
+        frame: { x: frame.x, y: frame.y, w: frame.w, h: frame.h, fontSize: frame.fontSize },
+        label: { x: label.x, y: label.y, w: label.w, h: label.h, fontSize: label.fontSize },
+        shape: { x: shape.x, y: shape.y, w: shape.w, h: shape.h, fontSize: shape.fontSize },
+        arrow: { x: arrow.to.x, y: arrow.to.y },
+        pen: { x: pen.x, y: pen.y, w: pen.w, h: pen.h, px: pen.points[1].x, py: pen.points[1].y },
+        locked: { x: locked.x, y: locked.y, w: locked.w, h: locked.h }
+      };
+      function pointAt(el, wx, wy, type, pid) {
+        const p = worldToClient(wx, wy);
+        el.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, clientX: p.x, clientY: p.y,
+          button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: pid, pointerType: 'mouse'
+        }));
+      }
+      pointAt(viewport, 40, 40, 'pointerdown', 41);
+      pointAt(window, 560, 460, 'pointermove', 41);
+      pointAt(window, 560, 460, 'pointerup', 41);
+      check(state.selection.indexOf(frame.id) >= 0 && state.selection.indexOf(label.id) >= 0 && state.selection.indexOf(shape.id) >= 0 && state.selection.indexOf(arrow.id) >= 0 && state.selection.indexOf(pen.id) >= 0, 'marquee selects the frame plus the text, shape, arrow, and stroke inside it');
+      const groupBox = selLayer.querySelector('.selbox.is-group');
+      const groupHandles = groupBox ? groupBox.querySelectorAll('.handle:not(.h-rot)') : [];
+      check(!!groupBox && groupHandles.length === 8, 'marquee selection exposes resize handles on the group box');
+      const live = selectedObjs().filter(canMutateObject);
+      const gb = unionAabb(live);
+      check(Math.abs(parseFloat(groupBox.style.left) - gb.x) < 0.5 && Math.abs(parseFloat(groupBox.style.top) - gb.y) < 0.5 && Math.abs(parseFloat(groupBox.style.width) - gb.w) < 0.5 && Math.abs(parseFloat(groupBox.style.height) - gb.h) < 0.5, 'group handles sit on the combined bounding box');
+      const cloudBefore = {
+        client: cloud.client, boardId: cloud.boardId, user: cloud.user, applying: cloud.applying,
+        settingsDirty: cloud.settingsDirty, shadow: cloud.shadow, dirty: cloud.dirty
+      };
+      cloud.client = null;
+      cloud.boardId = 'selftest-group';
+      cloud.user = { id: 'selftest-user' };
+      cloud.applying = false;
+      cloud.shadow = new Map(state.objects.map(o => [o.id, { sig: objectSig(o), deleted: false }]));
+      cloud.dirty = new Set();
+      const undoBefore = undoStack.length;
+      const handle = groupBox.querySelector('.handle.h-se');
+      pointAt(handle, gb.x + gb.w, gb.y + gb.h, 'pointerdown', 42);
+      pointAt(window, gb.x + gb.w * 2, gb.y + gb.h * 2, 'pointermove', 42);
+      pointAt(window, gb.x + gb.w * 2, gb.y + gb.h * 2, 'pointerup', 42);
+      clearTimeout(cloud.timer);
+      clearTimeout(cloud.dragTimer);
+      const s = frame.w / before.frame.w;
+      const ax = gb.x, ay = gb.y;
+      function grew(o, src) {
+        return Math.abs(o.x - (ax + (src.x - ax) * s)) < 0.05
+          && Math.abs(o.y - (ay + (src.y - ay) * s)) < 0.05
+          && Math.abs(o.w - src.w * s) < 0.05
+          && Math.abs(o.h - src.h * s) < 0.05;
+      }
+      check(Math.abs(s - 2) < 0.02, 'dragging a corner handle doubles the group from the opposite corner');
+      check(grew(frame, before.frame), 'the frame scales with the group');
+      check(grew(label, before.label) && Math.abs(label.fontSize - before.label.fontSize * s) < 0.05, 'internal text scales in place, size, and fontSize');
+      check(grew(shape, before.shape) && Math.abs(shape.fontSize - before.shape.fontSize * s) < 0.05, 'the internal shape scales in place, size, and fontSize');
+      check(Math.abs(arrow.to.x - (ax + (before.arrow.x - ax) * s)) < 0.05 && Math.abs(arrow.to.y - (ay + (before.arrow.y - ay) * s)) < 0.05, 'the arrow endpoint scales with the group');
+      const snapped = connectorGeom(arrow).pts[0];
+      const side = anchorInfo(shape, 'r');
+      check(Math.abs(snapped.x - side.x) < 1.5 && Math.abs(snapped.y - side.y) < 1.5, 'the bound arrow stays snapped to the scaled shape');
+      check(grew(pen, before.pen) && Math.abs(pen.points[1].x - before.pen.px * s) < 0.05 && Math.abs(pen.points[1].y - before.pen.py * s) < 0.05, 'pen points scale with the group');
+      check(locked.x === before.locked.x && locked.y === before.locked.y && locked.w === before.locked.w && locked.h === before.locked.h, 'a locked object does not scale');
+      check(undoStack.length === undoBefore + 1, 'the group scale is one undo step');
+      check(cloud.dirty.has(frame.id) && cloud.dirty.has(label.id) && cloud.dirty.has(shape.id) && cloud.dirty.has(arrow.id) && cloud.dirty.has(pen.id) && !cloud.dirty.has(locked.id), 'group scale marks every scaled object dirty and leaves the locked one clean');
+      cloud.client = cloudBefore.client;
+      cloud.boardId = cloudBefore.boardId;
+      cloud.user = cloudBefore.user;
+      cloud.applying = cloudBefore.applying;
+      cloud.settingsDirty = cloudBefore.settingsDirty;
+      cloud.shadow = cloudBefore.shadow;
+      cloud.dirty = cloudBefore.dirty;
+      const scaled = { fw: frame.w, font: label.fontSize, sw: shape.w, ax: arrow.to.x, px: pen.points[1].x };
+      const ids = { frame: frame.id, label: label.id, shape: shape.id, arrow: arrow.id, pen: pen.id };
+      undo();
+      const uFrame = obj(ids.frame), uLabel = obj(ids.label), uShape = obj(ids.shape), uArrow = obj(ids.arrow), uPen = obj(ids.pen);
+      check(uFrame.x === before.frame.x && uFrame.y === before.frame.y && uFrame.w === before.frame.w && uFrame.h === before.frame.h && uFrame.fontSize === before.frame.fontSize, 'undo restores the frame');
+      check(uLabel.x === before.label.x && uLabel.y === before.label.y && uLabel.w === before.label.w && uLabel.h === before.label.h && uLabel.fontSize === before.label.fontSize, 'undo restores the text geometry and fontSize');
+      check(uShape.x === before.shape.x && uShape.y === before.shape.y && uShape.w === before.shape.w && uShape.h === before.shape.h && uShape.fontSize === before.shape.fontSize, 'undo restores the shape geometry and fontSize');
+      check(uArrow.to.x === before.arrow.x && uArrow.to.y === before.arrow.y, 'undo restores the arrow endpoint');
+      check(uPen.x === before.pen.x && uPen.y === before.pen.y && uPen.w === before.pen.w && uPen.h === before.pen.h && uPen.points[1].x === before.pen.px && uPen.points[1].y === before.pen.py, 'undo restores the pen stroke');
+      redo();
+      const rFrame = obj(ids.frame), rLabel = obj(ids.label), rShape = obj(ids.shape), rArrow = obj(ids.arrow), rPen = obj(ids.pen);
+      check(rFrame.w === scaled.fw && rLabel.fontSize === scaled.font && rShape.w === scaled.sw && rArrow.to.x === scaled.ax && rPen.points[1].x === scaled.px, 'redo reapplies the group scale');
+      undo();
+      state.selection = [ids.frame];
+      renderSelection();
+      check(!selLayer.querySelector('.selbox.is-group') && selLayer.querySelectorAll('.handle:not(.h-rot)').length === 8, 'a frame selected by itself keeps single-object resize handles');
+      state.objects = [];
+      state.selection = [];
+      historyBefore = null;
+      insertTemplate('welcome', { select: false, fit: false });
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }));
+      const welcomeBox = selLayer.querySelector('.selbox.is-group');
+      check(state.objects.length > 4 && state.selection.length === state.objects.length && !!welcomeBox && welcomeBox.querySelectorAll('.handle:not(.h-rot)').length === 8, 'Ctrl+A on the welcome board exposes group resize handles');
+    } finally {
+      clearTimeout(cloud.timer);
+      clearTimeout(cloud.dragTimer);
+      interaction = null;
+      cloud.client = groupKept.cloud.client;
+      cloud.boardId = groupKept.cloud.boardId;
+      cloud.user = groupKept.cloud.user;
+      cloud.applying = groupKept.cloud.applying;
+      cloud.settingsDirty = groupKept.cloud.settingsDirty;
+      cloud.shadow = groupKept.cloud.shadow;
+      cloud.dirty = groupKept.cloud.dirty;
+      state.objects = groupKept.objects;
+      state.selection = groupKept.selection;
+      state.nextId = groupKept.nextId;
+      state.nextZ = groupKept.nextZ;
+      state.name = groupKept.name;
+      undoStack = groupKept.undo;
+      redoStack = groupKept.redo;
+      historyBefore = groupKept.historyBefore;
+      ui.tool = groupKept.tool;
+      camera.x = groupKept.cam.x;
+      camera.y = groupKept.cam.y;
+      camera.zoom = groupKept.cam.zoom;
+      updateCamera();
+      syncAll();
     }
   } catch (err) { errors.push(String(err && err.stack || err)); }
   const result = errors.length ? ('FAIL ' + errors.join(' | ')) : 'PASS';
