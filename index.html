@@ -1431,6 +1431,7 @@ try {
   <button type="button" class="text-btn" id="presentFit" title="Fit whole frame (0)">[ FIT ]</button>
   <button type="button" class="text-btn" id="presentTrace" title="Toggle live connector trace animations (T)">[ TRACE: ON ]</button>
   <button type="button" class="text-btn" id="presentSfx" title="Toggle 80s synth soundtrack stings (M)">[ SFX: ON ]</button>
+  <button type="button" class="text-btn" id="presentMusic" title="Toggle 80s Juno ambient synth music (B)">[ MUSIC: ON ]</button>
   <button type="button" class="text-btn" id="presentVoice" hidden title="Toggle shot voiceover narration (V)">[ VOICE: ON ]</button>
   <button type="button" class="text-btn" id="presentAuto" hidden title="Toggle auto-advance after narration ends (A)">[ AUTO: OFF ]</button>
   <button type="button" class="text-btn" id="presentAll" hidden title="Reveal every step in this frame">[ ALL ]</button>
@@ -1791,7 +1792,7 @@ const ui = {
   hlColor: '#FFE566', hlWidth: 22, lineType: 'elbow', arrowStart: false, arrowEnd: true,
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
   presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, camBefore: null,
-  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true, presentVoiceOn: true, presentAutoOn: false,
+  presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true, presentMusicOn: true, presentVoiceOn: true, presentAutoOn: false,
   presentMode: 'frames', showKeyframes: true, framesTab: 'frames'
 };
 let undoStack = [];
@@ -7819,7 +7820,7 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
-// Procedural 80s VHS educational synth engine (pure Web Audio API, zero external files)
+// Procedural 80s VHS educational synth engine + Juno-style Dm9 ambient pad (pure Web Audio API, zero external files)
 const presentSynth = {
   ctx: null,
   master: null,
@@ -7829,9 +7830,40 @@ const presentSynth = {
   ducked: false,
   baseGain: 0.16,
   duckGain: 0.055,
+  musicPlaying: false,
+  musicBaseGain: 0.13,
+  musicDuckGain: 0.046,
+  musicTargetGain: 0,
+  musicBus: null,
+  musicNodes: [],
+  musicVoices: null,
+  musicTimer: null,
+  musicChordIndex: 0,
+  musicChords: [
+    // Exact Dm9 foundation from rulebook-narrated.mp4 synth_bed.wav (D2 sub + A2, D3, F3, A3, C4, E4)
+    { name: 'Dm9', sub: 73.42, notes: [110.00, 146.83, 174.61, 220.00, 261.63, 329.63] },
+    { name: 'Bbmaj9', sub: 58.27, notes: [116.54, 146.83, 174.61, 220.00, 261.63, 293.66] },
+    { name: 'Gm9', sub: 98.00, notes: [116.54, 146.83, 174.61, 220.00, 293.66, 349.23] },
+    { name: 'A7sus4', sub: 110.00, notes: [110.00, 146.83, 164.81, 220.00, 261.63, 329.63] }
+  ],
   targetGain() { return this.ducked ? this.duckGain : this.baseGain; },
+  musicGainTarget() { return this.ducked ? this.musicDuckGain : this.musicBaseGain; },
+  isMusicPlaying() { return !!this.musicPlaying; },
+  hasActiveMusicResources() {
+    return !!(this.musicTimer || this.musicBus || (this.musicNodes && this.musicNodes.length));
+  },
+  updateMusicDucking() {
+    this.musicTargetGain = this.musicPlaying ? this.musicGainTarget() : 0;
+    if (!this.ctx || !this.musicBus || !this.musicPlaying) return;
+    try {
+      const now = this.ctx.currentTime;
+      this.musicBus.gain.cancelScheduledValues(now);
+      this.musicBus.gain.setTargetAtTime(this.musicTargetGain, now, 0.14);
+    } catch (err) {}
+  },
   setDucked(on) {
     this.ducked = !!on;
+    this.updateMusicDucking();
     if (!this.ctx || !this.master || !ui.presentSfxOn) return;
     try {
       const now = this.ctx.currentTime;
@@ -7845,8 +7877,7 @@ const presentSynth = {
     } catch (err) {}
     return true;
   },
-  ensure() {
-    if (!ui.presentSfxOn) return null;
+  ensureCtx() {
     if (!this.canStartAudio()) return null;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
@@ -7865,6 +7896,157 @@ const presentSynth = {
       return this.ctx;
     } catch (err) {
       return null;
+    }
+  },
+  ensure() {
+    if (!ui.presentSfxOn) return null;
+    return this.ensureCtx();
+  },
+  applyMusicChord(idx, immediate) {
+    const len = this.musicChords.length;
+    this.musicChordIndex = ((idx % len) + len) % len;
+    const chord = this.musicChords[this.musicChordIndex];
+    if (!this.ctx || !this.musicVoices || !chord) return;
+    try {
+      const now = this.ctx.currentTime;
+      const tau = immediate ? 0.01 : 0.45;
+      if (this.musicVoices.subSine) this.musicVoices.subSine.frequency.setTargetAtTime(chord.sub, now, tau);
+      if (this.musicVoices.subTri) this.musicVoices.subTri.frequency.setTargetAtTime(chord.sub, now, tau);
+      for (let i = 0; i < this.musicVoices.pads.length; i++) {
+        const freq = chord.notes[i % chord.notes.length];
+        const v = this.musicVoices.pads[i];
+        v.saw.frequency.setTargetAtTime(freq, now, tau);
+        v.tri.frequency.setTargetAtTime(freq, now, tau);
+      }
+    } catch (err) {}
+  },
+  startMusic() {
+    if (this.musicPlaying) {
+      this.updateMusicDucking();
+      return true;
+    }
+    this.musicPlaying = true;
+    this.musicChordIndex = 0;
+    this.musicTargetGain = this.musicGainTarget();
+    if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+    this.musicTimer = setInterval(() => {
+      if (!this.musicPlaying) return;
+      this.applyMusicChord(this.musicChordIndex + 1, false);
+    }, 7500);
+    const ctx = this.ensureCtx();
+    if (!ctx) return true;
+    try {
+      const now = ctx.currentTime + 0.01;
+      const chord = this.musicChords[0];
+      const nodes = [];
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.setTargetAtTime(this.musicTargetGain, now, 0.38);
+      bus.connect(ctx.destination);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(560, now);
+      lp.Q.value = 1.4;
+      lp.connect(bus);
+      nodes.push(lp);
+
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(0.095, now);
+      lfoGain.gain.setValueAtTime(190, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(lp.frequency);
+      lfo.start(now);
+      nodes.push(lfo, lfoGain);
+
+      const subSine = ctx.createOscillator();
+      const subSineG = ctx.createGain();
+      subSine.type = 'sine';
+      subSine.frequency.setValueAtTime(chord.sub, now);
+      subSineG.gain.value = 0.22;
+      subSine.connect(subSineG);
+      subSineG.connect(lp);
+      subSine.start(now);
+
+      const subTri = ctx.createOscillator();
+      const subTriG = ctx.createGain();
+      subTri.type = 'triangle';
+      subTri.frequency.setValueAtTime(chord.sub, now);
+      subTriG.gain.value = 0.06;
+      subTri.connect(subTriG);
+      subTriG.connect(lp);
+      subTri.start(now);
+      nodes.push(subSine, subSineG, subTri, subTriG);
+
+      const pans = [-0.42, -0.25, -0.08, 0.08, 0.25, 0.42];
+      const pads = [];
+      for (let i = 0; i < chord.notes.length; i++) {
+        const freq = chord.notes[i];
+        const saw = ctx.createOscillator();
+        const tri = ctx.createOscillator();
+        const vg = ctx.createGain();
+        saw.type = 'sawtooth';
+        tri.type = 'triangle';
+        saw.frequency.setValueAtTime(freq, now);
+        tri.frequency.setValueAtTime(freq, now);
+        saw.detune.setValueAtTime(-7.5 + (i % 2 ? 1.2 : -1.2), now);
+        tri.detune.setValueAtTime(7.5 + (i % 2 ? -1.0 : 1.0), now);
+        vg.gain.value = 0.055;
+        saw.connect(vg);
+        tri.connect(vg);
+        if (typeof ctx.createStereoPanner === 'function') {
+          const pan = ctx.createStereoPanner();
+          pan.pan.setValueAtTime(pans[i % pans.length], now);
+          vg.connect(pan);
+          pan.connect(lp);
+          nodes.push(pan);
+        } else {
+          vg.connect(lp);
+        }
+        saw.start(now);
+        tri.start(now);
+        nodes.push(saw, tri, vg);
+        pads.push({ saw, tri });
+      }
+      this.musicBus = bus;
+      this.musicNodes = nodes;
+      this.musicVoices = { subSine, subTri, pads };
+    } catch (err) {}
+    return true;
+  },
+  stopMusic(opts) {
+    if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+    this.musicPlaying = false;
+    this.musicTargetGain = 0;
+    const bus = this.musicBus;
+    const nodes = this.musicNodes;
+    this.musicBus = null;
+    this.musicNodes = [];
+    this.musicVoices = null;
+    if (!bus && (!nodes || !nodes.length)) return;
+    const teardown = () => {
+      for (const n of nodes) {
+        try { if (typeof n.stop === 'function') n.stop(); } catch (err) {}
+        try { if (typeof n.disconnect === 'function') n.disconnect(); } catch (err) {}
+      }
+      if (bus) {
+        try { bus.disconnect(); } catch (err) {}
+      }
+    };
+    const immediate = !!(opts && opts.immediate) || !this.ctx || this.ctx.state !== 'running';
+    if (immediate) {
+      teardown();
+      return;
+    }
+    try {
+      const now = this.ctx.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setTargetAtTime(0.0001, now, 0.08);
+      setTimeout(teardown, 280);
+    } catch (err) {
+      teardown();
     }
   },
   stopAll() {
@@ -8366,6 +8548,9 @@ function presentAnimState() {
     camMode: ui.presentCamMode,
     traceOn: ui.presentTraceOn,
     sfxOn: ui.presentSfxOn,
+    musicOn: ui.presentMusicOn,
+    musicPlaying: presentSynth.isMusicPlaying(),
+    musicGain: presentSynth.musicTargetGain,
     camAnim: presentCamAnim ? { ...presentCamAnim } : null,
     traceRide: presentTraceRide ? { ...presentTraceRide } : null,
     activeTraceIds: [...activeTraces.keys()],
@@ -8412,6 +8597,16 @@ function togglePresentTrace() {
 function togglePresentSfx() {
   ui.presentSfxOn = !ui.presentSfxOn;
   if (!ui.presentSfxOn) presentSynth.stopAll();
+  updatePresentUI();
+}
+
+function togglePresentMusic() {
+  ui.presentMusicOn = !ui.presentMusicOn;
+  if (!ui.presentMusicOn) {
+    presentSynth.stopMusic();
+  } else if (ui.presenting) {
+    presentSynth.startMusic();
+  }
   updatePresentUI();
 }
 
@@ -8475,6 +8670,7 @@ const shotAudioPlayer = {
     const kfs = presentKeyframes();
     if (!kfs.length || ui.presentIndex >= kfs.length - 1) {
       ui.presentAutoOn = false;
+      presentSynth.stopMusic();
       updatePresentUI();
       return;
     }
@@ -8585,14 +8781,18 @@ function togglePresentAuto() {
   ui.presentAutoOn = !ui.presentAutoOn;
   if (!ui.presentAutoOn) {
     if (shotAudioPlayer.autoTimer) { clearTimeout(shotAudioPlayer.autoTimer); shotAudioPlayer.autoTimer = null; }
-  } else if (ui.presenting && ui.presentMode === 'keyframes') {
-    const kf = presentKeyframes()[ui.presentIndex];
-    if (kf) {
-      const hasPlayable = !!(ui.presentVoiceOn && sanitizeAudioUrl(kf.audioUrl));
-      if (!hasPlayable) {
-        shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 4000);
-      } else if (shotAudioPlayer.endedOnShotId === kf.id) {
-        shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 500);
+    presentSynth.stopMusic();
+  } else if (ui.presenting) {
+    if (ui.presentMusicOn) presentSynth.startMusic();
+    if (ui.presentMode === 'keyframes') {
+      const kf = presentKeyframes()[ui.presentIndex];
+      if (kf) {
+        const hasPlayable = !!(ui.presentVoiceOn && sanitizeAudioUrl(kf.audioUrl));
+        if (!hasPlayable) {
+          shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 4000);
+        } else if (shotAudioPlayer.endedOnShotId === kf.id) {
+          shotAudioPlayer.scheduleAutoHold(shotAudioPlayer.token, 500);
+        }
       }
     }
   }
@@ -9016,6 +9216,7 @@ function stopPresent() {
   stopConnectorTraces(true);
   shotAudioPlayer.stop({ quiet: true });
   ui.presentAutoOn = false;
+  presentSynth.stopMusic({ immediate: true });
   presentSynth.stopAll();
   ui.presenting = false;
   ui.presentMode = 'frames';
@@ -9198,6 +9399,11 @@ function updatePresentUI() {
     sfxBtn.textContent = ui.presentSfxOn ? '[ SFX: ON ]' : '[ SFX: OFF ]';
     sfxBtn.classList.toggle('on', !!ui.presentSfxOn);
   }
+  const musicBtn = $('presentMusic');
+  if (musicBtn) {
+    musicBtn.textContent = ui.presentMusicOn ? '[ MUSIC: ON ]' : '[ MUSIC: OFF ]';
+    musicBtn.classList.toggle('on', !!ui.presentMusicOn);
+  }
   const voiceBtn = $('presentVoice');
   if (voiceBtn) {
     voiceBtn.hidden = !isKf;
@@ -9306,6 +9512,7 @@ function onKeyDown(e) {
     else if (e.key === '0') { e.preventDefault(); fitPresentFrame(); }
     else if (pk === 't') { e.preventDefault(); togglePresentTrace(); }
     else if (pk === 'm') { e.preventDefault(); togglePresentSfx(); }
+    else if (pk === 'b') { e.preventDefault(); togglePresentMusic(); }
     else if (pk === 'v' && ui.presentMode === 'keyframes') { e.preventDefault(); togglePresentVoice(); }
     else if (pk === 'a') { e.preventDefault(); if (ui.presentMode === 'keyframes') togglePresentAuto(); else togglePresentSteps(); }
     return;
@@ -11332,6 +11539,7 @@ function wire() {
   $('presentFit').addEventListener('click', fitPresentFrame);
   $('presentTrace').addEventListener('click', togglePresentTrace);
   $('presentSfx').addEventListener('click', togglePresentSfx);
+  $('presentMusic').addEventListener('click', togglePresentMusic);
   $('presentVoice').addEventListener('click', togglePresentVoice);
   $('presentAuto').addEventListener('click', togglePresentAuto);
   $('presentAll').addEventListener('click', togglePresentSteps);
@@ -16532,6 +16740,7 @@ async function runSelfTest() {
       autoOn: ui.presentAutoOn,
       traceOn: ui.presentTraceOn,
       sfxOn: ui.presentSfxOn,
+      musicOn: ui.presentMusicOn,
       createAudio: shotAudioPlayer.createAudio
     };
     const fakeAudios = [];
@@ -16549,6 +16758,7 @@ async function runSelfTest() {
       ui.presentAutoOn = false;
       ui.presentTraceOn = false;
       ui.presentSfxOn = true;
+      ui.presentMusicOn = true;
 
       shotAudioPlayer.createAudio = (url) => {
         const inst = {
@@ -16629,15 +16839,36 @@ async function runSelfTest() {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
       check(ui.presentVoiceOn && $('presentVoice').textContent === '[ VOICE: ON ]' && fakeAudios.length === 3 && fakeAudios[2].src === 'https://example.com/shot_02.mp3', 'shot narration: V hotkey toggles VOICE back ON and plays current shot');
 
+      check(!$('presentMusic').hidden && $('presentMusic').textContent === '[ MUSIC: ON ]' && !presentSynth.isMusicPlaying(), 'autoplay music: MUSIC button is visible, defaults ON, and stays idle until AUTO or manual toggle');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+      check(!ui.presentMusicOn && $('presentMusic').textContent === '[ MUSIC: OFF ]' && !presentSynth.isMusicPlaying(), 'autoplay music: B hotkey toggles MUSIC OFF');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+      check(ui.presentMusicOn && $('presentMusic').textContent === '[ MUSIC: ON ]' && presentSynth.isMusicPlaying(), 'autoplay music: B hotkey toggles MUSIC back ON and starts Juno ambient pad in Present mode');
+      presentSynth.stopMusic({ immediate: true });
+      check(!presentSynth.isMusicPlaying() && !presentSynth.hasActiveMusicResources(), 'autoplay music: stopMusic clears timer and resources cleanly');
+
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
       check(ui.presentAutoOn && $('presentAuto').textContent === '[ AUTO: ON ]', 'shot narration: A hotkey toggles AUTO ON in keyframe mode');
-      fakeAudios[2].triggerEnded();
-      check(ui.presentIndex === 2 && fakeAudios.length === 4 && fakeAudios[3].src === 'https://example.com/shot_03.mp3', 'shot narration: Auto-Play advances to Shot 3 when Shot 2 audio ends');
-      fakeAudios[3].triggerEnded();
-      check(ui.presentIndex === 2 && !ui.presentAutoOn && $('presentAuto').textContent === '[ AUTO: OFF ]', 'shot narration: Auto-Play stops cleanly at the final shot');
+      check(presentSynth.isMusicPlaying() && presentSynth.musicChords[0].name === 'Dm9', 'autoplay music: enabling AUTO starts Dm9 Juno ambient synth music');
+      check(presentSynth.ducked === true && presentSynth.musicTargetGain === presentSynth.musicDuckGain && presentSynth.musicTargetGain < presentSynth.musicBaseGain, 'autoplay music: music bus ducks smoothly while voiceover narration is active');
 
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      check(presentSynth.ducked === false && presentSynth.musicTargetGain === presentSynth.musicBaseGain, 'autoplay music: music bus blooms back up to base gain when narration stops');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      check(!ui.presentAutoOn && !presentSynth.isMusicPlaying() && !presentSynth.hasActiveMusicResources(), 'autoplay music: toggling AUTO OFF stops ambient synth music with zero leftover timers/resources');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      check(ui.presentAutoOn && presentSynth.isMusicPlaying() && presentSynth.ducked === true, 'autoplay music: re-enabling AUTO with active narration restarts ducked ambient music');
+      fakeAudios[fakeAudios.length - 1].triggerEnded();
+      check(ui.presentIndex === 2 && fakeAudios[fakeAudios.length - 1].src === 'https://example.com/shot_03.mp3', 'shot narration: Auto-Play advances to Shot 3 when Shot 2 audio ends');
+      fakeAudios[fakeAudios.length - 1].triggerEnded();
+      check(ui.presentIndex === 2 && !ui.presentAutoOn && $('presentAuto').textContent === '[ AUTO: OFF ]' && !presentSynth.isMusicPlaying() && !presentSynth.hasActiveMusicResources(), 'shot narration: Auto-Play stops cleanly at the final shot and shuts down ambient music');
+
+      presentSynth.startMusic();
+      check(presentSynth.isMusicPlaying(), 'autoplay music: ambient music active before stopPresent');
       stopPresent();
-      check(!shotAudioPlayer.el && presentSynth.ducked === false && !ui.presentAutoOn, 'shot narration: stopPresent stops audio, unducks synth, and resets AUTO');
+      check(!shotAudioPlayer.el && presentSynth.ducked === false && !ui.presentAutoOn && !presentSynth.isMusicPlaying() && !presentSynth.hasActiveMusicResources(), 'shot narration: stopPresent stops audio, unducks synth, resets AUTO, and cleans up ambient music');
     } finally {
       if (ui.presenting) stopPresent();
       shotAudioPlayer.stop({ quiet: true });
@@ -16646,6 +16877,8 @@ async function runSelfTest() {
       ui.presentAutoOn = keepN.autoOn;
       ui.presentTraceOn = keepN.traceOn;
       ui.presentSfxOn = keepN.sfxOn;
+      ui.presentMusicOn = keepN.musicOn;
+      presentSynth.stopMusic({ immediate: true });
       board.layers = keepN.layers;
       board.activeLayer = keepN.activeLayer;
       state.objects = keepN.objects;
