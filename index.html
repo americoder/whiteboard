@@ -364,6 +364,11 @@ try {
     text-align: center; font-size: 13px; font-weight: 700; padding: 0;
     user-select: text; -webkit-user-select: text;
   }
+  #contextBar input.deck-field {
+    width: 120px; height: 32px; border: 0; background: #f3f4f7; border-radius: 8px;
+    font-size: 12px; padding: 0 6px; margin-left: 4px;
+    user-select: text; -webkit-user-select: text;
+  }
   #contextBar .step-lab {
     font-family: "VT323", ui-monospace, monospace;
     font-size: 16px; letter-spacing: 0.08em; padding: 0 6px 0 4px;
@@ -504,6 +509,14 @@ try {
     box-shadow: inset 0 0 0 1px var(--fg);
   }
   #presentBar [hidden] { display: none !important; }
+  #presentBar select.present-deck {
+    height: 26px; max-width: 260px; padding: 0 6px;
+    background: var(--panel); color: var(--fg); border: 1px solid var(--fg); border-radius: 0;
+    box-shadow: none; font-family: "VT323", ui-monospace, monospace; font-size: 16px; letter-spacing: 0.04em;
+    cursor: pointer; outline: none;
+  }
+  #presentBar select.present-deck:focus-visible { box-shadow: 0 0 6px var(--glow); }
+  #presentBar select.present-deck option { background: var(--panel); color: var(--fg); }
   #presentBar .present-vol {
     display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 6px;
     border: 1px solid var(--border); background: rgba(0, 12, 6, 0.55);
@@ -1454,6 +1467,7 @@ try {
   <div class="panel-scroll" id="defaultsBody"></div>
 </aside>
 <div id="presentBar" class="float wb-chrome">
+  <select id="presentDeck" class="present-deck" hidden aria-label="Presentation" title="Choose which presentation to play"></select>
   <button type="button" class="icon-btn" id="presentPrev" title="Previous step">‹</button>
   <div id="presentTitle">Frame</div>
   <button type="button" class="icon-btn" id="presentNext" title="Next step">›</button>
@@ -1825,7 +1839,8 @@ const ui = {
   lineColor: '#33FF66', lineWidth: 2, dashed: false, emoji: '😀', spaceDown: false,
   presenting: false, presentIndex: 0, presentStep: 0, presentPopMin: null, presentShowAll: false, camBefore: null,
   presentCamMode: 'auto', presentTraceOn: true, presentSfxOn: true, presentMusicOn: true, presentVoiceOn: true, presentAutoOn: false,
-  presentMode: 'frames', showKeyframes: true, framesTab: 'frames'
+  presentMode: 'frames', showKeyframes: true, framesTab: 'frames',
+  activePresentation: 'Main Presentation', presentDeckPicked: false
 };
 let undoStack = [];
 let redoStack = [];
@@ -2278,11 +2293,13 @@ function stampPendingPaths() {
 // Deep links: ?board=<boardId>&frame=<frameId> opens that board and fits the camera onto that frame.
 const LOCAL_BOARD_LINK_ID = 'local';
 function parseBoardDeepLink(search) {
-  const out = { board: '', frame: '' };
+  const out = { board: '', frame: '', preso: '' };
   try {
     const params = new URLSearchParams(String(search || ''));
     const board = String(params.get('board') || '').trim();
     const frame = String(params.get('frame') || '').trim();
+    const preso = String(params.get('preso') || '').trim().slice(0, 80);
+    if (preso) out.preso = preso;
     if (/^[\w.-]{1,80}$/.test(board)) out.board = board;
     if (out.board && /^[\w.-]{1,80}$/.test(frame)) out.frame = frame;
   } catch (err) { /* ignore malformed query strings */ }
@@ -3532,6 +3549,7 @@ function sanitizeObject(o) {
     base.traceConnectorId = (typeof o.traceConnectorId === 'string' && /^[\w-]{1,40}$/.test(o.traceConnectorId)) ? o.traceConnectorId : '';
     base.audioUrl = sanitizeAudioUrl(o.audioUrl);
     base.narration = typeof o.narration === 'string' ? o.narration.slice(0, 1000) : '';
+    if (typeof o.presentation === 'string' && o.presentation.trim()) base.presentation = o.presentation.trim().slice(0, 80);
     if (o.revealStep != null && o.revealStep !== '' && Number.isFinite(+o.revealStep) && Math.round(+o.revealStep) >= 0) {
       base.revealStep = clamp(Math.round(+o.revealStep), 0, 999);
     } else {
@@ -3597,6 +3615,7 @@ function sanitizeObject(o) {
   if (type !== 'frame' && type !== 'keyframe') {
     const rawStep = Math.round(num(o.revealStep, 0));
     if (rawStep > 0) base.revealStep = clamp(rawStep, 1, 99);
+    if (typeof o.revealPresentation === 'string' && o.revealPresentation.trim()) base.revealPresentation = o.revealPresentation.trim().slice(0, 80);
   }
   if (o.action === 'copy-ai-prompt' || o.action === 'import-ai-json') base.action = o.action;
   if (base.fontSizeMode === 'auto') refitAuto(base);
@@ -7788,6 +7807,117 @@ function syncFullscreenButton() {
   b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
   b.title = on ? 'Exit full screen (Shift+F)' : 'Full screen (Shift+F)';
 }
+// Multiple presentations in one board: a keyframe may name its `presentation`
+// (default "Main Presentation"); stepped objects may name `revealPresentation`
+// so their progressive reveal only applies while that presentation is playing.
+const MAIN_PRESENTATION = 'Main Presentation';
+function presentationNameOf(kf) {
+  const v = kf && typeof kf.presentation === 'string' ? kf.presentation.trim() : '';
+  return v || MAIN_PRESENTATION;
+}
+function revealPresentationOf(o) {
+  const v = o && typeof o.revealPresentation === 'string' ? o.revealPresentation.trim() : '';
+  return v || MAIN_PRESENTATION;
+}
+function activePresentationName() {
+  return ui.activePresentation || MAIN_PRESENTATION;
+}
+function samePresentation(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+}
+// Distinct presentation names, ordered by their earliest keyframe; "Main Presentation" first if present.
+function presentationNames() {
+  const names = [];
+  for (const k of allKeyframesInOrder()) {
+    const n = presentationNameOf(k);
+    if (!names.includes(n)) names.push(n);
+  }
+  const i = names.indexOf(MAIN_PRESENTATION);
+  if (i > 0) { names.splice(i, 1); names.unshift(MAIN_PRESENTATION); }
+  return names;
+}
+function presentationShotCount(name) {
+  return allKeyframesInOrder().filter(k => presentationNameOf(k) === name).length;
+}
+function matchPresentationName(query, names) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return '';
+  const list = names || presentationNames();
+  let hit = list.find(n => n.toLowerCase() === q);
+  if (hit) return hit;
+  hit = list.find(n => n.toLowerCase().includes(q));
+  if (hit) return hit;
+  hit = list.find(n => q.includes(n.toLowerCase()));
+  return hit || '';
+}
+function keyframeCenterInFrame(k, f) {
+  const cx = k.x + (k.w || 0) / 2, cy = k.y + (k.h || 0) / 2;
+  return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h;
+}
+// ?preso=<name> wins; otherwise a non-default presentation whose shots sit inside the ?frame= target.
+function deepLinkPresentation(link) {
+  const names = presentationNames();
+  if (!names.length) return '';
+  const l = link || {};
+  if (l.preso) {
+    const m = matchPresentationName(l.preso, names);
+    if (m) return m;
+  }
+  if (l.frame) {
+    const f = state.objects.find(o => o && o.id === l.frame && o.type === 'frame');
+    if (f) {
+      for (const n of names) {
+        if (n === MAIN_PRESENTATION) continue;
+        const shots = allKeyframesInOrder().filter(k => presentationNameOf(k) === n);
+        if (shots.length && shots.every(k => keyframeCenterInFrame(k, f))) return n;
+      }
+    }
+  }
+  return '';
+}
+function defaultPresentationName() {
+  const names = presentationNames();
+  if (!names.length || names.includes(MAIN_PRESENTATION)) return MAIN_PRESENTATION;
+  return names[0];
+}
+function renderPresentDeckSelect() {
+  const sel = $('presentDeck');
+  if (!sel) return;
+  const names = presentationNames();
+  const show = ui.presenting && ui.presentMode === 'keyframes' && names.length > 1;
+  sel.hidden = !show;
+  if (!show) { sel.innerHTML = ''; return; }
+  const active = activePresentationName();
+  const html = names.map(n => '<option value="' + escapeHtml(n) + '"' + (n === active ? ' selected' : '') + '>' + escapeHtml(n) + ' (' + presentationShotCount(n) + ')</option>').join('');
+  if (sel.innerHTML !== html) sel.innerHTML = html;
+  if (sel.value !== active) sel.value = active;
+}
+function switchPresentation(name, opts) {
+  const names = presentationNames();
+  const target = names.includes(name) ? name : matchPresentationName(name, names);
+  if (!target) return false;
+  if (opts && opts.picked) ui.presentDeckPicked = true;
+  const changed = target !== activePresentationName();
+  ui.activePresentation = target;
+  if (!ui.presenting || ui.presentMode !== 'keyframes') return true;
+  if (!changed && !(opts && opts.force)) { updatePresentUI(); return true; }
+  cancelPresentAnimations();
+  stopConnectorTraces(true);
+  shotAudioPlayer.stop({ quiet: true });
+  ui.presentIndex = 0;
+  ui.presentStep = 0;
+  ui.presentPopMin = null;
+  ui.presentShowAll = false;
+  const kfs = presentKeyframes();
+  if (kfs[0]) {
+    const cam = cameraForBox(kfs[0], 24);
+    animatePresentCamera(cam, { dur: 780, arc: true, mode: 'keyframe' });
+  }
+  refreshPresentVisibility();
+  updatePresentUI();
+  if (kfs[0]) shotAudioPlayer.playForShot(kfs[0], { hasTrace: false });
+  return true;
+}
 function revealStepOf(o) {
   if (!o || o.type === 'frame' || o.type === 'keyframe') return 0;
   const n = Math.round(+o.revealStep);
@@ -7885,6 +8015,10 @@ function keyframeRevealStepOf(kf) {
   return clamp(n, 0, 999);
 }
 function boardHasSteppedObjects() {
+  if (ui.presenting && ui.presentMode === 'keyframes' && presentationNames().length > 1) {
+    const active = activePresentationName();
+    return state.objects.some(o => revealStepOf(o) > 0 && revealPresentationOf(o) === active);
+  }
   return state.objects.some(o => revealStepOf(o) > 0);
 }
 function keyframeModeUsesReveal() {
@@ -7910,6 +8044,7 @@ function presentHides(o) {
   const step = revealStepOf(o);
   if (step <= 0) return false;
   if (ui.presentMode === 'keyframes') {
+    if (revealPresentationOf(o) !== activePresentationName()) return false;
     return step > activeKeyframeRevealMax();
   }
   const frame = frameOfObject(o);
@@ -7930,7 +8065,7 @@ function applyRevealVisibility(o, el) {
     const step = revealStepOf(o);
     let pop = false;
     if (ui.presentMode === 'keyframes') {
-      pop = step > ui.presentPopMin && step <= activeKeyframeRevealMax();
+      pop = revealPresentationOf(o) === activePresentationName() && step > ui.presentPopMin && step <= activeKeyframeRevealMax();
     } else {
       const frame = framesInOrder()[ui.presentIndex];
       pop = step > ui.presentPopMin && step <= (ui.presentStep || 0) && frame && belongsToFrame(o, frame);
@@ -9139,7 +9274,16 @@ function revealStepControlHtml(sels) {
     '<button type="button" class="mini-btn" data-act="step-dec" title="Earlier step" aria-label="Earlier step">-</button>' +
     '<input data-act="reveal-step" class="step-field" type="number" inputmode="numeric" min="0" max="99" step="1" value="' + shown + '" aria-label="Reveal step" title="Present step. 0 is always visible.">' +
     '<button type="button" class="mini-btn" data-act="step-inc" title="Later step" aria-label="Later step">+</button>' +
-    '<span class="step-lab">STEP</span></span>';
+    '<span class="step-lab">STEP</span></span>' + revealPresentationControlHtml(targets);
+}
+function revealPresentationControlHtml(targets) {
+  if (presentationNames().length <= 1 && !targets.some(o => o.revealPresentation)) return '';
+  if (!targets.some(o => revealStepOf(o) > 0)) return '';
+  const vals = targets.map(o => (typeof o.revealPresentation === 'string' ? o.revealPresentation : ''));
+  const same = vals.every(v => v === vals[0]);
+  return '<span class="step-ctl" title="Presentation whose reveal steps hide this object (blank = Main Presentation)"><span class="step-lab">DECK</span>' +
+    '<input data-act="reveal-presentation" class="deck-field" type="text" maxlength="80" list="kfDeckList2" value="' + escapeHtml(same ? vals[0] : '') + '" placeholder="Main Presentation" aria-label="Reveal presentation">' +
+    '<datalist id="kfDeckList2">' + presentationNames().map(n => '<option value="' + escapeHtml(n) + '"></option>').join('') + '</datalist></span>';
 }
 function frameStepActionsHtml(sels) {
   if (!sels.some(o => o.type === 'frame')) return '';
@@ -9165,8 +9309,15 @@ function keyframesInOrder() {
   return allKeyframesInOrder().filter(layerVisible);
 }
 // Shots that Present mode plays: always every keyframe, even if the Shots layer is hidden while editing.
+// Scoped to the active presentation when the board has more than one.
 function presentKeyframes() {
-  return allKeyframesInOrder();
+  const all = allKeyframesInOrder();
+  const names = [];
+  for (const k of all) { const n = presentationNameOf(k); if (!names.includes(n)) names.push(n); }
+  if (names.length <= 1) return all;
+  const active = activePresentationName();
+  const scoped = all.filter(k => presentationNameOf(k) === active);
+  return scoped.length ? scoped : all;
 }
 function renumberKeyframes() {
   const kfs = allKeyframesInOrder();
@@ -9307,7 +9458,10 @@ function keyframeActionsHtml(sels) {
     '<button type="button" class="mini-btn text-act' + (hasAudio ? ' kf-audio-on' : '') + '" data-act="kf-audio-add" title="Attach voiceover audio (upload file or paste URL)">ADD AUDIO</button>' +
     (hasAudio ? '<button type="button" class="mini-btn text-act' + (isPrev ? ' kf-audio-on' : '') + '" data-act="kf-audio-preview" title="Preview shot voiceover audio">' + (isPrev ? 'STOP' : 'PLAY') + '</button>' : '') +
     (hasAudio ? '<button type="button" class="mini-btn text-act" data-act="kf-audio-clear" title="Remove narration audio from this shot">CLEAR AUDIO</button>' : '') +
-    '<button type="button" class="mini-btn text-act" data-act="kf-preview" title="Preview camera framing for this shot">PREVIEW</button>';
+    '<button type="button" class="mini-btn text-act" data-act="kf-preview" title="Preview camera framing for this shot">PREVIEW</button>' +
+    '<span class="step-ctl" title="Presentation this shot belongs to (blank = Main Presentation)"><span class="step-lab">DECK</span>' +
+      '<input data-act="kf-presentation" class="deck-field" type="text" maxlength="80" list="kfDeckList" value="' + escapeHtml(typeof kf.presentation === 'string' ? kf.presentation : '') + '" placeholder="Main Presentation" aria-label="Presentation name">' +
+      '<datalist id="kfDeckList">' + presentationNames().map(n => '<option value="' + escapeHtml(n) + '"></option>').join('') + '</datalist></span>';
 }
 function setFramesPanelTab(tab) {
   ui.framesTab = tab === 'shots' ? 'shots' : 'frames';
@@ -9337,10 +9491,11 @@ function renderShotsPanel() {
   host.innerHTML = kfs.map((k, i) => {
     const n = k.order || (i + 1);
     const linked = !!(k.traceConnectorId && obj(k.traceConnectorId));
-    const active = state.selection.includes(k.id) || (ui.presenting && ui.presentMode === 'keyframes' && i === ui.presentIndex);
+    const active = state.selection.includes(k.id) || (ui.presenting && ui.presentMode === 'keyframes' && presentKeyframes()[ui.presentIndex] === k);
+    const deckTag = presentationNameOf(k) !== MAIN_PRESENTATION ? '<span class="shot-voice-tag">' + escapeHtml(presentationNameOf(k)) + '</span>' : '';
     return '<div class="shot-item' + (active ? ' active' : '') + (linked ? ' has-trace' : '') + '" data-shot="' + k.id + '">' +
       '<span class="shot-num">' + n + '</span>' +
-      '<div style="flex:1;min-width:0"><div class="nm">' + escapeHtml(k.text || ('Shot ' + n)) + (linked ? '<span class="shot-trace-tag">TRACE</span>' : '') + (k.audioUrl ? '<span class="shot-voice-tag">VOICE</span>' : '') + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="nm">' + escapeHtml(k.text || ('Shot ' + n)) + (linked ? '<span class="shot-trace-tag">TRACE</span>' : '') + (k.audioUrl ? '<span class="shot-voice-tag">VOICE</span>' : '') + deckTag + '</div>' +
       '<div class="sub">' + Math.round(k.w) + ' × ' + Math.round(k.h) + '</div></div>' +
       '<div class="ord">' +
         '<button type="button" data-shot-ord="-1" data-id="' + k.id + '" title="Move earlier" aria-label="Earlier">' + icon('chevU', 14) + '</button>' +
@@ -9374,6 +9529,8 @@ function startPresent() {
   cancelTracePick();
   cancelPresentAnimations();
   stopConnectorTraces(true);
+  if (!ui.presentDeckPicked) ui.activePresentation = deepLinkPresentation(boardDeepLink) || defaultPresentationName();
+  else if (!presentationNames().includes(ui.activePresentation)) ui.activePresentation = defaultPresentationName();
   ui.camBefore = { x: camera.x, y: camera.y, zoom: camera.zoom };
   ui.presenting = true;
   ui.presentMode = kfs.length ? 'keyframes' : 'frames';
@@ -9409,6 +9566,7 @@ function stopPresent() {
   presentSynth.stopAll();
   ui.presenting = false;
   ui.presentMode = 'frames';
+  ui.presentDeckPicked = false;
   ui.presentStep = 0;
   ui.presentPopMin = null;
   ui.presentShowAll = false;
@@ -9583,6 +9741,7 @@ function updatePresentUI() {
     $('presentNext').title = (prog.total && !prog.done) ? 'Next step' : 'Next frame';
   }
   $('presentTitle').textContent = label;
+  renderPresentDeckSelect();
   $('presentPrev').disabled = atStart;
   $('presentNext').disabled = atEnd;
   const camBtn = $('presentCam');
@@ -11504,6 +11663,24 @@ function wire() {
     e.preventDefault();
   });
   contextBar.addEventListener('focusout', (e) => {
+    const dact = e.target.dataset && e.target.dataset.act;
+    if (dact === 'kf-presentation' || dact === 'reveal-presentation') {
+      const val = String(e.target.value || '').trim().slice(0, 80);
+      const targets = selectedObjs().filter(o => canMutateObject(o) && (dact === 'kf-presentation' ? o.type === 'keyframe' : (o.type !== 'frame' && o.type !== 'keyframe')));
+      if (!targets.length) return;
+      const key = dact === 'kf-presentation' ? 'presentation' : 'revealPresentation';
+      if (targets.every(o => (typeof o[key] === 'string' ? o[key] : '') === val)) return;
+      mutate(() => {
+        for (const o of targets) {
+          if (!val || (key === 'presentation' && val === MAIN_PRESENTATION)) delete o[key];
+          else o[key] = val;
+        }
+      });
+      contextKey = '';
+      syncAll();
+      updateContextBar();
+      return;
+    }
     if (e.target.dataset && e.target.dataset.act === 'font-size') {
       const current = selectedObjs().find(hasText);
       const fallback = current ? Math.round(clampFontSize(current.fontSize, 18)) : 18;
@@ -11752,6 +11929,13 @@ function wire() {
     if (f) { state.selection = [f.id]; focusFrame(f); renderSelection(); }
   });
   $('presentBtn').addEventListener('click', startPresent);
+  if ($('presentDeck')) {
+    $('presentDeck').addEventListener('change', (e) => {
+      switchPresentation(e.target.value, { picked: true });
+      e.target.blur();
+    });
+    $('presentDeck').addEventListener('keydown', (e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); });
+  }
   $('presentPrev').addEventListener('click', () => stepPresent(-1));
   $('presentNext').addEventListener('click', () => stepPresent(1));
   $('presentCam').addEventListener('click', togglePresentCamMode);
@@ -17194,6 +17378,115 @@ async function runSelfTest() {
       state.nextZ = keepN.nextZ;
       undoStack = keepN.undo;
       redoStack = keepN.redo;
+      syncAll();
+    }
+  }
+  // Multiple presentations in one board
+  {
+    const mpKept = { objects: state.objects, selection: state.selection, nextId: state.nextId, nextZ: state.nextZ, undo: undoStack.slice(), redo: redoStack.slice(), layers: board.layers, activeLayer: board.activeLayer, link: { frame: boardDeepLink.frame, preso: boardDeepLink.preso } };
+    const hidden = id => elMap.get(id).classList.contains('reveal-wait');
+    try {
+      const F7 = 'Frame 7: Brenner & SB 104';
+      // sanitize + round-trip
+      const sp1 = sanitizeObject({ id: 'mpk', type: 'keyframe', x: 0, y: 0, w: 100, h: 80, order: 1, presentation: '  ' + F7 + ' ' });
+      const sp2 = sanitizeObject({ id: 'mpk2', type: 'keyframe', x: 0, y: 0, w: 100, h: 80, order: 2, presentation: '   ' });
+      const sp3 = sanitizeObject({ id: 'mpo', type: 'text', x: 0, y: 0, w: 40, h: 20, text: 'x', revealStep: 2, revealPresentation: F7 });
+      check(sp1.presentation === F7 && !('presentation' in sp2) && sp3.revealPresentation === F7, 'multi-preso: sanitize keeps keyframe.presentation and object.revealPresentation (trimmed)');
+
+      // Legacy single-presentation board behaves as before
+      const lm1 = makeBase('keyframe', { id: 'mp_lm1', x: 0, y: 0, w: 400, h: 250, text: 'L1', order: 1, revealStep: 0 });
+      const lm2 = makeBase('keyframe', { id: 'mp_lm2', x: 0, y: 0, w: 400, h: 250, text: 'L2', order: 2, revealStep: 1 });
+      const la = makeBase('shape', { id: 'mp_la', x: 20, y: 100, w: 100, h: 60, text: 'A', revealStep: 1 });
+      state.objects = [lm1, lm2, la];
+      syncAll();
+      check(presentationNames().length === 1 && presentationNames()[0] === 'Main Presentation' && presentKeyframes().length === 2, 'multi-preso: board without presentation fields has exactly one Main Presentation');
+      startPresent();
+      check(ui.activePresentation === 'Main Presentation' && $('presentDeck').hidden && presentKeyframes().length === 2 && hidden('mp_la') && $('presentTitle').textContent.indexOf('SHOT 1/2') >= 0, 'multi-preso: legacy board presents all shots, hides stepped objects, and shows no deck picker');
+      stepPresent(1);
+      check(!hidden('mp_la') && $('presentTitle').textContent.indexOf('SHOT 2/2') >= 0, 'multi-preso: legacy board progressive reveal unchanged');
+      stopPresent();
+
+      // Two presentations
+      const f7 = makeBase('frame', { id: 'mp_f7', x: 2000, y: 0, w: 1000, h: 700, text: 'Frame 7' });
+      const m1 = makeBase('keyframe', { id: 'mp_m1', x: 0, y: 0, w: 400, h: 250, text: 'Main 1', order: 1, revealStep: 0 });
+      const m2 = makeBase('keyframe', { id: 'mp_m2', x: 0, y: 0, w: 400, h: 250, text: 'Main 2', order: 2, revealStep: 1 });
+      const m3 = makeBase('keyframe', { id: 'mp_m3', x: 0, y: 0, w: 400, h: 250, text: 'Main 3', order: 3, revealStep: 2 });
+      const b1 = makeBase('keyframe', { id: 'mp_b1', x: 2050, y: 50, w: 400, h: 250, text: 'F7 1', order: 4, revealStep: 0, presentation: F7 });
+      const b2 = makeBase('keyframe', { id: 'mp_b2', x: 2500, y: 50, w: 400, h: 250, text: 'F7 2', order: 5, revealStep: 1, presentation: F7 });
+      const ma = makeBase('shape', { id: 'mp_ma', x: 20, y: 100, w: 100, h: 60, text: 'Main A', revealStep: 1 });
+      const mb = makeBase('shape', { id: 'mp_mb', x: 150, y: 100, w: 100, h: 60, text: 'Main B', revealStep: 2 });
+      const fa = makeBase('shape', { id: 'mp_fa', x: 2060, y: 350, w: 100, h: 60, text: 'F7 A', revealStep: 1, revealPresentation: F7 });
+      const fb = makeBase('shape', { id: 'mp_fb', x: 2200, y: 350, w: 100, h: 60, text: 'F7 B', revealStep: 2, revealPresentation: F7 });
+      const always = makeBase('text', { id: 'mp_al', x: 20, y: 20, w: 100, h: 30, text: 'Always' });
+      state.objects = [f7, m1, m2, m3, b1, b2, ma, mb, fa, fb, always];
+      state.selection = [];
+      syncAll();
+      const names = presentationNames();
+      check(names.length === 2 && names[0] === 'Main Presentation' && names[1] === F7, 'multi-preso: discovers Main Presentation and Frame 7 presentation in order');
+
+      boardDeepLink.frame = ''; boardDeepLink.preso = '';
+      startPresent();
+      const deck = $('presentDeck');
+      check(!deck.hidden && deck.options.length === 2 && deck.options[0].textContent === 'Main Presentation (3)' && deck.options[1].textContent === 'Frame 7: Brenner & SB 104 (2)' && deck.value === 'Main Presentation', 'multi-preso: Present bar shows deck picker with shot counts');
+      check(presentKeyframes().length === 3 && $('presentTitle').textContent.indexOf('SHOT 1/3') >= 0, 'multi-preso: Main Presentation plays only its 3 shots');
+      check(hidden('mp_ma') && hidden('mp_mb') && !hidden('mp_fa') && !hidden('mp_fb') && !hidden('mp_al'), 'multi-preso: in Main, Main stepped objects hide while Frame 7 stepped objects stay visible');
+      stepPresent(1);
+      check(!hidden('mp_ma') && hidden('mp_mb') && !hidden('mp_fa'), 'multi-preso: Main shot 2 reveals Main step 1 only');
+
+      deck.value = F7;
+      deck.dispatchEvent(new Event('change', { bubbles: true }));
+      check(ui.activePresentation === F7 && ui.presentIndex === 0 && presentKeyframes().length === 2 && $('presentTitle').textContent.indexOf('F7 1') >= 0 && $('presentTitle').textContent.indexOf('SHOT 1/2') >= 0, 'multi-preso: switching decks resets to shot 1 of the new presentation with scoped count');
+      check($('presentPrev').disabled && !$('presentNext').disabled, 'multi-preso: Prev/Next bounds follow the new presentation');
+      check(hidden('mp_fa') && hidden('mp_fb') && !hidden('mp_ma') && !hidden('mp_mb'), 'multi-preso: in Frame 7, Frame 7 stepped objects hide while Main stepped objects stay visible');
+      await new Promise(r => setTimeout(r, 1100));
+      const f7cx = b1.x + b1.w / 2;
+      const camCx = (Math.max(1, viewport.clientWidth) / 2 - camera.x) / camera.zoom;
+      check(Math.abs(camCx - f7cx) < 3, 'multi-preso: switching pans the camera to shot 1 of the new presentation');
+      stepPresent(1);
+      check(ui.presentIndex === 1 && !hidden('mp_fa') && hidden('mp_fb') && $('presentNext').disabled, 'multi-preso: Frame 7 shot 2 reveals its step 1 and ends at its own last shot');
+      stepPresent(1);
+      check(ui.presentIndex === 1, 'multi-preso: next does not run past the end of the active presentation');
+      switchPresentation('Main Presentation');
+      check(ui.presentIndex === 0 && presentKeyframes().length === 3 && hidden('mp_ma') && !hidden('mp_fa'), 'multi-preso: switching back to Main restores its shot list and reveal scope');
+      stopPresent();
+      check(!hidden('mp_ma') && !hidden('mp_fa') && !hidden('mp_fb') && !hidden('mp_mb'), 'multi-preso: outside Present mode every object is visible');
+
+      // Deep links
+      check(parseBoardDeepLink('?board=b1&preso=Frame+7%3A+Brenner+%26+SB+104').preso === F7, 'multi-preso: ?preso= is parsed from the URL');
+      check(deepLinkPresentation({ preso: 'frame 7' }) === F7 && deepLinkPresentation({ preso: 'Brenner' }) === F7 && deepLinkPresentation({ preso: 'nope' }) === '', 'multi-preso: ?preso= matches case-insensitively and by substring');
+      check(deepLinkPresentation({ frame: 'mp_f7' }) === F7 && deepLinkPresentation({ frame: 'missing' }) === '', 'multi-preso: ?frame= whose shots belong to a non-default presentation selects it');
+      boardDeepLink.frame = 'mp_f7'; boardDeepLink.preso = '';
+      startPresent();
+      check(ui.activePresentation === F7 && presentKeyframes().length === 2 && $('presentDeck').value === F7, 'multi-preso: entering Present with ?frame=f7 defaults the picker to the Frame 7 presentation');
+      stopPresent();
+      boardDeepLink.frame = 'mp_f7'; boardDeepLink.preso = 'Main';
+      startPresent();
+      check(ui.activePresentation === 'Main Presentation', 'multi-preso: ?preso= takes priority over ?frame=');
+      stopPresent();
+      boardDeepLink.frame = ''; boardDeepLink.preso = '';
+
+      // Inspector fields
+      state.selection = ['mp_b1'];
+      contextKey = ''; updateContextBar();
+      const deckInput = contextBar.querySelector('[data-act="kf-presentation"]');
+      check(!!deckInput && deckInput.value === F7, 'multi-preso: keyframe inspector shows the shot presentation name');
+      if (deckInput) { deckInput.value = 'Deck C'; deckInput.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); }
+      check(obj('mp_b1').presentation === 'Deck C' && presentationNames().includes('Deck C'), 'multi-preso: editing the keyframe presentation field assigns a presentation');
+      undo();
+      check(obj('mp_b1').presentation === F7, 'multi-preso: undo restores the keyframe presentation');
+      state.selection = ['mp_fa'];
+      contextKey = ''; updateContextBar();
+      const rpInput = contextBar.querySelector('[data-act="reveal-presentation"]');
+      check(!!rpInput && rpInput.value === F7, 'multi-preso: stepped object inspector shows its reveal presentation');
+      state.selection = [];
+    } finally {
+      if (ui.presenting) stopPresent();
+      boardDeepLink.frame = mpKept.link.frame; boardDeepLink.preso = mpKept.link.preso;
+      ui.activePresentation = 'Main Presentation'; ui.presentDeckPicked = false;
+      board.layers = mpKept.layers; board.activeLayer = mpKept.activeLayer;
+      state.objects = mpKept.objects; state.selection = mpKept.selection;
+      state.nextId = mpKept.nextId; state.nextZ = mpKept.nextZ;
+      undoStack = mpKept.undo; redoStack = mpKept.redo;
       syncAll();
     }
   }
